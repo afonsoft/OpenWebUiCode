@@ -64,11 +64,11 @@ public class WritePlanTests
         var result = await tool.ExecuteAsync(
             Args("""{}"""), Ctx(_dir, "r-sem-conteudo"), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.True);
             Assert.That(result.ErrorCode, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -79,11 +79,11 @@ public class WritePlanTests
             Args("""{"content":"# T\n\n## Summary\nx"}"""),
             Ctx(_dir, "r1"), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False);
             Assert.That(result.Text, Does.Contain("plans/"));
-        });
+        }
         var files = Directory.GetFiles(Path.Combine(_dir, "plans"), "*.md");
         Assert.That(files, Has.Length.EqualTo(1));
         Assert.That(Path.GetFileName(files[0]),
@@ -100,14 +100,14 @@ public class WritePlanTests
             Args("""{"content":"# Renamed\ny"}"""), ctx, default);
 
         var files = Directory.GetFiles(Path.Combine(_dir, "plans"), "*.md");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(files, Has.Length.EqualTo(1),
                 "mesma sessão sobrescreve");
-            Assert.That(File.ReadAllText(files[0]), Does.Contain("Renamed"));
+            Assert.That(await File.ReadAllTextAsync(files[0]), Does.Contain("Renamed"));
             Assert.That(PlanFileService.LatestOf("r2"),
                 Is.EqualTo("plans/" + Path.GetFileName(files[0])));
-        });
+        }
     }
 
     [Test]
@@ -132,12 +132,12 @@ public class WritePlanTests
         var result = await tool.ExecuteAsync(
             Args("""{"content":"# Partial\nsó summary"}"""),
             Ctx(_dir, "r4"), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False);
             Assert.That(result.Text, Does.Contain("seções do template ausentes"));
             Assert.That(result.Text, Does.Contain("Implementation Steps"));
-        });
+        }
     }
 
     [Test]
@@ -174,13 +174,13 @@ public class WritePlanTests
             DateTime.UtcNow.AddDays(-1));
 
         var list = PlanFileService.List(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list, Has.Count.EqualTo(2));
             Assert.That(list[0].Name, Is.EqualTo("2026-01-02-new.md"));
             Assert.That(list[0].Title, Is.EqualTo("New Title"));
             Assert.That(list[0].Path, Is.EqualTo("plans/2026-01-02-new.md"));
-        });
+        }
     }
 
     [Test]
@@ -208,9 +208,9 @@ public class WritePlanTests
         var result = await exit.ExecuteAsync(
             Args(JsonSerializer.Serialize(new { plan = spec })),
             ctx, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("plans/"));
-        });
+        }
     }
 }

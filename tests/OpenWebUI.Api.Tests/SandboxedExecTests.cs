@@ -24,7 +24,7 @@ public class SandboxedExecTests
     public void Allowlist_WildcardExactoELocalhost()
     {
         var allow = new[] { "api.github.com", "*.example.com" };
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(DomainAllowlist.IsAllowed(
                 "api.github.com", allow), Is.True);
@@ -42,19 +42,19 @@ public class SandboxedExecTests
                 "notexample.com", allow), Is.False);
             Assert.That(DomainAllowlist.IsAllowed(
                 "", allow), Is.False);
-        });
+        }
     }
 
     [Test]
     public void Scope_ExcludedTools_E_GrantDeDominio()
     {
         var scope = Scope(excluded: ["shell_exec", "browser_act"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scope.IsExcluded("shell_exec"), Is.True);
             Assert.That(scope.IsExcluded("SHELL_EXEC"), Is.True);
             Assert.That(scope.IsExcluded("file_write"), Is.False);
-        });
+        }
 
         var key = $"sess-{Guid.NewGuid():N}";
         SandboxScope.GrantDomain(key, "npmjs.com");
@@ -78,7 +78,7 @@ public class SandboxedExecTests
                 Scope(deny: [".env", ".ssh"]), proxyPort: 9999, env: null);
             var args = psi.ArgumentList.ToArray();
             var joined = string.Join(" ", args);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(joined, Does.Contain("--die-with-parent"));
                 Assert.That(joined, Does.Contain($"--bind {ws} {ws}"));
@@ -90,7 +90,7 @@ public class SandboxedExecTests
                     $"--tmpfs {secretDir}"));
                 Assert.That(joined, Does.Contain(
                     "HTTPS_PROXY http://127.0.0.1:9999"));
-            });
+            }
         }
         finally
         {
@@ -108,13 +108,13 @@ public class SandboxedExecTests
         var psiNoProxy = BwrapBuilder.Build(
             "/usr/bin/bwrap", "echo hi", ws,
             Scope(network: true), proxyPort: null, env: null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(string.Join(" ", psiNoNet.ArgumentList),
                 Does.Contain("--unshare-net"));
             Assert.That(string.Join(" ", psiNoProxy.ArgumentList),
                 Does.Contain("--unshare-net"));
-        });
+        }
     }
 
     [Test]
@@ -130,22 +130,22 @@ public class SandboxedExecTests
         var buf = new byte[512];
         var n = await stream.ReadAsync(buf);
         var resp = Encoding.ASCII.GetString(buf, 0, n);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resp, Does.StartWith("HTTP/1.1 403"));
             Assert.That(proxy.DeniedHosts(), Does.Contain("evil.com"));
-        });
+        }
     }
 
     [Test]
     public void Capabilities_ModoCoerente()
     {
         var caps = SandboxedProcessRunner.Capabilities;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(caps.Mode,
                 Is.EqualTo(caps.Bwrap ? "available" : "degraded"));
             Assert.That(caps.Proxy, Is.True);
-        });
+        }
     }
 }

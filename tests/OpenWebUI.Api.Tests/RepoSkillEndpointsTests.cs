@@ -87,22 +87,22 @@ public class RepoSkillEndpointsTests
             await res.Content.ReadAsStringAsync());
         var items = (await res.Content
             .ReadFromJsonAsync<List<RepoCommandItemResponse>>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items.Where(c => c.Scope == "builtin").Select(c => c.Name),
                 Is.SupersetOf((string[])["verify", "review", "security-review", "deep-research", "doctor", "init", "eval-builder", "ship", "steward", "goal", "batch"]));
             Assert.That(items.Single(c => c.Name == "verify").Description,
                 Is.EqualTo("chat.cmd_pack_verify"));
-        });
+        }
 
         var scoped = await ctx.Client.GetAsync("/api/v1/workspace/repo/commands?scope=builtin");
         var scopedItems = (await scoped.Content
             .ReadFromJsonAsync<List<RepoCommandItemResponse>>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scopedItems, Has.Count.EqualTo(11));
             Assert.That(scopedItems.Select(c => c.Scope), Is.All.EqualTo("builtin"));
-        });
+        }
     }
 
 
@@ -122,12 +122,12 @@ public class RepoSkillEndpointsTests
         var res = await ctx.Client.GetAsync(
             $"/api/v1/workspace/repo/commands?chatId={chat.Id}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(Directory.Exists(scratch), Is.False,
                 "listar commands é leitura: não pode criar nem inicializar scratch");
-        });
+        }
     }
 
     [Test]
@@ -141,12 +141,12 @@ public class RepoSkillEndpointsTests
             await verify.Content.ReadAsStringAsync());
         var verifyExp = (await verify.Content
             .ReadFromJsonAsync<RepoCommandExpandResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(verifyExp.Mode, Is.EqualTo("build"));
             Assert.That(verifyExp.Prompt, Does.Contain("o diff atual"));
             Assert.That(verifyExp.Prompt, Does.Not.Contain("$ARGUMENTS"));
-        });
+        }
 
         var research = await ctx.Client.PostAsJsonAsync(
             "/api/v1/workspace/repo/commands/deep-research/expand",
@@ -155,12 +155,12 @@ public class RepoSkillEndpointsTests
             await research.Content.ReadAsStringAsync());
         var researchExp = (await research.Content
             .ReadFromJsonAsync<RepoCommandExpandResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(researchExp.Mode, Is.EqualTo("plan"));
             Assert.That(researchExp.Prompt, Does.Contain("estado atual do MCP"));
             Assert.That(researchExp.Prompt.ToLowerInvariant(), Does.Contain("cit"));
-        });
+        }
     }
 
     [Test]
@@ -203,13 +203,13 @@ public class RepoSkillEndpointsTests
             await res.Content.ReadAsStringAsync());
         var exp = (await res.Content
             .ReadFromJsonAsync<RepoCommandExpandResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(exp.Prompt, Is.EqualTo("Corrija o bug"));
             Assert.That(exp.Mode, Is.EqualTo("build"));
             Assert.That(exp.Agent, Is.Null);
             Assert.That(exp.Subagent, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -253,21 +253,21 @@ public class RepoSkillEndpointsTests
             var global = await ctx.Client.GetAsync("/api/v1/workspace/repo/skills?scope=global");
             var gItems = (await global.Content
                 .ReadFromJsonAsync<List<RepoSkillItemResponse>>())!;
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(gItems.Any(s => s.Name == "glob-skill"), Is.True);
                 Assert.That(gItems.Any(s => s.Name == "proj-skill"), Is.False);
                 Assert.That(gItems.All(s => s.Scope == "global"), Is.True);
-            });
+            }
 
             var proj = await ctx.Client.GetAsync("/api/v1/workspace/repo/skills?scope=project");
             var pItems = (await proj.Content
                 .ReadFromJsonAsync<List<RepoSkillItemResponse>>())!;
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(pItems.Any(s => s.Name == "proj-skill"), Is.True);
                 Assert.That(pItems.Any(s => s.Name == "glob-skill"), Is.False);
-            });
+            }
 
             // Detalhe devolve o Scope.
             var detail = await ctx.Client.GetAsync("/api/v1/workspace/repo/skills/glob-skill");
@@ -301,11 +301,11 @@ public class RepoSkillEndpointsTests
             var global = await ctx.Client.GetAsync("/api/v1/workspace/repo/commands?scope=global");
             var gItems = (await global.Content
                 .ReadFromJsonAsync<List<RepoCommandItemResponse>>())!;
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(gItems.Any(c => c.Name == "glob-cmd"), Is.True);
                 Assert.That(gItems.Any(c => c.Name == "proj-cmd"), Is.False);
-            });
+            }
 
             var detail = await ctx.Client.GetAsync("/api/v1/workspace/repo/commands/glob-cmd");
             var det = (await detail.Content

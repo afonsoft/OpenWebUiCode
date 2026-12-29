@@ -79,12 +79,12 @@ public class RepoWikiContextTests
         var semUsuario = await svc.GetArchitectureSummaryAsync(binding, null, default);
         var semRevalidacao = await svc.GetArchitectureSummaryAsync(binding, "u1", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(semUsuario, Is.Null);
             Assert.That(semRevalidacao, Is.Null);
             Assert.That(calls, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -124,14 +124,14 @@ public class RepoWikiContextTests
         var first = await svc.GetArchitectureSummaryAsync(binding, "u1", default);
         var second = await svc.GetArchitectureSummaryAsync(binding, "u1", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first, Has.Length.EqualTo(1200));
             Assert.That(second, Is.EqualTo(first));
             Assert.That(calls, Has.Count.EqualTo(1));
             Assert.That(calls[0].Repo, Is.EqualTo("owner/repo"));
             Assert.That(calls[0].Question, Does.Contain("architecture"));
-        });
+        }
     }
 
     [Test]
@@ -201,11 +201,11 @@ public class RepoWikiContextTests
                 "owner/repo", "main", "dir", IsPublic: true, IsRepoVerified: false),
             "u1", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(calls, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -240,11 +240,11 @@ public class RepoWikiContextTests
         publico = false;
 
         Assert.That(await svc.GetArchitectureSummaryAsync(binding, "u1", default), Is.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(transportCalls, Is.EqualTo(1), "repo que virou privado não pode ser reenviado ao DeepWiki");
             Assert.That(visibilityCalls, Is.EqualTo(2), "cache miss/expiração deve revalidar visibilidade");
-        });
+        }
     }
 
     [Test]
@@ -336,12 +336,12 @@ public class RepoWikiContextTests
                     IsPublic: true, IsRepoVerified: false),
                 workdir, "anything", "u1", default);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(calls, Is.Zero);
                 Assert.That(text ?? string.Empty, Does.Not.Contain("[deepwiki]"));
                 Assert.That(text ?? string.Empty, Does.Not.Contain("externo"));
-            });
+            }
         }
         finally
         {
@@ -396,13 +396,13 @@ public class RepoWikiContextTests
         Directory.CreateSymbolicLink(link, root);
         try
         {
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(RepoFileIndexService.HasReparsePointInPath(root, root), Is.False);
                 Assert.That(RepoFileIndexService.HasReparsePointInPath(
                     root, Path.Join(outside, "file.md")), Is.True);
                 Assert.That(RepoFileIndexService.HasReparsePointInPath(link, link), Is.True);
-            });
+            }
         }
         finally
         {
@@ -442,7 +442,7 @@ public class RepoWikiContextTests
 
             var text = await svc.BuildAsync(binding, workdir, "deploy production", "u1", default);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(text, Does.Contain("<repo_context>"));
                 Assert.That(text!.IndexOf("[deepwiki]"), Is.LessThan(text.IndexOf("[wiki]")));
@@ -450,7 +450,7 @@ public class RepoWikiContextTests
                 Assert.That(text, Does.Contain("DEEPWIKI-ARCH"));
                 Assert.That(text, Does.Contain("rode dotnet test antes"));
                 Assert.That(text, Does.Contain("deploy.md"));
-            });
+            }
         }
         finally
         {
@@ -534,11 +534,11 @@ public class RepoWikiContextTests
             new WorkspaceRepoBinding("owner/repo", "main", "dir", IsPublic: true, IsRepoVerified: true),
             Path.GetTempPath(), "query", "u1", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Is.Null);
             Assert.That(calls, Is.Zero);
-        });
+        }
         Assert.That(await _db.RepoWikiBootstraps.CountAsync(), Is.Zero);
     }
 
@@ -574,13 +574,13 @@ public class RepoWikiContextTests
 
         var sections = await contributor.ContributeAsync(ctx);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(contributor.CacheTier, Is.EqualTo(PromptCacheTier.Dynamic));
             Assert.That(sections, Has.Count.EqualTo(1));
             Assert.That(sections[0], Does.Contain("<repo_context>"));
             Assert.That(sections[0], Does.Contain("contexto interno"));
-        });
+        }
     }
 
     [Test]
@@ -600,14 +600,14 @@ public class RepoWikiContextTests
 
             var index = RepoFileIndexService.Build(dir);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(index, Does.Contain(".agents/memory/deploy.md"));
                 Assert.That(index, Does.Contain("Deploy exige Docker"));
                 Assert.That(index, Does.Contain(".claude/wiki/arch.md"));
                 Assert.That(index, Does.Not.Contain("Corpo longo"));
                 Assert.That(index!.Length, Is.LessThanOrEqualTo(800));
-            });
+            }
         }
         finally
         {
@@ -656,11 +656,11 @@ public class RepoWikiContextTests
         var sections = await contributor.ContributeAsync(ctx);
         var joined = string.Join('\n', sections);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(joined, Does.Contain("GLOBAL"));
             Assert.That(joined, Does.Contain("REPO-A"));
             Assert.That(joined, Does.Not.Contain("REPO-B"));
-        });
+        }
     }
 }

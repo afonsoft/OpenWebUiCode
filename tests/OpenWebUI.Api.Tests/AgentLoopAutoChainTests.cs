@@ -456,14 +456,14 @@ public class AgentLoopAutoChainTests
         using var doc = JsonDocument.Parse(payloadJson);
         var error = doc.RootElement.GetProperty("result")
             .GetProperty("runtime").GetProperty("error");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
                 Is.EquivalentTo(["code", "retryable"]));
             Assert.That(error.GetProperty("code").GetString(), Is.EqualTo(expectedCode));
             Assert.That(error.GetProperty("retryable").GetBoolean(),
                 Is.EqualTo(expectedRetryable));
-        });
+        }
     }
 
     /// <summary>Resolve o workdir real da conversa sem materializar repo fake.</summary>
@@ -618,7 +618,7 @@ public class AgentLoopAutoChainTests
         }
         var polling = await _client.GetFromJsonAsync<RunEventsResponse>(
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/events");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(valid, Is.True);
             Assert.That(corrected, Is.False);
@@ -636,7 +636,7 @@ public class AgentLoopAutoChainTests
                 Has.Some.Contains("event: structured_output"));
             Assert.That(_bodies, Has.Some.Contains("Structured output contract"));
             Assert.That(_bodies, Has.Some.Contains("structured-contract-e2e"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-structured-output-negotiation RF-004/RF-006/AC:
@@ -669,7 +669,7 @@ public class AgentLoopAutoChainTests
         }
         var runBodies = _bodies.Where(b => b.Contains(
             "structured-contract-e2e", StringComparison.Ordinal)).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(runBodies, Is.Not.Empty);
             Assert.That(runBodies[0], Does.Contain("\"format\":{\"type\":\"object\""));
@@ -679,7 +679,7 @@ public class AgentLoopAutoChainTests
             Assert.That(capabilitySource, Is.EqualTo("catalog"));
             Assert.That(negotiationReason, Does.Not.Contain("summary"));
             Assert.That(capabilitySource, Does.Not.Contain("summary"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-structured-output-negotiation RF-003/RF-006/AC:
@@ -717,13 +717,13 @@ public class AgentLoopAutoChainTests
         }
         var runBodies = _bodies.Where(b => b.Contains(
             "structured-contract-object-mode", StringComparison.Ordinal)).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(runBodies, Is.Not.Empty);
             Assert.That(runBodies[0], Does.Contain("\"format\":\"json\""));
             Assert.That(providerMode, Is.EqualTo("provider_native_json_object"));
             Assert.That(capabilitySource, Is.EqualTo("override"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-structured-output-negotiation RF-006/AC: correção
@@ -743,11 +743,11 @@ public class AgentLoopAutoChainTests
                 "previous final answer did not satisfy", StringComparison.Ordinal)
             && b.Contains("structured-contract-native-correction", StringComparison.Ordinal))
             .ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(correctionBodies, Has.Length.EqualTo(1));
             Assert.That(correctionBodies[0], Does.Contain("\"format\":{\"type\":\"object\""));
-        });
+        }
     }
 
     // Covers SPEC-20261225-run-structured-output RF-005/AC-04/AC-07: strict
@@ -783,7 +783,7 @@ public class AgentLoopAutoChainTests
             summary = payload.RootElement.GetProperty("output")
                 .GetProperty("summary").GetString();
         }
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(correctionBodies, Has.Length.EqualTo(1));
             Assert.That(correctionBodies[0], Does.Not.Contain("\"tools\""));
@@ -792,7 +792,7 @@ public class AgentLoopAutoChainTests
             Assert.That(summary, Is.EqualTo("corrigido"));
             Assert.That(finished.PartialContent, Does.Contain("corrigido"));
             Assert.That(finished.PartialContent, Does.Not.Contain("resposta final"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-run-structured-output RF-005/AC-05: falha persistente
@@ -827,7 +827,7 @@ public class AgentLoopAutoChainTests
             hasOutput = payload.RootElement.TryGetProperty("output", out _);
             errorCode = payload.RootElement.GetProperty("error").GetString();
         }
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(correctionCount, Is.EqualTo(1));
             Assert.That(valid, Is.False);
@@ -837,7 +837,7 @@ public class AgentLoopAutoChainTests
             Assert.That(error.PayloadJson, Does.Not.Contain("resposta final"));
             Assert.That(error.PayloadJson, Does.Not.Contain("implemente tudo"));
             Assert.That(finished.Status, Is.EqualTo(ChatRunStatus.Completed));
-        });
+        }
     }
 
 
@@ -865,7 +865,7 @@ public class AgentLoopAutoChainTests
             .Where(e => e.RunId == run.Id)
             .ToListAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo(ChatRunStatus.Completed));
             Assert.That(events.Any(e => e.Type is
@@ -877,7 +877,7 @@ public class AgentLoopAutoChainTests
                 Is.Not.Empty);
             Assert.That(_bodies.Where(b => b.Contains(userMarker, StringComparison.Ordinal)),
                 Has.None.Contains("Structured output contract"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-run-structured-output RF-004/AC-06: permissive
@@ -908,7 +908,7 @@ public class AgentLoopAutoChainTests
             corrected = payload.RootElement.GetProperty("corrected").GetBoolean();
             validationError = payload.RootElement.GetProperty("validationError").GetString();
         }
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(correctionCount, Is.Zero);
             Assert.That(corrected, Is.False);
@@ -917,7 +917,7 @@ public class AgentLoopAutoChainTests
             Assert.That(error.PayloadJson, Does.Not.Contain("implemente tudo"));
             Assert.That(finished.Status, Is.EqualTo(ChatRunStatus.Completed));
             Assert.That(finished.PartialContent, Does.Contain("resposta final"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-context-window-coordinator RF-005/AC-07/AC-10:
@@ -974,14 +974,14 @@ public class AgentLoopAutoChainTests
                 causes = root.GetProperty("pressureCauses").EnumerateArray()
                     .Select(e => e.GetString()).ToArray();
             }
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(effectiveBudget, Is.EqualTo(47_616));
                 Assert.That(contextWindow, Is.EqualTo(64_000));
                 Assert.That(modelWindowKnown, Is.True);
                 Assert.That(causes, Does.Contain("history"));
                 Assert.That(payloadJson, Does.Not.Contain("SENSITIVE-SPAWN"));
-            });
+            }
         }
         finally
         {
@@ -1048,7 +1048,7 @@ public class AgentLoopAutoChainTests
         var runtime = result.GetProperty("runtime");
         var output = payload.GetProperty("output").GetString()!;
         var outputInfo = runtime.GetProperty("output");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.GetProperty("callId").GetString(), Is.EqualTo("call-todo"));
             Assert.That(result.GetProperty("tasks").GetArrayLength(), Is.EqualTo(1));
@@ -1064,7 +1064,7 @@ public class AgentLoopAutoChainTests
                 Is.EqualTo(Encoding.UTF8.GetByteCount(output)));
             Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
-        });
+        }
     }
 
     // Covers SPEC-20261225-prompt-manifest-telemetry AC-04 e wiring durável:
@@ -1103,7 +1103,7 @@ public class AgentLoopAutoChainTests
         var tokenEstimator = manifest.GetProperty("system")
             .GetProperty("tokenEstimator").GetString();
         var sectionCount = manifest.GetProperty("sections").GetArrayLength();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(manifestVersion, Is.EqualTo(2));
             Assert.That(budgetStatus, Is.EqualTo("ok"));
@@ -1111,7 +1111,7 @@ public class AgentLoopAutoChainTests
             Assert.That(sectionCount, Is.GreaterThan(0));
             Assert.That(cachePayloads, Is.Not.Empty);
             Assert.That(manifestJson, Does.Not.Contain("implemente tudo"));
-        });
+        }
         foreach (var cacheJson in cachePayloads)
         {
             using var cacheDoc = JsonDocument.Parse(cacheJson);
@@ -1119,12 +1119,12 @@ public class AgentLoopAutoChainTests
             var outcome = cache.GetProperty("outcome").GetString();
             var cacheReadKind = cache.GetProperty("cacheReadInputTokens").ValueKind;
             var cacheWriteKind = cache.GetProperty("cacheCreationInputTokens").ValueKind;
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(outcome, Is.EqualTo("unknown"));
                 Assert.That(cacheReadKind, Is.EqualTo(JsonValueKind.Null));
                 Assert.That(cacheWriteKind, Is.EqualTo(JsonValueKind.Null));
-            });
+            }
         }
     }
 
@@ -1156,7 +1156,7 @@ public class AgentLoopAutoChainTests
         var output = payload.GetProperty("output").GetString()!;
         var result = payload.GetProperty("result");
         var outputInfo = result.GetProperty("runtime").GetProperty("output");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(output, Does.StartWith("xxxx"));
             Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.True);
@@ -1169,7 +1169,7 @@ public class AgentLoopAutoChainTests
             Assert.That(outputInfo.GetProperty("chars").GetInt32(), Is.EqualTo(output.Length));
             Assert.That(result.GetRawText(), Does.Not.Contain("xxxx"));
             Assert.That(result.GetRawText(), Does.Not.Contain("grande"));
-        });
+        }
     }
 
     [Test]
@@ -1202,11 +1202,11 @@ public class AgentLoopAutoChainTests
                 .FirstAsync();
             using var payloadDoc = JsonDocument.Parse(payloadJson);
             var result = payloadDoc.RootElement.GetProperty("result");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.GetProperty("tasks").GetArrayLength(), Is.EqualTo(1));
                 Assert.That(result.TryGetProperty("runtime", out _), Is.False);
-            });
+            }
         }
         finally
         {
@@ -1284,7 +1284,7 @@ public class AgentLoopAutoChainTests
             "primeira observação de schema-load + resultado da chamada reemitida");
         using var firstDoc = JsonDocument.Parse(events[0].PayloadJson);
         var first = firstDoc.RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.GetProperty("output").GetString(),
                 Does.Contain("foi carregada"));
@@ -1294,7 +1294,7 @@ public class AgentLoopAutoChainTests
             Assert.That(result.GetProperty("reason").GetString(),
                 Is.EqualTo("deferred_tool_schema_loaded"));
             Assert.That(events[0].PayloadJson, Does.Not.Contain("\"arguments\""));
-        });
+        }
     }
 
     [Test]
@@ -1320,7 +1320,7 @@ public class AgentLoopAutoChainTests
         Assert.That(events, Has.Count.EqualTo(1));
         using var payloadDoc = JsonDocument.Parse(events[0].PayloadJson);
         var payload = payloadDoc.RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.GetProperty("output").GetString(),
                 Does.Contain("arguments JSON inválidos"));
@@ -1329,7 +1329,7 @@ public class AgentLoopAutoChainTests
                 "malformed JSON não pode promover schema nem reemissão.");
             Assert.That(result.GetProperty("runtime").GetProperty("status").GetString(),
                 Is.EqualTo("denied"));
-        });
+        }
     }
 
     [Test]
@@ -1355,7 +1355,7 @@ public class AgentLoopAutoChainTests
         Assert.That(events, Has.Count.EqualTo(1));
         using var payloadDoc = JsonDocument.Parse(events[0].PayloadJson);
         var payload = payloadDoc.RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.GetProperty("output").GetString(),
                 Does.Contain("arguments inválidos"));
@@ -1365,7 +1365,7 @@ public class AgentLoopAutoChainTests
             Assert.That(result.GetProperty("validationError").GetBoolean(), Is.True);
             Assert.That(result.GetProperty("reason").GetString(),
                 Is.EqualTo("deferred_tool_arguments_invalid"));
-        });
+        }
     }
 
     [Test]
@@ -1394,7 +1394,7 @@ public class AgentLoopAutoChainTests
         var firstResult = firstDoc.RootElement.GetProperty("result");
         var second = secondDoc.RootElement;
         var secondResult = second.GetProperty("result");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(firstResult.GetProperty("reason").GetString(),
                 Is.EqualTo("deferred_tool_schema_loaded"));
@@ -1409,7 +1409,7 @@ public class AgentLoopAutoChainTests
             var payloadSemRuntime = JsonNode.Parse(events[1].PayloadJson)!;
             payloadSemRuntime["result"]!.AsObject().Remove("runtime");
             Assert.That(payloadSemRuntime.ToJsonString(), Does.Not.Contain("42"));
-        });
+        }
     }
 
     [Test]
@@ -1443,7 +1443,7 @@ public class AgentLoopAutoChainTests
         using var payloadDoc = JsonDocument.Parse(events[0].PayloadJson);
         var payload = payloadDoc.RootElement;
         var result = payload.GetProperty("result");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payload.GetProperty("output").GetString(),
                 Does.Contain("não foi executada"));
@@ -1453,7 +1453,7 @@ public class AgentLoopAutoChainTests
                 Is.EqualTo("tool_arguments_invalid"));
             Assert.That(events[0].PayloadJson, Does.Not.Contain("printf"));
             Assert.That(events[0].PayloadJson, Does.Not.Contain("schema-invalid.txt"));
-        });
+        }
     }
 
     [Test]
@@ -1505,13 +1505,13 @@ public class AgentLoopAutoChainTests
             .SingleAsync();
         using var payloadDoc = JsonDocument.Parse(payloadJson);
         var result = payloadDoc.RootElement.GetProperty("result");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.GetProperty("validationError").GetBoolean(), Is.True);
             Assert.That(result.GetProperty("retryable").GetBoolean(), Is.True);
             Assert.That(result.GetProperty("reason").GetString(),
                 Is.EqualTo("tool_arguments_invalid"));
-        });
+        }
     }
 
     [Test]
@@ -1549,7 +1549,7 @@ public class AgentLoopAutoChainTests
         using var exhaustedPayload = JsonDocument.Parse(events[3].PayloadJson);
         var first = firstPayload.RootElement;
         var exhausted = exhaustedPayload.RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.GetProperty("round").GetInt32(), Is.EqualTo(1));
             Assert.That(first.GetProperty("continuation").GetInt32(), Is.EqualTo(1));
@@ -1560,7 +1560,7 @@ public class AgentLoopAutoChainTests
             Assert.That(exhausted.GetProperty("continuation").GetInt32(), Is.EqualTo(3));
             Assert.That(events.Select(e => e.PayloadJson),
                 Has.None.Contains("parte truncada"));
-        });
+        }
     }
 
     [Test]
@@ -1598,7 +1598,7 @@ public class AgentLoopAutoChainTests
         using var resultDoc = JsonDocument.Parse(results[0].PayloadJson);
         var error = resultDoc.RootElement.GetProperty("result")
             .GetProperty("runtime").GetProperty("error");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reason, Does.Contain("output_truncated_tool_call"));
             Assert.That(reason, Does.Not.Contain("abc"));
@@ -1610,7 +1610,7 @@ public class AgentLoopAutoChainTests
             Assert.That(error.GetProperty("code").GetString(),
                 Is.EqualTo("interceptor_denied"));
             Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
-        });
+        }
     }
 
     // ---- RF-002: chain dispara, herda e é limitada por maxAutoChain ----
@@ -1631,14 +1631,14 @@ public class AgentLoopAutoChainTests
 
         var filha1 = runs.Single(r => r.ParentRunId == run.Id);
         var filha2 = runs.Single(r => r.ParentRunId == filha1.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(filha1.MetaJson, Does.Contain("\"index\":1").And.Contain("\"of\":2"));
             Assert.That(filha2.MetaJson, Does.Contain("\"index\":2").And.Contain("\"of\":2"));
             // Prompt sintético vive no RequestJson da filha — nunca no chat.
             Assert.That(filha1.RequestJson,
                 Does.Contain("limite de passos com trabalho ainda"));
-        });
+        }
 
         using (var scope = _factory.Services.CreateScope())
         {
@@ -1722,26 +1722,26 @@ public class AgentLoopAutoChainTests
         await SetAgentLoopAsync(null, null, null);
         var inicial = await _client.GetFromJsonAsync<AgentLoopResponse>(
             "/api/v1/configs/user/agent-loop");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(inicial!.MaxRounds, Is.EqualTo(99999));
             Assert.That(inicial.AutoChain, Is.True);
             Assert.That(inicial.MaxAutoChain, Is.EqualTo(3));
             Assert.That(inicial.User.MaxRounds, Is.Null);
-        });
+        }
 
         // PUT persiste a camada do usuário; efetivo a reflete.
         var put = await _client.PutAsJsonAsync("/api/v1/configs/user/agent-loop",
             new AgentLoopPrefs(50, false, 5));
         Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var depois = await put.Content.ReadFromJsonAsync<AgentLoopResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(depois!.MaxRounds, Is.EqualTo(50));
             Assert.That(depois.AutoChain, Is.False);
             Assert.That(depois.MaxAutoChain, Is.EqualTo(5));
             Assert.That(depois.User.MaxRounds, Is.EqualTo(50));
-        });
+        }
 
         // Validação de faixa.
         var ruim = await _client.PutAsJsonAsync("/api/v1/configs/user/agent-loop",
@@ -1753,11 +1753,11 @@ public class AgentLoopAutoChainTests
             new AgentLoopPrefs(null, null, null));
         Assert.That(limpa.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var herdado = await limpa.Content.ReadFromJsonAsync<AgentLoopResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(herdado!.MaxRounds, Is.EqualTo(99999));
             Assert.That(herdado.User.MaxRounds, Is.Null);
-        });
+        }
     }
 
     // ---- cobertura das fronteiras de round: steer, advisor, new_context ----
@@ -1971,7 +1971,7 @@ public class AgentLoopAutoChainTests
         using (var scope = _factory.Services.CreateScope())
         {
             var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
-            await Assert.MultipleAsync(async () =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(await config.GetAsync<int?>(
                     $"r:{filha.Id}:agent.steps", null), Is.EqualTo(7));
@@ -1986,7 +1986,7 @@ public class AgentLoopAutoChainTests
                     $"r:{filha.Id}:agent.fork", null), Is.True);
                 Assert.That(await config.GetAsync<int?>(
                     $"r:{filha.Id}:agent.maxtier", null), Is.EqualTo(2));
-            });
+            }
         }
     }
 
@@ -2092,13 +2092,13 @@ public class AgentLoopAutoChainTests
             await Task.Delay(200);
         }
         var asked = approvals.PendingAsked(run.Id) as RunApprovalAskedEvent;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(asked?.ArgsPreview, Does.Contain("3 cases × k=1 = 3"),
                 "o dono precisa ver o volume cobrável antes de aprovar.");
             Assert.That(asked?.CanRemember, Is.False,
                 "execução cobrável não pode virar grant por um clique.");
-        });
+        }
         var decision = await _client.PostAsJsonAsync(
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/approvals/call-eval",
             new RunApprovalDecisionRequest("approve", Remember: true));
@@ -2150,13 +2150,13 @@ public class AgentLoopAutoChainTests
             await Task.Delay(200);
         }
         var asked = approvals.PendingAsked(run.Id) as RunApprovalAskedEvent;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(asked?.ArgsPreview, Does.Contain("dp-security"));
             Assert.That(asked?.ArgsPreview, Does.Contain("approve workflow gate"));
             Assert.That(asked?.CanRemember, Is.False,
                 "decisão de gate não pode virar grant por um clique.");
-        });
+        }
 
         var decision = await _client.PostAsJsonAsync(
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/approvals/call-gate",
@@ -2188,7 +2188,7 @@ public class AgentLoopAutoChainTests
             .OrderBy(e => e.Seq)
             .Select(e => e.PayloadJson)
             .ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payloads, Has.Some.Contains("\"transition\":\"active\""));
             Assert.That(payloads, Has.Some.Contains("\"transition\":\"continuation\""));
@@ -2197,7 +2197,7 @@ public class AgentLoopAutoChainTests
             Assert.That(_bodies.Any(b => b.Contains(
                 "Stop attempt intercepted", StringComparison.Ordinal)), Is.True,
                 "a instrução de continuação auditável precisa chegar ao modelo.");
-        });
+        }
     }
 
     /// <summary>SPEC-20261219-goal-executable RF-002/RF-003: redefinir a
@@ -2221,13 +2221,13 @@ public class AgentLoopAutoChainTests
             .OrderBy(e => e.Seq)
             .Select(e => e.PayloadJson)
             .ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payloads.Count(p => p.Contains(
                 "\"transition\":\"continuation\"")), Is.EqualTo(2));
             Assert.That(payloads.Count(p => p.Contains(
                 "\"transition\":\"limit_reached\"")), Is.EqualTo(1));
-        });
+        }
     }
 
     /// <summary>

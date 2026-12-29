@@ -94,13 +94,13 @@ public class ProviderErrorContractTests
             await NewService(http).CompleteAsync(
                 Req("claude-sonnet-4", "anthropic")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
             Assert.That(ex.MidStream, Is.False);
             Assert.That(ex.RetryAfter, Is.EqualTo(TimeSpan.FromSeconds(30)));
             Assert.That(ex.Body, Does.Contain("rate_limit_error"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: 5xx do Google sobe com body truncado e sem
@@ -118,12 +118,12 @@ public class ProviderErrorContractTests
             await NewService(http).CompleteAsync(
                 Req("gemini-2.0-flash", "google")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
             Assert.That(ex.MidStream, Is.False);
             Assert.That(ex.RetryAfter, Is.Null);
-        });
+        }
     }
 
     // ---------- RF-004: {"error":…} mid-stream ----------
@@ -144,12 +144,12 @@ public class ProviderErrorContractTests
             await DrainAsync(NewService(http).StreamCompletionAsync(
                 Req("claude-sonnet-4", "anthropic", stream: true))));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.MidStream, Is.True);
             Assert.That(ex.StatusCode, Is.EqualTo(HttpStatusCode.BadGateway));
             Assert.That(ex.Body, Does.Contain("overloaded_error"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: mensagem de rate limit mid-stream classifica
@@ -168,11 +168,11 @@ public class ProviderErrorContractTests
             await DrainAsync(NewService(http).StreamCompletionAsync(
                 Req("claude-sonnet-4", "anthropic", stream: true))));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.MidStream, Is.True);
             Assert.That(ex.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: RESOURCE_EXHAUSTED do Gemini mid-stream deve
@@ -191,11 +191,11 @@ public class ProviderErrorContractTests
             await DrainAsync(NewService(http).StreamCompletionAsync(
                 Req("gemini-2.0-flash", "google", stream: true))));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.MidStream, Is.True);
             Assert.That(ex.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: response 200 buffered com {"error":…} do
@@ -253,14 +253,14 @@ public class ProviderErrorContractTests
             Req("claude-sonnet-4", "anthropic", stream: true)));
 
         var all = string.Concat(lines);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(all, Does.Contain("vou responder"));
             Assert.That(all, Does.Contain("reasoning"));
             Assert.That(all, Does.Contain("\"content\":\"ola\""));
             Assert.That(all, Does.Contain("\"content\":\" mundo\""));
             Assert.That(lines[^1], Is.EqualTo("data: [DONE]"));
-        });
+        }
     }
 
     /// <summary>Covers RF-001/RF-003: fixture SSE Gemini (thought + text)
@@ -278,13 +278,13 @@ public class ProviderErrorContractTests
             Req("gemini-2.0-flash", "google", stream: true)));
 
         var all = string.Concat(lines);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(all, Does.Contain("pensando antes de responder"));
             Assert.That(all, Does.Contain("reasoning"));
             Assert.That(all, Does.Contain("\"content\":\"oi\""));
             Assert.That(all, Does.Contain("\"content\":\" la\""));
             Assert.That(lines[^1], Is.EqualTo("data: [DONE]"));
-        });
+        }
     }
 }

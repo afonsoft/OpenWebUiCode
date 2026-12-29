@@ -72,7 +72,7 @@ public class McpServerTests
         var init = Parse(await server.HandleLineAsync(
             """{"jsonrpc":"2.0","id":1,"method":"initialize"}""",
             api, CancellationToken.None));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(init.RootElement.GetProperty("result")
                 .GetProperty("protocolVersion").GetString(),
@@ -80,7 +80,7 @@ public class McpServerTests
             Assert.That(init.RootElement.GetProperty("result")
                 .GetProperty("serverInfo").GetProperty("name").GetString(),
                 Is.EqualTo("openwebui-mcp"));
-        });
+        }
 
         var list = Parse(await server.HandleLineAsync(
             """{"jsonrpc":"2.0","id":2,"method":"tools/list"}""",
@@ -111,7 +111,7 @@ public class McpServerTests
         var res = Parse(await server.HandleLineAsync(
             """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"chats.list","arguments":{}}}""",
             api, CancellationToken.None));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(
                 res.RootElement.GetProperty("result")
@@ -120,7 +120,7 @@ public class McpServerTests
                 res.RootElement.GetProperty("result").GetProperty("content")[0]
                     .GetProperty("text").GetString(),
                 Does.Contain("OPENWEBUI_API_KEY"));
-        });
+        }
     }
 
     [Test]

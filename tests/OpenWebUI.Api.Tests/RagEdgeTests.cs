@@ -79,11 +79,11 @@ public class RagEdgeTests
     [Test]
     public void Chunk_TextoVazioOuEspacos_RetornaVazio()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(RagService.ChunkText(""), Is.Empty);
             Assert.That(RagService.ChunkText("   "), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -93,14 +93,14 @@ public class RagEdgeTests
         var text = new string('a', 930) + ". " + new string('b', 1500);
         var chunks = RagService.ChunkText(text, chunkSize: 1000, overlap: 100);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // O primeiro chunk corta no fim da frase (pos 931), não em 1000.
             Assert.That(chunks[0], Has.Length.EqualTo(931));
             Assert.That(chunks[0], Does.EndWith("."));
             // A próxima janela recomeça dentro da sobreposição e cobre o resto.
             Assert.That(chunks[^1], Does.Contain("bbb"));
-        });
+        }
     }
 
     [Test]
@@ -118,14 +118,14 @@ public class RagEdgeTests
         var text = new string('a', 2500);
         var chunks = RagService.ChunkText(text, chunkSize: 1000, overlap: 100);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(chunks, Has.Count.EqualTo(3));
             Assert.That(chunks[0], Has.Length.EqualTo(1000));
             // step = 900: chunks em 0, 900 e 1800 — o último cobre os 700 restantes.
             Assert.That(chunks[2], Has.Length.EqualTo(700));
             Assert.That(chunks[1][0], Is.EqualTo(text[900]));
-        });
+        }
     }
 
     [Test]
@@ -135,11 +135,11 @@ public class RagEdgeTests
         var rag = NewRag(db);
 
         // Arquivo binário não tem ExtractedText extraído.
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await rag.IndexFileAsync(NewFile(null)), Is.False);
             Assert.That(await rag.IndexFileAsync(NewFile("   ")), Is.False);
-        });
+        }
         Assert.That(await db.EmbeddingChunks.CountAsync(), Is.Zero);
     }
     /// <summary>Zera as conexões: o default aponta para localhost:11434 e um
@@ -157,11 +157,11 @@ public class RagEdgeTests
 
         // Sem conexões configuradas, EmbedAsync devolve null e nada é indexado.
         var indexed = await rag.IndexFileAsync(NewFile("conteudo de texto suficiente"));
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(indexed, Is.False);
             Assert.That(await db.EmbeddingChunks.CountAsync(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -216,11 +216,11 @@ public class RagEdgeTests
         // Query alinhada ao segundo chunk: ele entra primeiro; o budget
         // pequeno corta o restante (branch do break no budget).
         var result = await rag.SearchAsync("u1", [1f, 0f], null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Does.Contain("chunk proximo"));
             Assert.That(result, Does.Not.Contain("chunk distante"));
-        });
+        }
     }
 
     [Test]
@@ -249,11 +249,11 @@ public class RagEdgeTests
 
         await rag.RemoveFileChunksAsync("f1");
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await db.EmbeddingChunks.CountAsync(), Is.EqualTo(1));
             Assert.That(await db.EmbeddingChunks.SingleAsync(), Is.Not.Null);
-        });
+        }
     }
 
     [Test]
@@ -261,14 +261,14 @@ public class RagEdgeTests
     {
         // [3,4] tem norma 5; cosseno de [1,0] x [0,1] é 0 (ortogonais)
         // e de [1,0] x [1,0] é 1 (idênticos).
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(RagService.L2Norm([3f, 4f]), Is.EqualTo(5.0).Within(1e-6));
             Assert.That(RagService.Cosine([1f, 0f], [0f, 1f]), Is.EqualTo(0).Within(1e-6));
             Assert.That(RagService.Cosine([1f, 0f], [1f, 0f]), Is.EqualTo(1).Within(1e-6));
             // Norma 0 (query/chunk degenerado) devolve 0 em vez de NaN.
             Assert.That(RagService.Cosine([0f, 0f], [1f, 0f]), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -286,12 +286,12 @@ public class RagEdgeTests
 
         var ranked = await rag.VectorRankAsync("u1", [1f, 0f], null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ranked, Has.Count.EqualTo(2));
             Assert.That(ranked[0].chunk.Text, Is.EqualTo("novo"));
             Assert.That(ranked[0].score, Is.GreaterThan(ranked[1].score));
-        });
+        }
     }
 
     [Test]
@@ -309,11 +309,11 @@ public class RagEdgeTests
             "u1", "pagamento boleto", [1f, 0f], null,
             RetrievalConfig.Default with { HybridWeight = 0.5 });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ranked, Has.Count.EqualTo(2));
             Assert.That(ranked[0].chunk.Text, Does.Contain("pagamento"));
-        });
+        }
     }
 
     // ---------- DatabaseMigrator ----------
@@ -326,11 +326,11 @@ public class RagEdgeTests
         await DatabaseMigrator.MigrateAsync(db);
 
         var applied = await db.Database.GetAppliedMigrationsAsync();
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(applied.Count(), Is.EqualTo(db.Database.GetMigrations().Count()));
             Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -353,11 +353,11 @@ public class RagEdgeTests
         await using (var db = CreateContext())
         {
             await DatabaseMigrator.MigrateAsync(db);
-            Assert.Multiple(async () =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(await db.Users.CountAsync(), Is.EqualTo(1));
                 Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
-            });
+            }
         }
     }
 
@@ -380,11 +380,11 @@ public class RagEdgeTests
         await DatabaseMigrator.MigrateAsync(db);
 
         var applied = await db.Database.GetAppliedMigrationsAsync();
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(applied.Count(), Is.EqualTo(db.Database.GetMigrations().Count()));
             Assert.That(await db.Users.CountAsync(), Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -411,11 +411,11 @@ public class RagEdgeTests
         }
         await connection.CloseAsync();
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tables, Does.Contain("Users"));
             Assert.That(tables, Does.Contain("__EFMigrationsHistory"));
             Assert.That(await db.Database.GetPendingMigrationsAsync(), Is.Empty);
-        });
+        }
     }
 }

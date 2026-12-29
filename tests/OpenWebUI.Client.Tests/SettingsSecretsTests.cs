@@ -118,11 +118,11 @@ public sealed class SettingsSecretsTests
 
         cut.WaitForAssertion(() =>
             Assert.That(cut.Markup, Does.Contain("EVAL_ONLY")));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Markup, Does.Contain("settings.secret_scopes"));
             Assert.That(cut.Markup, Does.Contain("eval"));
-        });
+        }
     }
 
     [Test]
@@ -143,11 +143,11 @@ public sealed class SettingsSecretsTests
         var scopes = doc.RootElement.GetProperty("scopes")
             .EnumerateArray().Select(x => x.GetString()).ToArray();
         var secretValue = doc.RootElement.GetProperty("value").GetString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scopes, Is.EqualTo(ExpectedEvalShellScopes));
             Assert.That(secretValue, Is.EqualTo("write-only-value"));
-        });
+        }
     }
 
     [Test]

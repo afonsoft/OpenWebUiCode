@@ -246,11 +246,11 @@ public class PluginEcosystemTests
                 "{\"valves\":{\"limiar\":{\"type\":\"number\"}}}", null));
         created.EnsureSuccessStatusCode();
         var fn = (await created.Content.ReadFromJsonAsync<FunctionResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(fn.Type, Is.EqualTo("filter"));
             Assert.That(fn.Active, Is.False);
-        });
+        }
 
         var toggled = await _client.PostAsync($"/api/v1/functions/{fn.Id}/toggle", null);
         Assert.That((await toggled.Content.ReadFromJsonAsync<FunctionResponse>())!.Active,
@@ -280,11 +280,11 @@ public class PluginEcosystemTests
             new PipelineServerRequest("pipes-mock", _mockBase, "pipe-key"));
         saved.EnsureSuccessStatusCode();
         var server = (await saved.Content.ReadFromJsonAsync<PipelineServerResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(server.HasKey, Is.True);
             Assert.That(server.Url, Is.EqualTo(_mockBase));
-        });
+        }
 
         var list = await _client.GetFromJsonAsync<List<PipelinePipeResponse>>(
             "/api/v1/pipelines/list");

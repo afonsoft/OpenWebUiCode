@@ -101,7 +101,7 @@ public class GeminiContextCacheTests
         await svc.CompleteAsync(req);
 
         var reqs = http.Requests;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reqs, Has.Count.EqualTo(4));
             Assert.That(reqs[0].Method, Is.EqualTo("POST"));
@@ -129,7 +129,7 @@ public class GeminiContextCacheTests
             var gen2 = JsonNode.Parse(reqs[3].Body)!;
             Assert.That(gen2["cachedContent"]!.GetValue<string>(),
                 Is.EqualTo("cachedContents/xyz"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002/AC: flag off → wire idêntico (system
@@ -144,13 +144,13 @@ public class GeminiContextCacheTests
 
         await NewService(http, NewCache(http)).CompleteAsync(Req(LongSystem()));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(http.Requests, Has.Count.EqualTo(1));
             var body = JsonNode.Parse(http.Requests[0].Body)!;
             Assert.That(body["systemInstruction"], Is.Not.Null);
             Assert.That(body["cachedContent"], Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-003: system abaixo do threshold estimado →
@@ -166,13 +166,13 @@ public class GeminiContextCacheTests
 
         await NewService(http, NewCache(http)).CompleteAsync(Req("curto"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(http.Requests, Has.Count.EqualTo(1));
             Assert.That(http.Requests[0].Url, Does.Contain("generateContent"));
             Assert.That(JsonNode.Parse(http.Requests[0].Body)!["cachedContent"],
                 Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-003: erro 4xx no create → run segue sem cache,
@@ -191,14 +191,14 @@ public class GeminiContextCacheTests
         var content = await NewService(http, NewCache(http))
             .CompleteAsync(Req(LongSystem()));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(content, Is.EqualTo("ok"));
             Assert.That(http.Requests, Has.Count.EqualTo(2));
             var gen = JsonNode.Parse(http.Requests[1].Body)!;
             Assert.That(gen["cachedContent"], Is.Null);
             Assert.That(gen["systemInstruction"], Is.Not.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-004: dispose do serviço deleta best-effort os
@@ -219,11 +219,11 @@ public class GeminiContextCacheTests
         await cache.DisposeAsync();
 
         var last = http.Requests[^1];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(last.Method, Is.EqualTo("DELETE"));
             Assert.That(last.Url,
                 Is.EqualTo("https://goog.test/cachedContents/xyz"));
-        });
+        }
     }
 }

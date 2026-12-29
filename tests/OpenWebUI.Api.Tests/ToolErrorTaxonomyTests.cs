@@ -130,13 +130,13 @@ public sealed class ToolErrorTaxonomyTests
         var metadataNames = meta.EnumerateObject().Select(p => p.Name).ToArray();
         var expectedNames = new[] { "errorCode", "errorRetryable" }
             .Concat(additionalMetadata).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // RF-005/AC-07: nunca vaza texto/args/URL/output na metadata.
             Assert.That(metadataNames, Is.EquivalentTo(expectedNames));
             Assert.That(meta.GetProperty("errorCode").GetString(), Is.EqualTo(code));
             Assert.That(meta.GetProperty("errorRetryable").GetBoolean(), Is.EqualTo(retryable));
-        });
+        }
     }
 
     [Test]
@@ -267,7 +267,7 @@ public sealed class ToolErrorTaxonomyTests
         var outcome = await NewExecutor().ExecuteAsync(
             [tool], "echo", "{\"msg\":\"ok\"}", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Result, Is.Not.Null);
             Assert.That(outcome.Result!.Value.TryGetProperty("errorCode", out _), Is.False);
@@ -275,7 +275,7 @@ public sealed class ToolErrorTaxonomyTests
             Assert.That(outcome.Result.Value.GetProperty("mcp")
                 .GetProperty("contentBlocks").GetArrayLength(), Is.EqualTo(1));
             Assert.That(outcome.Text, Is.EqualTo("echo:ok"));
-        });
+        }
     }
 
     [Test]
@@ -419,11 +419,11 @@ public sealed class ToolErrorTaxonomyTests
         var outcome = await NewExecutor().ExecuteAsync(
             [tool], "python_tool", "{}", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Result, Is.Null);
             Assert.That(outcome.Text, Is.EqualTo("Erro aparente, mas sucesso"));
-        });
+        }
     }
 
     [Test]
@@ -467,27 +467,27 @@ public sealed class ToolErrorTaxonomyTests
 
         Assert.That(outcome.Result, Is.Not.Null);
         var meta = outcome.Result!.Value;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("validated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("refused").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("errorCode").GetString(),
                 Is.EqualTo("custom_validation_command_denied"));
             Assert.That(meta.GetProperty("errorRetryable").GetBoolean(), Is.False);
-        });
+        }
 
         var envelope = ToolResultRuntimeEnvelope.Apply(
             outcome.Result, "call-delivery", "delivery_validate", "error", 3,
             outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
         var error = envelope.GetProperty("runtime").GetProperty("error");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
                 Is.EquivalentTo(["code", "retryable"]));
             Assert.That(error.GetProperty("code").GetString(),
                 Is.EqualTo("custom_validation_command_denied"));
             Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]

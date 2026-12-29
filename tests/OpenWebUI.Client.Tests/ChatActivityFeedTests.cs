@@ -44,7 +44,7 @@ public sealed class ChatActivityFeedTests
     [Test]
     public void Map_Categorias_EAlvo()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolActivityMap.Map("builtin:web_search", "{\"query\":\"release notes dotnet\"}"),
                 Is.EqualTo(("chat.activity.web_search", "release notes dotnet")).AsCollection);
@@ -76,7 +76,7 @@ public sealed class ChatActivityFeedTests
                 Is.EqualTo("chat.activity.tool"));
             Assert.That(ToolActivityMap.Map("mcp:github/create_issue", null).Item1,
                 Is.EqualTo("chat.activity.tool"));
-        });
+        }
     }
 
     [Test]
@@ -102,7 +102,7 @@ public sealed class ChatActivityFeedTests
             .Add(c => c.Streaming, true)
             .Add(c => c.Collapsed, false));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Linhas amigáveis + painel auto-aberto da call em execução
             // (padrão Devin web: nome da tool e args visíveis enquanto roda).
@@ -111,7 +111,7 @@ public sealed class ChatActivityFeedTests
             // 1 spinner na linha + 1 no painel auto-aberto da call rodando.
             Assert.That(cut.FindAll("svg.animate-spin"), Has.Count.EqualTo(2));
             Assert.That(cut.Find("div[role='log']"), Is.Not.Null);
-        });
+        }
     }
 
     [Test]
@@ -135,11 +135,11 @@ public sealed class ChatActivityFeedTests
         Assert.That(cut.FindAll("span.bg-amber-500"), Has.Count.EqualTo(1));
 
         cut.Find("button[aria-expanded]").Click();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Markup, Does.Contain("chat.activity.web_search"));
             Assert.That(cut.Markup, Does.Contain("chat.activity.exec"));
-        });
+        }
     }
 
     [Test]
@@ -201,13 +201,13 @@ public sealed class ChatActivityFeedTests
             null, 0, ToolCallId: "builtin:delegate_task");
 
         var view = ToolCallView.FromPersisted(msg);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(view.Result?.Result?.ValueKind,
                 Is.EqualTo(JsonValueKind.Object));
             Assert.That(view.Result!.Result!.Value
                 .GetProperty("childChatId").GetString(), Is.EqualTo("abc123"));
-        });
+        }
 
         // Tool comum não produz payload estruturado.
         var other = ToolCallView.FromPersisted(
@@ -235,12 +235,12 @@ public sealed class ChatActivityFeedTests
                 ToolCallId: "call_20_file_write"),
             names["call_20_file_write"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(view.Call.Id, Is.EqualTo("call_20_file_write"));
             Assert.That(view.Call.Name, Is.EqualTo("file_write"));
             Assert.That(view.Result?.Name, Is.EqualTo("file_write"));
-        });
+        }
     }
 
     [Test]
@@ -251,11 +251,11 @@ public sealed class ChatActivityFeedTests
             new ChatMessageModel("m4", "tool", "ok", null, 0,
                 ToolCallId: "call_sem_mapa"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(view.Call.Name, Is.EqualTo("call_sem_mapa"));
             Assert.That(view.Result?.Name, Is.EqualTo("call_sem_mapa"));
-        });
+        }
     }
 
     [Test]
@@ -270,12 +270,12 @@ public sealed class ChatActivityFeedTests
             .Add(c => c.Ok, true));
 
         cut.Find("button[aria-expanded]").Click();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Markup, Does.Contain("tool-output-summary"));
             Assert.That(cut.Markup, Does.Contain("12"));
             Assert.That(cut.Markup, Does.Not.Contain("linha 12"));
-        });
+        }
         cut.Find("[data-testid='tool-output-toggle']").Click();
         Assert.That(cut.Markup, Does.Contain("linha 12"));
     }
@@ -291,14 +291,14 @@ public sealed class ChatActivityFeedTests
             .Add(c => c.Ok, true));
 
         cut.Find("button[aria-expanded]").Click();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Markup, Does.Contain("tool-output-summary"));
             Assert.That(cut.Markup, Does.Contain("data-output-kind=\"diff +2"));
             Assert.That(cut.Markup, Does.Contain("/−1"));
             Assert.That(cut.Markup, Does.Contain("-a\n"));
             Assert.That(cut.Markup, Does.Contain("+b\n"));
-        });
+        }
     }
 
     [Test]
@@ -310,14 +310,14 @@ public sealed class ChatActivityFeedTests
             .Add(c => c.ArgsPreview, "{\"command\":\"dotnet test\"}")
             .Add(c => c.Running, true));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Find("button[aria-expanded]")
                 .GetAttribute("aria-expanded"), Is.EqualTo("true"));
             Assert.That(cut.Markup, Does.Contain("bg-gray-950"));
             Assert.That(cut.Find("[data-testid='tool-terminal-command']").TextContent, Is.EqualTo("dotnet test"));
             Assert.That(cut.FindAll("div[title]"), Is.Empty, "comando não deve duplicar fora do terminal aberto");
-        });
+        }
 
         // Resultado chegou → painel colapsa sozinho (linha continua clicável).
         await cut.InvokeAsync(() => cut.Instance.SetParametersAsync(
@@ -328,21 +328,21 @@ public sealed class ChatActivityFeedTests
                     ["ResultPreview"] = "saida do comando",
                     ["Ok"] = true,
                 })));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Find("button[aria-expanded]")
                 .GetAttribute("aria-expanded"), Is.EqualTo("false"));
             Assert.That(cut.Markup, Does.Not.Contain("bg-gray-950"));
-        });
+        }
 
         // Clique reabre mostrando a saída no terminal com scroll.
         cut.Find("button[aria-expanded]").Click();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Markup, Does.Contain("bg-gray-950"));
             Assert.That(cut.Markup, Does.Contain("saida do comando"));
             Assert.That(cut.Markup, Does.Contain("max-h-60 overflow-y-auto"));
-        });
+        }
 
         // Segundo clique fecha de novo — escolha do usuário persiste.
         cut.Find("button[aria-expanded]").Click();
@@ -360,7 +360,7 @@ public sealed class ChatActivityFeedTests
             .Add(c => c.ArgsPreview, args)
             .Add(c => c.Running, true));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var terminalCommand = cut.Find("[data-testid='tool-terminal-command']").TextContent;
             Assert.That(terminalCommand, Is.EqualTo(command));
@@ -368,7 +368,7 @@ public sealed class ChatActivityFeedTests
             Assert.That(terminalCommand, Does.Not.Contain("\\u0026"));
             Assert.That(cut.FindAll("[data-command-token='operator']"), Has.Count.GreaterThanOrEqualTo(2));
             Assert.That(cut.FindAll("[data-command-token='flag']"), Has.Count.GreaterThanOrEqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -385,7 +385,7 @@ public sealed class ChatActivityFeedTests
         cut.Find("button[aria-expanded]").Click();
         var terminal = cut.Find("[data-testid='tool-terminal-output']");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             const string expected = "[exit 0]\n{\n  \"baseRefName\": \"release/v3.8.55\",\n  \"body\": \"## Summary\\n\\n- item\",\n  \"mergeable\": \"MERGEABLE\",\n  \"commits\": 2\n}\n\n[sandbox] bwrap indisponível — execução sem confinamento.";
             Assert.That(terminal.TextContent, Is.EqualTo(expected), "whitespace de markup não pode infiltrar o terminal pre-wrap");
@@ -396,7 +396,7 @@ public sealed class ChatActivityFeedTests
             Assert.That(cut.FindAll("[data-json-token='string']"), Has.Count.GreaterThanOrEqualTo(3));
             Assert.That(cut.Find("[data-testid='tool-exit-status']").GetAttribute("data-status-kind"),
                 Is.EqualTo("success"));
-        });
+        }
     }
 
     [Test]
@@ -407,13 +407,13 @@ public sealed class ChatActivityFeedTests
             "[exit 0]\n{\"body\":\"conteúdo\"}\n\n" + footer);
         var text = string.Concat(output.Tokens.Select(t => t.Text));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Does.Contain("\"body\": \"conteúdo\""));
             Assert.That(text, Does.Contain("}\n\n" + footer));
             Assert.That(text.IndexOf(footer, StringComparison.Ordinal),
                 Is.EqualTo(text.LastIndexOf(footer, StringComparison.Ordinal)));
-        });
+        }
     }
 
     [Test]
@@ -428,13 +428,13 @@ public sealed class ChatActivityFeedTests
 
         cut.Find("button[aria-expanded]").Click();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Find("[data-testid='tool-exit-status']").GetAttribute("data-status-kind"),
                 Is.EqualTo("error"));
             Assert.That(cut.Find("[data-testid='tool-terminal-output']").TextContent, Does.Contain("[timeout após 60s]"));
             Assert.That(cut.Find("[data-testid='tool-terminal-output']").TextContent, Does.Contain("origin\thttps://github.com/afonsoft/OmniRoute.git (fetch)"));
-        });
+        }
     }
 
     [Test]
@@ -451,14 +451,14 @@ public sealed class ChatActivityFeedTests
         cut.Find("button[aria-expanded]").Click();
         var terminal = cut.Find("[data-testid='tool-terminal-output']");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(terminal.TextContent, Does.Contain("\"baseRefName\": \"release/v3.8.55\""));
             Assert.That(terminal.TextContent, Does.Contain("  \"body\":"));
             Assert.That(terminal.TextContent, Does.Contain("texto truncado no preview de 2KB"));
             Assert.That(terminal.TextContent, Does.Contain("\"oid\": \"abc123\""));
             Assert.That(cut.FindAll("[data-json-token='key']"), Has.Count.GreaterThanOrEqualTo(4));
-        });
+        }
     }
 
     [Test]
@@ -474,13 +474,13 @@ public sealed class ChatActivityFeedTests
         cut.Find("button[aria-expanded]").Click();
         var command = cut.Find("[data-testid='tool-terminal-command']").TextContent;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(command, Is.EqualTo("gh pr view 485"));
             Assert.That(command, Does.Not.Contain("{\"number\""));
             Assert.That(cut.Find("[data-testid='tool-terminal-output']").TextContent,
                 Does.Contain("# afonsoft/EAF PR #485"));
-        });
+        }
     }
 
     [Test]
@@ -496,7 +496,7 @@ public sealed class ChatActivityFeedTests
 
         cut.Find("button[aria-expanded]").Click();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Find("[data-testid='tool-terminal-command']").TextContent,
                 Is.EqualTo("gh pr list --state open"));
@@ -504,7 +504,7 @@ public sealed class ChatActivityFeedTests
             Assert.That(cut.FindAll("[data-output-token='heading']"), Has.Count.GreaterThanOrEqualTo(1));
             Assert.That(cut.FindAll("[data-output-token='success']"), Has.Count.GreaterThanOrEqualTo(1));
             Assert.That(cut.FindAll("[data-output-token='error']"), Has.Count.GreaterThanOrEqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -521,14 +521,14 @@ public sealed class ChatActivityFeedTests
         cut.Find("button[aria-expanded]").Click();
         var command = cut.Find("[data-testid='tool-terminal-command']").TextContent;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(command, Does.StartWith("gh pr comment 476 --body "));
             Assert.That(command, Does.Contain("Olá! Estou fechando este PR."));
             Assert.That(command, Does.Contain("Motivo: incompatível."));
             Assert.That(command, Does.Not.Contain("\"body\""));
             Assert.That(command, Does.Not.Contain("\\n"));
-        });
+        }
     }
 
     [Test]
@@ -544,14 +544,14 @@ public sealed class ChatActivityFeedTests
 
         cut.Find("button[aria-expanded]").Click();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Find("[data-testid='tool-terminal-command']").TextContent,
                 Is.EqualTo("gh pr diff 485"));
             Assert.That(cut.FindAll("[data-output-token='diff-remove']"), Has.Count.GreaterThanOrEqualTo(1));
             Assert.That(cut.FindAll("[data-output-token='diff-add']"), Has.Count.GreaterThanOrEqualTo(1));
             Assert.That(cut.FindAll("[data-output-token='diff-meta']"), Has.Count.GreaterThanOrEqualTo(1));
-        });
+        }
     }
 
 }

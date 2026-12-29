@@ -76,7 +76,7 @@ public class ToolApprovalsEndpointTests
         var catalog = await _client.GetFromJsonAsync<ToolApprovalsResponse>(
             "/api/v1/users/user/tool-approvals");
         Assert.That(catalog, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(catalog!.Tools, Is.Not.Empty);
             Assert.That(catalog.Tools.All(t => t.Override is null), Is.True);
@@ -86,7 +86,7 @@ public class ToolApprovalsEndpointTests
             Assert.That(
                 catalog.Tools.First(t => t.Name == "file_read").Tier,
                 Is.EqualTo("read"));
-        });
+        }
 
         var merged = await PutAsync(new UpdateToolApprovalsRequest(
             new Dictionary<string, string?>
@@ -94,7 +94,7 @@ public class ToolApprovalsEndpointTests
                 ["shell_exec"] = "deny",
                 ["fetch_url"] = "prompt",
             }));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(merged!.Tools.First(t => t.Name == "shell_exec")
                 .Override, Is.EqualTo("deny"));
@@ -102,7 +102,7 @@ public class ToolApprovalsEndpointTests
                 .Override, Is.EqualTo("prompt"));
             Assert.That(merged.Tools.First(t => t.Name == "file_read")
                 .Override, Is.Null);
-        });
+        }
 
         // null remove o override.
         var removed = await PutAsync(new UpdateToolApprovalsRequest(

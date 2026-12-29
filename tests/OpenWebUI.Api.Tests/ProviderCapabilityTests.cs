@@ -175,7 +175,7 @@ public class ProviderCapabilityTests
         var video = await _config.GetAsync<VideoConfig?>("video.config", null);
         var embed = await _config.GetAsync<string?>("rag.embedding.model", null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(audio, Is.Not.Null);
             Assert.That(audio!.TtsEngine, Is.EqualTo("provider"));
@@ -190,7 +190,7 @@ public class ProviderCapabilityTests
             // /videos 404 → sem config de vídeo.
             Assert.That(video, Is.Null);
             Assert.That(embed, Is.EqualTo("vendor/text-embedding-3-small"));
-        });
+        }
     }
 
     [Test]
@@ -229,7 +229,7 @@ public class ProviderCapabilityTests
 
         var images = await _config.GetAsync<ImagesConfig?>("images.config", null);
         var audio = await _config.GetAsync<AudioConfig?>("audio.config", null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(images, Is.Not.Null);
             Assert.That(images!.Model, Is.EqualTo("acme/gpt-image-1"));
@@ -237,7 +237,7 @@ public class ProviderCapabilityTests
             Assert.That(audio, Is.Not.Null);
             Assert.That(audio!.SttModel, Is.EqualTo("acme/whisper-large"));
             Assert.That(audio.TtsEngine, Is.EqualTo("none"));
-        });
+        }
     }
 
     [Test]
@@ -253,13 +253,13 @@ public class ProviderCapabilityTests
         var video = await _config.GetAsync<VideoConfig?>("video.config", null);
         var embed = await _config.GetAsync<string?>("rag.embedding.model", null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(audio, Is.Null);
             Assert.That(images, Is.Null);
             Assert.That(video, Is.Null);
             Assert.That(embed, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -274,12 +274,12 @@ public class ProviderCapabilityTests
         await NewService().AutoConfigureAsync();
 
         var video = await _config.GetAsync<VideoConfig?>("video.config", null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(video, Is.Not.Null);
             Assert.That(video!.Enabled, Is.True);
             Assert.That(video.Model, Is.EqualTo("vendor/sora-2"));
             Assert.That(video.BaseUrl, Is.EqualTo(_mockUrl));
-        });
+        }
     }
 }

@@ -40,12 +40,12 @@ public class RepoSlashCommandsTests
     {
         var items = RepoSlashCommands.Merge([], [],
             [Cmd("verify", "chat.cmd_pack_verify", "builtin")], "ver");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items[0].Source, Is.EqualTo("pack"));
             Assert.That(items[0].Title, Is.EqualTo("chat.cmd_pack_verify"));
             Assert.That(items[0].Command, Is.EqualTo("verify"));
-        });
+        }
     }
 
     [Test]
@@ -73,7 +73,7 @@ public class RepoSlashCommandsTests
         var items = RepoSlashCommands.Merge(
             [Prompt("plugin")], [], [], "pl",
             builtins: RepoSlashCommands.Builtins);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items[0].Command, Is.EqualTo("plan"));
             Assert.That(items[0].Source, Is.EqualTo("builtin"));
@@ -81,7 +81,7 @@ public class RepoSlashCommandsTests
                 "título do builtin é a chave i18n resolvida no render");
             Assert.That(items.Select(i => i.Command),
                 Is.EqualTo(new[] { "plan", "plugin" }));
-        });
+        }
 
         var foraDoPrefixo = RepoSlashCommands.Merge(
             [], [], [], "fix", builtins: RepoSlashCommands.Builtins);
@@ -95,7 +95,7 @@ public class RepoSlashCommandsTests
     public void Builtins_IncluemSlashesDeModo()
     {
         var commands = RepoSlashCommands.Builtins.Select(b => b.Command).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(commands, Does.Contain("plan"));
             Assert.That(commands, Does.Contain("build"));
@@ -104,7 +104,7 @@ public class RepoSlashCommandsTests
             Assert.That(RepoSlashCommands.Builtins
                 .First(b => b.Command == "code").Title,
                 Is.EqualTo("chat.cmd_build"));
-        });
+        }
 
         var sugestao = RepoSlashCommands.Merge(
             [], [], [], "bu", builtins: RepoSlashCommands.Builtins);
@@ -141,7 +141,7 @@ public class RepoSlashCommandsTests
     [Test]
     public void Interpolate_PlaceholdersLiterais_NaoConsomem()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(RepoSlashCommands.Interpolate("a $ b", "x"), Is.EqualTo("a $ b"),
                 "$ seguido de espaço é literal");
@@ -157,7 +157,7 @@ public class RepoSlashCommandsTests
                 "$ terminal é literal");
             Assert.That(RepoSlashCommands.Interpolate("$10", "a b"), Is.EqualTo(""),
                 "posicional além dos args vira vazio");
-        });
+        }
     }
 
     [Test]

@@ -27,7 +27,7 @@ public class SubagentIsolationMatrixTests
         var external = SubagentIsolationMatrix.Get("external");
         var team = SubagentIsolationMatrix.Get("team");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(fresh.ContextInheritance, Is.EqualTo("explicit-only"));
             Assert.That(fresh.FiltersInheritedToolOutput, Is.False);
@@ -58,7 +58,7 @@ public class SubagentIsolationMatrixTests
 
             Assert.That(team.ContextInheritance, Is.EqualTo("explicit-shared-state"));
             Assert.That(team.ExplicitTeamSharedState, Is.True);
-        });
+        }
     }
 
     /// <summary>Covers RF-001/RF-004: todos os perfis declaram envelope de
@@ -69,7 +69,7 @@ public class SubagentIsolationMatrixTests
     {
         foreach (var (kind, profile) in SubagentIsolationMatrix.Profiles)
         {
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(profile.Kind, Is.EqualTo(kind));
                 Assert.That(profile.ToolPermissionEnvelope, Is.Not.Empty);
@@ -79,7 +79,7 @@ public class SubagentIsolationMatrixTests
                 Assert.That(profile.CostInheritance, Is.Not.Empty);
                 Assert.That(profile.ModelEffortInheritance, Is.Not.Empty);
                 Assert.That(profile.MaxDepth, Is.InRange(0, 3));
-            });
+            }
         }
     }
 
@@ -89,7 +89,7 @@ public class SubagentIsolationMatrixTests
     [Test]
     public void TiposPublicos_ApenasFreshForkEForkBackground()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SubagentIsolationMatrix.IsPublicSpawnType("fresh"), Is.True);
             Assert.That(SubagentIsolationMatrix.IsPublicSpawnType("fork"), Is.True);
@@ -98,7 +98,7 @@ public class SubagentIsolationMatrixTests
             Assert.That(SubagentIsolationMatrix.IsPublicSpawnType("external"), Is.False);
             Assert.That(SubagentIsolationMatrix.IsPublicSpawnType("team"), Is.False);
             Assert.That(SubagentIsolationMatrix.IsPublicSpawnType("weird"), Is.False);
-        });
+        }
     }
 
     /// <summary>Covers RF-003 edge case: merge de metadata estrutural
@@ -118,11 +118,11 @@ public class SubagentIsolationMatrixTests
             depthCeiling = doc.RootElement.GetProperty("subagentIsolation")
                 .GetProperty("depthCeiling").GetInt32();
         }
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(existing, Is.True);
             Assert.That(depthCeiling, Is.EqualTo(3));
-        });
+        }
 
         var malformed = SubagentIsolationMatrix.MergeMetadataJson(
             "{not-json", fresh, teamOverlay: true);
@@ -136,12 +136,12 @@ public class SubagentIsolationMatrixTests
             teamSharedState = iso.GetProperty("teamSharedState").GetString();
             preservedExisting = malformedDoc.RootElement.TryGetProperty("existing", out _);
         }
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(kind, Is.EqualTo("fresh"));
             Assert.That(teamSharedState, Is.EqualTo("explicit-task-inbox-roster"));
             Assert.That(preservedExisting, Is.False);
-        });
+        }
     }
 
     /// <summary>Covers RF-003: a projeção gravada na run é bounded e usa

@@ -30,11 +30,11 @@ public class MediaImageProcessorTests
     {
         var png = MakePng(64, 64);
         var (data, mime) = await MediaImageProcessor.PrepareForLlmAsync(png, "image/png");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(data, Is.EqualTo(png));
             Assert.That(mime, Is.EqualTo("image/png"));
-        });
+        }
     }
 
     [Test]
@@ -43,7 +43,7 @@ public class MediaImageProcessorTests
         var png = MakePng(MediaImageProcessor.ResizeDimensionThreshold + 100, 4000);
         var (data, mime) = await MediaImageProcessor.PrepareForLlmAsync(png, "image/png");
         var (w, h) = Dims(data);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Math.Max(w, h),
                 Is.LessThanOrEqualTo(MediaImageProcessor.LlmMaxSide));
@@ -51,7 +51,7 @@ public class MediaImageProcessorTests
             // proporção preservada: 8292x4000 → 2048x988.
             Assert.That(w, Is.EqualTo(MediaImageProcessor.LlmMaxSide));
             Assert.That(h, Is.InRange(985, 990));
-        });
+        }
     }
 
     [Test]
@@ -60,11 +60,11 @@ public class MediaImageProcessorTests
         var png = MakePng(8000, 100);
         Assert.That(png.LongLength, Is.LessThan(MediaImageProcessor.ResizeBytesThreshold));
         var (data, mime) = await MediaImageProcessor.PrepareForLlmAsync(png, "image/png");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(data, Is.EqualTo(png));
             Assert.That(mime, Is.EqualTo("image/png"));
-        });
+        }
     }
 
     [Test]
@@ -73,11 +73,11 @@ public class MediaImageProcessorTests
         var junk = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 0x00 };
         var (data, mime) = await MediaImageProcessor.PrepareForLlmAsync(
             junk, "image/x-fake");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(data, Is.EqualTo(junk));
             Assert.That(mime, Is.EqualTo("image/x-fake"));
-        });
+        }
     }
 
     [Test]
@@ -99,11 +99,11 @@ public class MediaImageProcessorTests
         Assert.That(big.LongLength, Is.GreaterThan(MediaImageProcessor.ResizeBytesThreshold));
         var (derived, mime) = await MediaImageProcessor.PrepareForLlmAsync(big, "image/png");
         var (w, h) = Dims(derived);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(mime, Is.EqualTo("image/jpeg"));
             // > 20 MiB dispara re-encode; como 3000 px > 2048, também resize.
             Assert.That(Math.Max(w, h), Is.EqualTo(MediaImageProcessor.LlmMaxSide));
-        });
+        }
     }
 }

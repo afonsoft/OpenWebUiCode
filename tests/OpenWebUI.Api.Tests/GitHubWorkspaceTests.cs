@@ -86,11 +86,11 @@ public class GitHubWorkspaceTests
     public async Task Status_SemToken_NaoConfigurado()
     {
         var status = await _svc.GetStatusAsync("u1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.Configured, Is.False);
             Assert.That(status.Login, Is.Null);
-        });
+        }
         Assert.That(await _svc.ListReposAsync("u1", default), Is.Empty);
     }
 
@@ -103,11 +103,11 @@ public class GitHubWorkspaceTests
         Assert.That(_github.LastAuth, Is.EqualTo("Bearer pat-1"));
 
         var status = await _svc.GetStatusAsync("u1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.Configured, Is.True);
             Assert.That(status.Login, Is.EqualTo("afonso"));
-        });
+        }
         // O token fica acessível só via GetTokenAsync (uso interno).
         Assert.That(await _svc.GetTokenAsync("u1", default), Is.EqualTo("pat-1"));
 
@@ -157,14 +157,14 @@ public class GitHubWorkspaceTests
         await _svc.SetTokenAsync("u1", "pat-1", default);
         var repos = await _svc.ListReposAsync("u1", default);
         Assert.That(repos, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(repos[0].FullName, Is.EqualTo("afonsoft/OpenWebUiCode"));
             Assert.That(repos[0].Private, Is.True);
             Assert.That(repos[0].DefaultBranch, Is.EqualTo("main"));
             Assert.That(repos[0].HtmlUrl, Does.Contain("github.com/afonsoft/OpenWebUiCode"));
             Assert.That(repos[1].Description, Is.EqualTo("repo 2"));
-        });
+        }
     }
 
     [Test]
@@ -173,11 +173,11 @@ public class GitHubWorkspaceTests
         await _svc.SetTokenAsync("u1", "pat-1", default);
         var branches = await _svc.ListBranchesAsync("u1", "afonsoft", "OpenWebUiCode", default);
         Assert.That(branches, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(branches!.DefaultBranch, Is.EqualTo("main"));
             Assert.That(branches.Branches, Does.Contain("main").And.Contain("dev"));
-        });
+        }
     }
 
 
@@ -187,13 +187,13 @@ public class GitHubWorkspaceTests
         await _svc.SetTokenAsync("u1", "pat-1", default);
         var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
         Assert.That(diff, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diff!.Github, Is.True);
             Assert.That(diff.Diff, Does.Contain("diff --git a/src/a.cs b/src/a.cs"));
             Assert.That(diff.Diff, Does.Contain("+linha nova"));
             Assert.That(diff.Truncated, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -205,11 +205,11 @@ public class GitHubWorkspaceTests
             + patch + "\"}]";
         var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
         Assert.That(diff, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diff!.Diff, Does.Contain("truncado"));
             Assert.That(diff.Truncated, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -222,7 +222,7 @@ public class GitHubWorkspaceTests
         var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, CancellationToken.None);
 
         Assert.That(diff, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diff!.Files, Has.Count.EqualTo(101));
             Assert.That(diff.Files?.LastOrDefault()?.Path, Is.EqualTo("f101.txt"));
@@ -231,7 +231,7 @@ public class GitHubWorkspaceTests
             Assert.That(_github.PullFileQueries, Has.Count.EqualTo(2));
             Assert.That(_github.PullFileQueries[0], Does.Contain("page=1"));
             Assert.That(_github.PullFileQueries[1], Does.Contain("page=2"));
-        });
+        }
     }
 
     [Test]
@@ -244,12 +244,12 @@ public class GitHubWorkspaceTests
         var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, CancellationToken.None);
 
         Assert.That(diff, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diff!.Files, Has.Count.EqualTo(100));
             Assert.That(diff.Truncated, Is.False);
             Assert.That(_github.PullFileQueries, Has.Count.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -266,13 +266,13 @@ public class GitHubWorkspaceTests
         var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, CancellationToken.None);
 
         Assert.That(diff, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diff!.Truncated, Is.True);
             Assert.That(diff.Files, Has.Count.EqualTo(2));
             string[] expectedPaths = ["big.txt", "small.txt"];
             Assert.That(diff.Files?.Select(f => f.Path), Is.EqualTo(expectedPaths));
-        });
+        }
     }
 
     [Test]
@@ -287,13 +287,13 @@ public class GitHubWorkspaceTests
         var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, CancellationToken.None);
 
         Assert.That(diff, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diff!.Files, Has.Count.EqualTo(1000));
             Assert.That(diff.Truncated, Is.True);
             Assert.That(_github.PullFileQueries, Has.Count.EqualTo(10));
             Assert.That(_github.PullFileQueries.Any(q => q.Contains("page=11", StringComparison.Ordinal)), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -313,11 +313,11 @@ public class GitHubWorkspaceTests
     {
         var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
         Assert.That(diff, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diff!.Github, Is.False);
             Assert.That(diff.NeedsToken, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -327,7 +327,7 @@ public class GitHubWorkspaceTests
         var created = await _svc.CommentPullAsync(
             "u1", "afonsoft", "OpenWebUiCode", 7, "comentario do agente", default);
         Assert.That(created, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(created!.Github, Is.True);
             Assert.That(created.Created, Is.True);
@@ -335,7 +335,7 @@ public class GitHubWorkspaceTests
             Assert.That(_github.LastMethod, Is.EqualTo("POST"));
             Assert.That(_github.LastPath, Is.EqualTo("/repos/afonsoft/OpenWebUiCode/issues/7/comments"));
             Assert.That(_github.LastRequestBody, Does.Contain("comentario do agente"));
-        });
+        }
     }
 
     [Test]
@@ -344,12 +344,12 @@ public class GitHubWorkspaceTests
         var created = await _svc.CommentPullAsync(
             "u1", "afonsoft", "OpenWebUiCode", 7, "x", default);
         Assert.That(created, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(created!.Github, Is.False);
             Assert.That(created.NeedsToken, Is.True);
             Assert.That(created.Created, Is.False);
-        });
+        }
     }
 
 
@@ -360,11 +360,11 @@ public class GitHubWorkspaceTests
         _github.Status = HttpStatusCode.Unauthorized;
         var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
         Assert.That(diff, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diff!.Github, Is.False);
             Assert.That(diff.NeedsToken, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -374,11 +374,11 @@ public class GitHubWorkspaceTests
         _github.Status = HttpStatusCode.NotFound;
         var diff = await _svc.GetPullDiffAsync("u1", "afonsoft", "OpenWebUiCode", 7, default);
         Assert.That(diff, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diff!.Github, Is.True);
             Assert.That(diff.NotFound, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -407,11 +407,11 @@ public class GitHubWorkspaceTests
         var created = await _svc.CommentPullAsync(
             "u1", "afonsoft", "OpenWebUiCode", 7, "x", default);
         Assert.That(created, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(created!.Github, Is.False);
             Assert.That(created.NeedsToken, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -435,13 +435,13 @@ public class GitHubWorkspaceTests
 
         var result = await tool.ExecuteAsync(Args("{}"), ToolContext(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("2 PR(s) aberto(s)"));
             Assert.That(result.Text, Does.Contain("#7 feat: painel @afonso (devin/x)"));
             Assert.That(result.Text, Does.Contain("ci:failure"));
             Assert.That(result.Text, Does.Contain("#8 fix: bug @bia (devin/y)"));
-        });
+        }
     }
 
     [Test]
@@ -497,7 +497,7 @@ public class GitHubWorkspaceTests
         var diff = await new GhDiffBuiltinTool(_svc, _repos).ExecuteAsync(
             Args("{\"number\":7}"), ToolContext(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pulls.Text, Does.Not.Contain(token));
             Assert.That(view.Text, Does.Not.Contain(token));
@@ -505,7 +505,7 @@ public class GitHubWorkspaceTests
             Assert.That(pulls.Text, Does.Contain("[REDACTED_SECRET]"));
             Assert.That(view.Text, Does.Contain("[REDACTED_SECRET]"));
             Assert.That(diff.Text, Does.Contain("[REDACTED_SECRET]"));
-        });
+        }
     }
 
     [Test]
@@ -517,7 +517,7 @@ public class GitHubWorkspaceTests
 
         var result = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("PR #7: feat: painel"));
             Assert.That(result.Text, Does.Contain("autor: @afonso"));
@@ -525,7 +525,7 @@ public class GitHubWorkspaceTests
             Assert.That(result.Text, Does.Contain("+10/-1 em 2 arquivo(s)"));
             Assert.That(result.Text, Does.Contain("mergeable:sim"));
             Assert.That(result.Text, Does.Contain("descricao do PR"));
-        });
+        }
 
         _github.PullDetailBody = "{\"number\":7,\"title\":\"longo\",\"draft\":true,"
             + "\"user\":{\"login\":\"afonso\"},\"head\":{\"ref\":\"devin/x\",\"sha\":\"abc1\"},"
@@ -533,12 +533,12 @@ public class GitHubWorkspaceTests
             + new string('x', 4100)
             + "\",\"changed_files\":1,\"additions\":1,\"deletions\":0,\"mergeable\":false}";
         var truncated = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(truncated.Text, Does.Contain("[truncado]"));
             Assert.That(truncated.Text, Does.Contain("(draft)"));
             Assert.That(truncated.Text, Does.Contain("mergeable:não/indefinido"));
-        });
+        }
     }
 
     [Test]
@@ -580,21 +580,21 @@ public class GitHubWorkspaceTests
         var tool = new GhDiffBuiltinTool(_svc, _repos);
 
         var result = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("# diff de afonsoft/OpenWebUiCode PR #7"));
             Assert.That(result.Text, Does.Contain("diff --git a/src/a.cs b/src/a.cs"));
             Assert.That(result.Text, Does.Not.Contain("(truncado)"));
-        });
+        }
 
         var patch = new string('x', 20 * 1024);
         _github.PullFilesBody = "[{\"filename\":\"big.txt\",\"patch\":\"" + patch + "\"}]";
         var truncated = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(truncated.Text, Does.Contain("(truncado)"));
             Assert.That(truncated.Text, Does.Contain("diff truncado em 16 KiB"));
-        });
+        }
     }
 
     [Test]
@@ -638,14 +638,14 @@ public class GitHubWorkspaceTests
         var result = await tool.ExecuteAsync(
             Args("{\"number\":7,\"body\":\"comentario do agente\"}"), ToolContext(), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("Comentário criado"));
             Assert.That(result.Text, Does.Contain("/issues/comments/99"));
             Assert.That(_github.LastMethod, Is.EqualTo("POST"));
             Assert.That(_github.LastPath, Does.Contain("/issues/7/comments"));
             Assert.That(_github.LastRequestBody, Does.Contain("comentario do agente"));
-        });
+        }
     }
 
     [Test]
@@ -655,11 +655,11 @@ public class GitHubWorkspaceTests
         var missingBody = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
         var missingNumber = await tool.ExecuteAsync(
             Args("{\"number\":0,\"body\":\"x\"}"), ToolContext(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(missingBody.Text, Does.Contain("obrigatórios"));
             Assert.That(missingNumber.Text, Does.Contain("obrigatórios"));
-        });
+        }
 
         var missing = await tool.ExecuteAsync(
             Args("{\"number\":7,\"body\":\"x\"}"), ToolContext(), default);
@@ -697,7 +697,7 @@ public class GitHubWorkspaceTests
     {
         // Review PR #874: somente bind aberto contra o clone canônico do slug
         // pode virar prova de acesso à wiki organizacional.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
                 "owner/repo", "https://github.com/owner/repo.git"), Is.True);
@@ -715,7 +715,7 @@ public class GitHubWorkspaceTests
                 "owner/repo", "https://evil.example/owner/repo.git"), Is.False);
             Assert.That(WorkspaceRepoService.IsCanonicalGitHubCloneUrl(
                 "owner/repo", "https://token@github.com/owner/repo.git"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -746,13 +746,13 @@ public class GitHubWorkspaceTests
             (binding, error) = await _repos.OpenAsync(
                 "u1", "a/b", "main", originA, null, default);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(error, Is.Null);
                 Assert.That(Git(dir, "remote", "get-url", "origin"), Is.EqualTo(originB));
                 Assert.That(Git(dir, "rev-parse", "HEAD"),
                     Is.EqualTo(Git(originA, "rev-parse", "HEAD")));
-            });
+            }
         }
         finally
         {
@@ -772,12 +772,12 @@ public class GitHubWorkspaceTests
                 "u1", "afonsoft/demo", "main", origin, null, default);
             Assert.That(error, Is.Null);
             Assert.That(binding, Is.Not.Null);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(binding!.Repo, Is.EqualTo("afonsoft/demo"));
                 Assert.That(binding.Branch, Is.EqualTo("main"));
                 Assert.That(binding.Dir, Is.EqualTo("repos/afonsoft__demo"));
-            });
+            }
 
             var workdir = await _repos.ResolveWorkdirAsync("u1", default);
             Assert.That(workdir, Is.EqualTo(
@@ -813,11 +813,11 @@ public class GitHubWorkspaceTests
             var (second, err2) = await _repos.OpenAsync(
                 "u1", "b/desconhecido", "main", originB, null, default, isPublic: null);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(err2, Is.Null);
                 Assert.That(second!.IsPublic, Is.Null);
-            });
+            }
         }
         finally
         {
@@ -892,7 +892,7 @@ public class GitHubWorkspaceTests
             Assert.That(error, Is.Null);
             Assert.That(binding, Is.Not.Null);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 // Base realinhado ao remoto.
                 Assert.That(Git(dir, "rev-parse", "HEAD"),
@@ -900,7 +900,7 @@ public class GitHubWorkspaceTests
                 // HEAD divergido preservado em branch de backup.
                 Assert.That(Git(dir, "branch", "--list", "backup/*"),
                     Does.Contain("backup/main-"));
-            });
+            }
         }
         finally
         {
@@ -1076,11 +1076,11 @@ public class GitHubWorkspaceTests
         _github.Body = "{\"default_branch\":\"trunk\"}";
         _github.BranchesBody = "[]";
         var branches = await _svc.ListBranchesAsync("u1", "a", "b", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(branches!.DefaultBranch, Is.EqualTo("trunk"));
             Assert.That(branches.Branches, Is.EqualTo(["trunk"]));
-        });
+        }
     }
 
     [Test]
@@ -1109,11 +1109,11 @@ public class GitHubWorkspaceTests
 
         var (binding, error) = await _repos.OpenAsync(
             "u1", "a/b", "main", "unused", null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(binding, Is.Null);
             Assert.That(error, Does.Contain("outro conteúdo"));
-        });
+        }
     }
 
     [Test]
@@ -1129,11 +1129,11 @@ public class GitHubWorkspaceTests
 
             var (binding, error) = await _repos.OpenAsync(
                 "u1", "a/b", "branch-fantasma", origin, null, default);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(binding, Is.Null);
                 Assert.That(error, Does.Contain("git fetch"));
-            });
+            }
         }
         finally
         {
@@ -1147,11 +1147,11 @@ public class GitHubWorkspaceTests
         var (binding, error) = await _repos.OpenAsync(
             "u1", "a/b", "main",
             Path.Join(_root, "origem-inexistente"), null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(binding, Is.Null);
             Assert.That(error, Does.StartWith("git clone:"));
-        });
+        }
     }
 
     [Test]
@@ -1169,12 +1169,12 @@ public class GitHubWorkspaceTests
     public async Task Pulls_SemToken_NeedsToken()
     {
         var result = await _svc.ListPullRequestsAsync("u1", "a", "b", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Github, Is.False);
             Assert.That(result.NeedsToken, Is.True);
             Assert.That(result.Pulls, Is.Empty);
-        });
+        }
         Assert.That(_github.RequestCount, Is.Zero, "não deve chamar a API sem token");
     }
 
@@ -1184,12 +1184,12 @@ public class GitHubWorkspaceTests
         await _config.SetAsync("u:u1:github.token", "bad-token");
         _github.Status = HttpStatusCode.Unauthorized;
         var result = await _svc.ListPullRequestsAsync("u1", "a", "b", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Github, Is.False);
             Assert.That(result.NeedsToken, Is.True);
             Assert.That(result.Pulls, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -1206,15 +1206,15 @@ public class GitHubWorkspaceTests
         await _svc.SetTokenAsync("u1", "pat-1", default);
         var result = await _svc.ListPullRequestsAsync("u1", "afonsoft", "demo", default);
         Assert.That(result, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Github, Is.True);
             Assert.That(result.NeedsToken, Is.False);
             Assert.That(result.Pulls, Has.Count.EqualTo(2));
-        });
+        }
 
         var first = result.Pulls[0];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Number, Is.EqualTo(7));
             Assert.That(first.Title, Is.EqualTo("feat: painel"));
@@ -1228,7 +1228,7 @@ public class GitHubWorkspaceTests
             Assert.That(first.Checks.Failing, Is.EqualTo(1));
             Assert.That(first.Checks.Pending, Is.EqualTo(2));
             Assert.That(first.Checks.State, Is.EqualTo("failure"));
-        });
+        }
         Assert.That(result.Pulls[1].Draft, Is.True);
     }
 
@@ -1258,13 +1258,13 @@ public class GitHubWorkspaceTests
         var first = await svc.ListPullRequestsAsync("u1", "a", "b", default);
         var afterFirst = _github.RequestCount;
         var second = await svc.ListPullRequestsAsync("u1", "a", "b", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first!.Pulls, Has.Count.EqualTo(2));
             Assert.That(second!.Pulls, Is.EqualTo(first!.Pulls), "60s cache devolve a mesma resposta");
             Assert.That(_github.RequestCount, Is.EqualTo(afterFirst));
             Assert.That(afterFirst, Is.GreaterThan(before));
-        });
+        }
     }
 
     // ---------------- Endpoints ----------------
@@ -1325,12 +1325,12 @@ public class GitHubWorkspaceTests
 
             var pulls = await client.GetFromJsonAsync<WorkspacePullsResponse>(
                 "/api/v1/workspace/repo/pulls");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(pulls!.Github, Is.False);
                 Assert.That(pulls.NeedsToken, Is.True);
                 Assert.That(pulls.Pulls, Is.Empty);
-            });
+            }
         }
         finally
         {
@@ -1636,7 +1636,7 @@ public class GitHubWorkspaceTests
 
         var result = await _svc.ListPullCommentsAsync("u1", "a", "b", 7, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Github, Is.True);
             Assert.That(result.NeedsToken, Is.False);
@@ -1644,7 +1644,7 @@ public class GitHubWorkspaceTests
             Assert.That(result.Comments[0].Id, Is.EqualTo(99));
             Assert.That(result.Comments[0].Body, Does.Contain("openwebui-pr-review"));
             Assert.That(_github.LastPath, Is.EqualTo("/repos/a/b/issues/7/comments"));
-        });
+        }
     }
 
     [Test]
@@ -1655,7 +1655,7 @@ public class GitHubWorkspaceTests
         var result = await _svc.UpdatePullCommentAsync(
             "u1", "a", "b", 99, "novo corpo", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Github, Is.True);
             Assert.That(result.Success, Is.True);
@@ -1663,7 +1663,7 @@ public class GitHubWorkspaceTests
             Assert.That(_github.LastMethod, Is.EqualTo("PATCH"));
             Assert.That(_github.LastPath, Is.EqualTo("/repos/a/b/issues/comments/99"));
             Assert.That(_github.LastRequestBody, Does.Contain("novo corpo"));
-        });
+        }
     }
 
     // ---------------- Binding por chat (SPEC-20261010-chat-repo-binding) ----------------
@@ -1678,14 +1678,14 @@ public class GitHubWorkspaceTests
 
         Assert.That(err, Is.Null);
         var (resolved, source) = await _repos.ResolveBindingAsync("u1", "c1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(source, Is.EqualTo("chat"));
             Assert.That(resolved!.Repo, Is.EqualTo("b/rb"));
             Assert.That(resolved.Dir, Is.Not.EqualTo(global!.Dir));
             Assert.That(_repos.ResolveWorkdirAsync("u1", "c1", default).Result,
                 Does.EndWith(resolved.Dir));
-        });
+        }
     }
 
     [Test]
@@ -1697,29 +1697,29 @@ public class GitHubWorkspaceTests
         // SPEC-15: binding por chat é estrito — sem binding próprio o
         // resolve devolve "none"; o global NÃO vaza para dentro do chat.
         var (fallback, source) = await _repos.ResolveBindingAsync("u1", "c9", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(source, Is.EqualTo("none"));
             Assert.That(fallback, Is.Null);
-        });
+        }
 
         // Binding por chat → depois de limpar segue "none" (sem global).
         var originB = CriarOrigem("main");
         await _repos.OpenChatAsync("u1", "c9", "b/rb", "main", originB, null, default);
         await _repos.SetChatBindingAsync("c9", null, default);
         var (back, backSource) = await _repos.ResolveBindingAsync("u1", "c9", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(backSource, Is.EqualTo("none"));
             Assert.That(back, Is.Null);
-        });
+        }
     }
 
     [Test]
     public async Task ChatBinding_SemNenhum_SourceNone()
     {
         var (binding, source) = await _repos.ResolveBindingAsync("u9", "c9", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(source, Is.EqualTo("none"));
             Assert.That(binding, Is.Null);
@@ -1728,7 +1728,7 @@ public class GitHubWorkspaceTests
             Assert.That(_repos.ResolveWorkdirAsync("u9", "c9", default).Result,
                 Does.EndWith("workspaces/u9/scratch/c9"
                     .Replace('/', Path.DirectorySeparatorChar)));
-        });
+        }
     }
 
     [Test]
@@ -1753,11 +1753,11 @@ public class GitHubWorkspaceTests
         var (binding, error) = await _repos.OpenChatAsync(
             "u1", "c1", "a/ra", "main",
             Path.Join(_root, "origem-inexistente"), null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(binding, Is.Null);
             Assert.That(error, Is.Not.Null.And.Not.Empty);
-        });
+        }
     }
 
     [Test]
@@ -1785,11 +1785,11 @@ public class GitHubWorkspaceTests
         var originB = CriarOrigem("main");
         var (chat, _) = await _repos.OpenChatAsync(
             "u1", "c1", "b/rb", "main", originB, null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(chat!.TestCommand, Is.EqualTo("dotnet test"));
             Assert.That(chat.FormatCommand, Is.EqualTo("dotnet format"));
-        });
+        }
     }
 
     [Test]
@@ -1799,13 +1799,13 @@ public class GitHubWorkspaceTests
             "u1", "c1", "sem-barra", "main", "x", null, default);
         var (b2, e2) = await _repos.OpenChatAsync(
             "u1", "c1", "a/b", "-ruim", "x", null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(b1, Is.Null);
             Assert.That(e1, Is.Not.Null.And.Not.Empty);
             Assert.That(b2, Is.Null);
             Assert.That(e2, Is.Not.Null.And.Not.Empty);
-        });
+        }
     }
 
     [Test]
@@ -1817,20 +1817,20 @@ public class GitHubWorkspaceTests
         await _repos.OpenChatAsync("u1", "c1", "a/ra", "main", origin, null, default);
         var (b2, err) = await _repos.OpenChatAsync(
             "u1", "c2", "a/ra", "dev", origin, null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(err, Is.Null);
             Assert.That(b2!.Branch, Is.EqualTo("dev"));
-        });
+        }
         // SPEC-15: worktree por conversa — c1 e c2 têm dirs próprios sob
         // o mesmo slug (checkout base compartilhado).
         var (b1, _) = await _repos.ResolveBindingAsync("u1", "c1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
-            Assert.That(b1!.Dir, Is.Not.EqualTo(b2!.Dir));
+            Assert.That(b1!.Dir, Is.Not.EqualTo(b2.Dir));
             Assert.That(b1.Dir, Does.StartWith("worktrees/"));
             Assert.That(b2.Dir, Does.StartWith("worktrees/"));
-        });
+        }
     }
 
     [Test]
@@ -1845,41 +1845,41 @@ public class GitHubWorkspaceTests
         var baseAbs = Path.Join(root, "repos", "a__ra");
 
         // Worktree por conversa existe em disco (.git é arquivo).
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(binding.Dir, Does.StartWith("worktrees/"));
             Assert.That(File.Exists(Path.Join(wtAbs, ".git")), Is.True);
-        });
+        }
 
         // Archive (keepBinding): worktree sai de disco; binding e checkout
         // base sobrevivem (o chat ainda referencia o repo).
         await _repos.ReleaseChatWorkspaceAsync("u1", "c1", keepBinding: true, default);
         var kept = await _repos.GetChatBindingAsync("c1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Directory.Exists(wtAbs), Is.False);
             Assert.That(kept, Is.Not.Null);
             Assert.That(Directory.Exists(baseAbs), Is.True);
-        });
+        }
 
         // Unarchive: a primeira resolução recria o worktree sob demanda.
         var wd = await _repos.ResolveWorkdirAsync("u1", "c1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(wd, Is.EqualTo(wtAbs));
             Assert.That(File.Exists(Path.Join(wtAbs, ".git")), Is.True);
-        });
+        }
 
         // Unbind (sem keepBinding): worktree + binding saem; sem mais
         // referências o checkout base sai de disco junto.
         await _repos.ReleaseChatWorkspaceAsync("u1", "c1", keepBinding: false, default);
         var cleared = await _repos.GetChatBindingAsync("c1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Directory.Exists(wtAbs), Is.False);
             Assert.That(cleared, Is.Null);
             Assert.That(Directory.Exists(baseAbs), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -1939,11 +1939,11 @@ public class GitHubWorkspaceTests
         var wdPai = await _repos.ResolveWorkdirAsync("u1", "pai", CancellationToken.None);
 
         // repo: explícito do delegate_task vence — worktree próprio do filho.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(wdFilho, Is.Not.EqualTo(wdPai));
             Assert.That(wdFilho, Does.Contain("b__rb"));
-        });
+        }
     }
 
 
@@ -1965,14 +1965,14 @@ public class GitHubWorkspaceTests
         var resolved = await _repos.ResolveWorkdirAsync("u1", "pai", CancellationToken.None);
         var (again, againError) = await _repos.EnsureLightChatBindingAsync(
             "u1", "pai", "a/ra", "main", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resolved, Is.EqualTo(confined));
             Assert.That(resolved, Is.Not.EqualTo(_repos.WorkspaceRoot("u1")));
             Assert.That(Directory.Exists(Path.Join(resolved, ".git")), Is.True);
             Assert.That(againError, Is.Null);
             Assert.That(again?.Dir, Is.EqualTo(binding?.Dir));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: tools gh_* herdam o binding pela cadeia workspace.parent

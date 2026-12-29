@@ -81,14 +81,14 @@ public class AudioServiceTests
             stt: "provider", sttProvider: "http://api.test/v1",
             tts: "provider", ttsProvider: "http://api.test/v1"));
         var r = await _svc.GetResolvedConfigAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.SttEngine, Is.EqualTo("openai"));
             Assert.That(r.SttBaseUrl, Is.EqualTo("http://api.test/v1/"));
             Assert.That(r.SttApiKey, Is.EqualTo("sk-abc"));
             Assert.That(r.TtsEngine, Is.EqualTo("openai"));
             Assert.That(r.TtsApiKey, Is.EqualTo("sk-abc"));
-        });
+        }
     }
 
     [Test]
@@ -106,18 +106,18 @@ public class AudioServiceTests
     {
         var cfg = Cfg(sttKey: "k1", ttsKey: "k2");
         var m = cfg.Masked();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(m.SttApiKey, Is.EqualTo("********"));
             Assert.That(m.TtsApiKey, Is.EqualTo("********"));
             Assert.That(Cfg().Masked().SttApiKey, Is.Null);
-        });
+        }
     }
 
     [Test]
     public void Config_EnabledFlags()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(AudioConfig.Default.SttEnabled, Is.False);
             Assert.That(AudioConfig.Default.TtsEnabled, Is.False);
@@ -135,7 +135,7 @@ public class AudioServiceTests
             Assert.That(Cfg(tts: "azure", ttsKey: "k", ttsUrl: "http://x").TtsEnabled, Is.True);
             Assert.That(Cfg(tts: "azure", ttsKey: "k").TtsEnabled, Is.False);
             Assert.That(Cfg(tts: "xyz").TtsEnabled, Is.False);
-        });
+        }
     }
 
     // ---------------- SpeechAsync (TTS) ----------------
@@ -154,7 +154,7 @@ public class AudioServiceTests
         _handler.Respond(HttpStatusCode.OK,
             new ByteArrayContent(new byte[] { 1, 2, 3 }) { Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("audio/wav") } });
         var r = await _svc.SpeechAsync("olá", null, null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Audio, Is.EqualTo(new byte[] { 1, 2, 3 }));
             Assert.That(r.ContentType, Is.EqualTo("audio/wav"));
@@ -162,7 +162,7 @@ public class AudioServiceTests
                 Is.EqualTo("http://tts.test/audio/speech"));
             Assert.That(_handler.LastRequest.Headers.Authorization!.Scheme, Is.EqualTo("Bearer"));
             Assert.That(_handler.LastRequest.Headers.Authorization.Parameter, Is.EqualTo("sk-x"));
-        });
+        }
         var body = _handler.LastBody!;
         Assert.That(body, Does.Contain("tts-1").And.Contain("alloy"));
     }
@@ -173,12 +173,12 @@ public class AudioServiceTests
         await SetAudio(Cfg(tts: "elevenlabs", ttsKey: "xi-k", ttsVoice: "voz-9"));
         _handler.Respond(HttpStatusCode.OK, new ByteArrayContent([9]));
         await _svc.SpeechAsync("txt", null, "model-x");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(_handler.LastRequest!.RequestUri!.ToString(),
                 Is.EqualTo("https://api.elevenlabs.io/v1/text-to-speech/voz-9"));
             Assert.That(_handler.LastRequest.Headers.GetValues("xi-api-key"), Does.Contain("xi-k"));
-        });
+        }
     }
 
     [Test]
@@ -197,7 +197,7 @@ public class AudioServiceTests
         await SetAudio(Cfg(tts: "azure", ttsKey: "az-k", azureRegion: "brazilsouth"));
         _handler.Respond(HttpStatusCode.OK, new ByteArrayContent([1]));
         await _svc.SpeechAsync("oi <mundo>", null, null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(_handler.LastRequest!.RequestUri!.ToString(), Is.EqualTo(
                 "https://brazilsouth.tts.speech.microsoft.com/cognitiveservices/v1"));
@@ -205,7 +205,7 @@ public class AudioServiceTests
                 .GetValues("Ocp-Apim-Subscription-Key"), Does.Contain("az-k"));
             Assert.That(_handler.LastRequest.Headers
                 .GetValues("X-Microsoft-OutputFormat"), Does.Contain("audio-16khz-128kbitrate-mono-mp3"));
-        });
+        }
         var ssml = _handler.LastBody!;
         Assert.That(ssml, Does.Contain("en-US-AriaNeural").And.Contain("oi &lt;mundo&gt;"));
     }
@@ -236,13 +236,13 @@ public class AudioServiceTests
         _handler.Respond(HttpStatusCode.OK,
             new StringContent("{\"text\":\"transcrição\"}", Encoding.UTF8, "application/json"));
         var text = await _svc.TranscribeAsync(new MemoryStream([1, 2]), "a.wav");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Is.EqualTo("transcrição"));
             Assert.That(_handler.LastRequest!.RequestUri!.ToString(),
                 Is.EqualTo("http://stt.test/audio/transcriptions"));
             Assert.That(_handler.LastRequest.Headers.Authorization!.Scheme, Is.EqualTo("Bearer"));
-        });
+        }
     }
 
     [Test]
@@ -253,7 +253,7 @@ public class AudioServiceTests
             "{\"results\":{\"channels\":[{\"alternatives\":[{\"transcript\":\"fala\"}]}]}}",
             Encoding.UTF8, "application/json"));
         var text = await _svc.TranscribeAsync(new MemoryStream([1]), "a.wav");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Is.EqualTo("fala"));
             Assert.That(_handler.LastRequest!.RequestUri!.ToString(),
@@ -261,7 +261,7 @@ public class AudioServiceTests
             Assert.That(_handler.LastRequest.Headers.Authorization!.Scheme, Is.EqualTo("Token"));
             Assert.That(_handler.LastRequest.Content!.Headers.ContentType!.MediaType,
                 Is.EqualTo("application/octet-stream"));
-        });
+        }
     }
 
     [Test]

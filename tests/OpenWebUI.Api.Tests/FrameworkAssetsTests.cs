@@ -64,12 +64,12 @@ public class FrameworkAssetsTests
 
         var response = await _client.GetAsync($"/framework-assets/{stem}/{ext}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/octet-stream"));
             Assert.That(response.Headers.CacheControl?.ToString(), Does.Contain("immutable"));
-        });
+        }
     }
 
     [Test]
@@ -80,11 +80,11 @@ public class FrameworkAssetsTests
 
         var response = await _client.GetAsync($"/framework-assets/{stem}/{ext}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/wasm"));
-        });
+        }
     }
 
     [Test]
@@ -97,12 +97,12 @@ public class FrameworkAssetsTests
 
         var response = await _client.GetAsync($"/framework-assets/{stem}/{ext}?enc=b64");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("text/plain"));
             Assert.That(response.Headers.CacheControl?.ToString(), Does.Contain("immutable"));
-        });
+        }
         await using var expected = new MemoryStream();
         await file.CreateReadStream().CopyToAsync(expected);
         Assert.That(Convert.FromBase64String(await response.Content.ReadAsStringAsync()),
@@ -116,11 +116,11 @@ public class FrameworkAssetsTests
 
         var response = await _client.GetAsync($"/framework-assets/{stem}/{ext}?enc=zip");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/octet-stream"));
-        });
+        }
     }
 
     [Test]

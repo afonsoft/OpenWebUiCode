@@ -57,11 +57,11 @@ public sealed class WaitBuiltinToolTests
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var r = await tool.ExecuteAsync(Args("""{"seconds":1}"""), Ctx, default);
         sw.Stop();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sw.Elapsed, Is.GreaterThanOrEqualTo(TimeSpan.FromSeconds(0.9)));
             Assert.That(r.Text, Does.Contain("1s"));
-        });
+        }
         Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Read));
     }
 
@@ -90,10 +90,10 @@ public sealed class WaitBuiltinToolTests
         var tool = new WaitBuiltinTool(Jobs());
         var r = await tool.ExecuteAsync(
             Args("""{"seconds":5,"job_id":"j1"}"""), Ctx, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("completed"));
             Assert.That(r.Result, Is.Not.Null);
-        });
+        }
     }
 }

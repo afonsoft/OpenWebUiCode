@@ -135,11 +135,11 @@ public class ChatDeleteCascadeTests
         var metas = await WithDbAsync(db => db.ChatArchiveMetas
             .Where(m => m.UserId == auth.User.Id)
             .ToDictionaryAsync(m => m.ChatId, m => m.Status));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(metas.Keys, Is.EquivalentTo(new[] { pai.Id, filhoA.Id, filhoB.Id, neto.Id }));
             Assert.That(metas.Values, Has.All.EqualTo("deleted"));
-        });
+        }
     }
 
     [Test]
@@ -208,13 +208,13 @@ public class ChatDeleteCascadeTests
             Steers = await db.ChatRunSteers.CountAsync(s => s.ChatId == filho.Id),
             Msgs = await db.ChatMessages.CountAsync(m => m.ChatId == filho.Id),
         });
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sobras.Runs, Is.Zero);
             Assert.That(sobras.Events, Is.Zero);
             Assert.That(sobras.Steers, Is.Zero);
             Assert.That(sobras.Msgs, Is.Zero);
-        });
+        }
     }
 
     // ---------------- RF-009: notificações do feed ----------------
@@ -265,14 +265,14 @@ public class ChatDeleteCascadeTests
             .OrderBy(n => n.Title)
             .Select(n => new { n.Title, n.Link })
             .ToListAsync());
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(restantes, Has.Count.EqualTo(2));
             Assert.That(restantes.Select(n => n.Title),
                 Is.EqualTo(new[] { "outro", "sem chat" }));
             Assert.That(restantes.Any(n => n.Link == $"/c/{pai.Id}"), Is.False);
             Assert.That(restantes.Any(n => n.Link == $"/c/{filho.Id}"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -433,7 +433,7 @@ public class ChatDeleteCascadeTests
             Metas = await db.ChatArchiveMetas.CountAsync(m => m.ChatId == chat.Id),
             Usage = await db.RunUsageRecords.CountAsync(r => r.ChatId == chat.Id),
         });
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sobras.Artifacts, Is.Zero);
             Assert.That(sobras.Comments, Is.Zero);
@@ -451,7 +451,7 @@ public class ChatDeleteCascadeTests
             Assert.That(sobras.Configs, Is.Zero);
             Assert.That(sobras.Metas, Is.EqualTo(1), "título/resumo do lifecycle permanecem");
             Assert.That(sobras.Usage, Is.EqualTo(1), "tokens/custo permanecem para analytics");
-        });
+        }
     }
 
     // ---------------- RF-003: idempotência / sem 500 sob concorrência ----------------
@@ -484,14 +484,14 @@ public class ChatDeleteCascadeTests
 
         var meta = await WithDbAsync(db => db.ChatArchiveMetas
             .FirstOrDefaultAsync(m => m.ChatId == chat.Id));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta, Is.Not.Null);
             Assert.That(meta!.Status, Is.EqualTo("deleted"));
             Assert.That(meta.DeletedAt, Is.Not.Null);
             // O resumo do archive é preservado (reuso, não overwrite).
             Assert.That(meta.Summary, Is.EqualTo("resumo do archive"));
-        });
+        }
     }
 
     [Test]

@@ -93,7 +93,7 @@ public class WorktreeFormatHooksTests
         var (worktrees, main) = await SetupRepoAsync();
         var (wt, warning) = await worktrees.TryCreateForRunAsync("u1", "run-1", main, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Null);
             Assert.That(wt, Is.EqualTo(Path.Join(_root, "data", "worktrees", "u1", "run-1")));
@@ -101,7 +101,7 @@ public class WorktreeFormatHooksTests
             // Worktree ligado: .git é arquivo, não diretório.
             Assert.That(File.Exists(Path.Join(wt!, ".git")), Is.True);
             Assert.That(File.Exists(Path.Join(wt!, "readme.md")), Is.True);
-        });
+        }
         // Detached no HEAD do main.
         Assert.That(Git(wt, "rev-parse", "--abbrev-ref", "HEAD"), Is.EqualTo("HEAD"));
     }
@@ -116,12 +116,12 @@ public class WorktreeFormatHooksTests
         var main = await _repos.ResolveWorkdirAsync("u1", default);
 
         var (wt, warning) = await worktrees.TryCreateForRunAsync("u1", "run-1", main, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(wt, Is.Null);
             Assert.That(warning, Is.Null);
             Assert.That(Directory.Exists(Path.Join(_root, "data", "worktrees")), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -132,11 +132,11 @@ public class WorktreeFormatHooksTests
         var main = await _repos.ResolveWorkdirAsync("u1", default);
         var (wt, warning) = await worktrees.TryCreateForRunAsync("u1", "run-1", main, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(wt, Is.Null);
             Assert.That(warning, Does.Contain("shared").Or.Contain("compartilhado"));
-        });
+        }
     }
 
     [Test]
@@ -153,14 +153,14 @@ public class WorktreeFormatHooksTests
         File.WriteAllText(Path.Join(wt2!, "readme.md"), "conteúdo da run B\n");
         File.WriteAllText(Path.Join(wt2!, "novo.txt"), "só na B\n");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
-            Assert.That(File.ReadAllText(Path.Join(wt1!, "readme.md")), Is.EqualTo("conteúdo da run A\n"));
-            Assert.That(File.ReadAllText(Path.Join(wt2!, "readme.md")), Is.EqualTo("conteúdo da run B\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(wt1!, "readme.md")), Is.EqualTo("conteúdo da run A\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(wt2!, "readme.md")), Is.EqualTo("conteúdo da run B\n"));
             // Workdir principal intacto.
-            Assert.That(File.ReadAllText(Path.Join(main, "readme.md")), Is.EqualTo("oi\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(main, "readme.md")), Is.EqualTo("oi\n"));
             Assert.That(File.Exists(Path.Join(main, "novo.txt")), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -174,18 +174,18 @@ public class WorktreeFormatHooksTests
 
         var result = await worktrees.MergeAsync(main, wt!, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Merged, Is.True);
             Assert.That(result.Conflicts, Is.Empty);
             Assert.That(result.Applied, Does.Contain("readme.md"));
             // Untracked entra no merge (intent-to-add).
             Assert.That(result.Applied, Does.Contain("novo.txt"));
-            Assert.That(File.ReadAllText(Path.Join(main, "readme.md")), Is.EqualTo("atualizado pela run\n"));
-            Assert.That(File.ReadAllText(Path.Join(main, "novo.txt")), Is.EqualTo("arquivo novo\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(main, "readme.md")), Is.EqualTo("atualizado pela run\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(main, "novo.txt")), Is.EqualTo("arquivo novo\n"));
             // Merge limpo remove o worktree.
             Assert.That(Directory.Exists(wt), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -201,14 +201,14 @@ public class WorktreeFormatHooksTests
 
         var result = await worktrees.MergeAsync(main, wt!, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Merged, Is.True);
             Assert.That(result.Conflicts, Is.Empty);
-            Assert.That(File.ReadAllText(Path.Join(main, "readme.md")), Is.EqualTo("commitado pela run\n"));
-            Assert.That(File.ReadAllText(Path.Join(main, "commitado.txt")), Is.EqualTo("arquivo commitado\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(main, "readme.md")), Is.EqualTo("commitado pela run\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(main, "commitado.txt")), Is.EqualTo("arquivo commitado\n"));
             Assert.That(Directory.Exists(wt), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -225,12 +225,12 @@ public class WorktreeFormatHooksTests
 
         var result = await worktrees.MergeAsync(main, wt, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Merged, Is.True);
             Assert.That(result.Conflicts, Is.Empty);
-            Assert.That(File.ReadAllText(Path.Join(main, "readme.md")), Is.EqualTo("legado commitado\n"));
-        });
+            Assert.That(await File.ReadAllTextAsync(Path.Join(main, "readme.md")), Is.EqualTo("legado commitado\n"));
+        }
     }
 
     [Test]
@@ -246,11 +246,11 @@ public class WorktreeFormatHooksTests
         var stat = await WorktreeService.DiffAsync(wt!, default, stat: true);
         var patch = await WorktreeService.DiffAsync(wt!, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stat, Does.Contain("readme.md"));
             Assert.That(patch, Does.Contain("diff commitado"));
-        });
+        }
     }
 
     [Test]
@@ -299,18 +299,18 @@ public class WorktreeFormatHooksTests
 
         var result = await worktrees.MergeAsync(main, wt!, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Merged, Is.False);
             Assert.That(result.Conflicts, Has.Count.EqualTo(1));
             Assert.That(result.Conflicts[0], Does.Contain("readme.md"));
             Assert.That(result.Applied, Does.Contain("ok.txt"));
             // Main NUNCA é forçado — divergência preservada.
-            Assert.That(File.ReadAllText(Path.Join(main, "readme.md")), Is.EqualTo("main divergiu\n"));
-            Assert.That(File.ReadAllText(Path.Join(main, "ok.txt")), Is.EqualTo("sem conflito\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(main, "readme.md")), Is.EqualTo("main divergiu\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(main, "ok.txt")), Is.EqualTo("sem conflito\n"));
             // Worktree fica para nova tentativa.
             Assert.That(Directory.Exists(wt), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -323,12 +323,12 @@ public class WorktreeFormatHooksTests
 
         var result = await worktrees.MergeAsync(main, fake, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Merged, Is.False);
             Assert.That(result.Error, Does.Contain("diff"));
             Assert.That(Directory.Exists(fake), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -338,11 +338,11 @@ public class WorktreeFormatHooksTests
         var (worktrees, main) = await SetupRepoAsync();
         var result = await worktrees.MergeAsync(
             main, Path.Join(_root, "nao-existe"), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Merged, Is.False);
             Assert.That(result.Error, Is.Not.Null);
-        });
+        }
     }
 
     [Test]
@@ -391,13 +391,13 @@ public class WorktreeFormatHooksTests
 
         await worktrees.PruneOrphansAsync(default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Directory.Exists(wtAtiva), Is.True, "run ativa preservada");
             Assert.That(Directory.Exists(wtRecente), Is.True, "terminada recente preservada");
             Assert.That(Directory.Exists(wtVelha), Is.False, "terminada além do TTL podada");
             Assert.That(Directory.Exists(wtOrfao), Is.False, "órfão sem run podado");
-        });
+        }
     }
 
     [Test]
@@ -439,17 +439,17 @@ public class WorktreeFormatHooksTests
 
         var result = await tool.ExecuteAsync(Args(patch), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False);
-            Assert.That(File.ReadAllText(Path.Join(dir, "src", "novo.cs")),
+            Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "src", "novo.cs")),
                 Is.EqualTo("linha 1\nlinha 2"));
             var files = ResultOf(result).GetProperty("files");
             Assert.That(files.GetArrayLength(), Is.EqualTo(1));
             Assert.That(files[0].GetProperty("path").GetString(), Is.EqualTo("src/novo.cs"));
             Assert.That(files[0].GetProperty("action").GetString(), Is.EqualTo("add"));
             Assert.That(files[0].GetProperty("added").GetInt32(), Is.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -470,14 +470,14 @@ public class WorktreeFormatHooksTests
 
         var result = await tool.ExecuteAsync(Args(patch), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
-            Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")), Is.EqualTo("um\nDOIS\ntrês\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "a.txt")), Is.EqualTo("um\nDOIS\ntrês\n"));
             var files = ResultOf(result).GetProperty("files");
             Assert.That(files[0].GetProperty("action").GetString(), Is.EqualTo("update"));
             Assert.That(files[0].GetProperty("added").GetInt32(), Is.EqualTo(1));
             Assert.That(files[0].GetProperty("removed").GetInt32(), Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -497,14 +497,14 @@ public class WorktreeFormatHooksTests
 
         var result = await tool.ExecuteAsync(Args(patch), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(File.Exists(Path.Join(dir, "velho.txt")), Is.False);
-            Assert.That(File.ReadAllText(Path.Join(dir, "sub", "novo.txt")),
+            Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "sub", "novo.txt")),
                 Is.EqualTo("conteúdo\nextra\n"));
             var files = ResultOf(result).GetProperty("files");
             Assert.That(files[0].GetProperty("path").GetString(), Is.EqualTo("sub/novo.txt"));
-        });
+        }
     }
 
     [Test]
@@ -521,13 +521,13 @@ public class WorktreeFormatHooksTests
 
         var result = await tool.ExecuteAsync(Args(patch), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(File.Exists(Path.Join(dir, "x.txt")), Is.False);
             var files = ResultOf(result).GetProperty("files");
             Assert.That(files[0].GetProperty("action").GetString(), Is.EqualTo("delete"));
             Assert.That(files[0].GetProperty("removed").GetInt32(), Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -563,12 +563,12 @@ public class WorktreeFormatHooksTests
 
         var result = await tool.ExecuteAsync(Args(patch), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("não existe"));
             Assert.That(File.Exists(Path.Join(dir, "ok.txt")), Is.False,
                 "patch inválido não aplica nada (fase 1 valida tudo antes)");
-        });
+        }
     }
 
     [Test]
@@ -588,12 +588,12 @@ public class WorktreeFormatHooksTests
 
         var result = await tool.ExecuteAsync(Args(patch), Ctx(dir), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("ambíguo").Or.Contain("ocorrências"));
-            Assert.That(File.ReadAllText(Path.Join(dir, "dup.txt")),
+            Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "dup.txt")),
                 Is.EqualTo("mesma\nlinha\nmeio\nmesma\nlinha\n"));
-        });
+        }
     }
 
     [Test]
@@ -623,11 +623,11 @@ public class WorktreeFormatHooksTests
             """;
 
         var result = await tool.ExecuteAsync(Args(patch), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("já existe"));
-            Assert.That(File.ReadAllText(Path.Join(dir, "ja.txt")), Is.EqualTo("existe\n"));
-        });
+            Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "ja.txt")), Is.EqualTo("existe\n"));
+        }
     }
 
     [Test]
@@ -654,13 +654,13 @@ public class WorktreeFormatHooksTests
 
         File.WriteAllText(Path.Join(dir, "c.txt"), "c\n");
         result = await tool.ExecuteAsync(Args(patch), Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ResultOf(result).GetProperty("filesChanged").GetInt32(), Is.EqualTo(3));
-            Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")), Is.EqualTo("novo a"));
-            Assert.That(File.ReadAllText(Path.Join(dir, "b.txt")), Is.EqualTo("b1\nB2\n"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "a.txt")), Is.EqualTo("novo a"));
+            Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "b.txt")), Is.EqualTo("b1\nB2\n"));
             Assert.That(File.Exists(Path.Join(dir, "c.txt")), Is.False);
-        });
+        }
     }
 
     // ---------------- Format hook ----------------
@@ -677,13 +677,13 @@ public class WorktreeFormatHooksTests
 
         var warning = await hook.RunForUserAsync("u1", dir, ["a.txt", "sub/b.txt"], default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Null);
             // {files} interpolado com paths RELATIVOS jailed (não absolutos).
-            Assert.That(File.ReadAllText(Path.Join(dir, "_hook.out")),
+            Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "_hook.out")),
                 Is.EqualTo("a.txt\nsub/b.txt\n"));
-        });
+        }
     }
 
     [Test]
@@ -703,7 +703,7 @@ public class WorktreeFormatHooksTests
         // Sem binding cai no Format:Command global.
         var hookSemBinding = FormatHook(new() { ["Format:Command"] = "echo global > _who.txt" });
         _ = await hookSemBinding.RunForUserAsync("u1", dir, ["a.txt"], default);
-        Assert.That(File.ReadAllText(Path.Join(dir, "_who.txt")).Trim(),
+        Assert.That((await File.ReadAllTextAsync(Path.Join(dir, "_who.txt"))).Trim(),
             Does.StartWith("global"));
 
         // Com binding vinculado o FormatCommand dele prevalece sobre o global
@@ -713,7 +713,7 @@ public class WorktreeFormatHooksTests
                 "a/b", "main", "repos/a__b", null, "echo binding > _who.txt"), default);
         var hook = FormatHook(new() { ["Format:Command"] = "echo global > _who.txt" });
         _ = await hook.RunForUserAsync("u1", dir, ["a.txt"], default);
-        Assert.That(File.ReadAllText(Path.Join(dir, "_who.txt")).Trim(),
+        Assert.That((await File.ReadAllTextAsync(Path.Join(dir, "_who.txt"))).Trim(),
             Does.StartWith("binding"));
     }
 
@@ -732,13 +732,13 @@ public class WorktreeFormatHooksTests
         var hook = FormatHook(new() { ["Format:Command"] = "echo global > _who.txt" });
 
         _ = await hook.RunForUserAsync("u1", dir, ["a.txt"], default, chatId: "c1");
-        Assert.That(File.ReadAllText(Path.Join(dir, "_who.txt")).Trim(),
+        Assert.That((await File.ReadAllTextAsync(Path.Join(dir, "_who.txt"))).Trim(),
             Does.StartWith("chat"));
 
         // Sem chatId cai no binding de usuário (comportamento legado).
         File.Delete(Path.Join(dir, "_who.txt"));
         _ = await hook.RunForUserAsync("u1", dir, ["a.txt"], default);
-        Assert.That(File.ReadAllText(Path.Join(dir, "_who.txt")).Trim(),
+        Assert.That((await File.ReadAllTextAsync(Path.Join(dir, "_who.txt"))).Trim(),
             Does.StartWith("usuario"));
     }
 
@@ -751,12 +751,12 @@ public class WorktreeFormatHooksTests
         // many arguments" no bash (dash ignora o excedente).
         var hook = FormatHook(new() { ["Format:Command"] = "echo deu-ruim >&2; exit 3 # {files}" });
         var warning = await hook.RunForUserAsync("u1", dir, ["a.txt"], default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Not.Null);
             Assert.That(warning, Does.Contain("exit 3"));
             Assert.That(warning, Does.Contain("deu-ruim"));
-        });
+        }
     }
 
     [Test]
@@ -769,11 +769,11 @@ public class WorktreeFormatHooksTests
             ["Format:TimeoutSeconds"] = "1",
         });
         var warning = await hook.RunForUserAsync("u1", dir, ["a.txt"], default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(warning, Is.Not.Null);
             Assert.That(warning, Does.Contain("excedeu"));
-        });
+        }
     }
 
     [Test]
@@ -785,14 +785,14 @@ public class WorktreeFormatHooksTests
         var tool = new FileWriteBuiltinTool(formatHook: hook);
         var args = JsonSerializer.SerializeToElement(new { path = "a.txt", content = "x\n" });
         var result = await tool.ExecuteAsync(args, Ctx(dir), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("[format]"));
             Assert.That(ResultOf(result).GetProperty("formatWarning").GetString(),
                 Does.Contain("exit 1"));
             // A escrita em si não falhou.
             Assert.That(File.Exists(Path.Join(dir, "a.txt")), Is.True);
-        });
+        }
     }
 
     // ---------------- helpers ----------------

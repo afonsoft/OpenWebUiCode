@@ -41,12 +41,12 @@ public class VoiceAssetTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await response.Content.ReadAsStringAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body, Does.Contain("openwebui.audio"));
             Assert.That(body, Does.Contain("startStt"));
             Assert.That(body, Does.Contain("speechSynthesis"));
-        });
+        }
     }
 
     [Test]

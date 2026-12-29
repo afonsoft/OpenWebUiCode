@@ -167,11 +167,11 @@ public class ModelFiltersTests
             "filtro-redact");
         await CompleteAsync("filtro-redact", "meu cpf 12345678901");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(_lastBody, Does.Contain("[cpf]"));
             Assert.That(_lastBody, Does.Not.Contain("12345678901"));
-        });
+        }
     }
 
     [Test]
@@ -182,11 +182,11 @@ public class ModelFiltersTests
             "filtro-outlet");
         var sse = await CompleteAsync("filtro-outlet", "diga o cpf");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sse, Does.Contain("[cpf]"));
             Assert.That(sse, Does.Not.Contain("12345678901"));
-        });
+        }
     }
 
     [Test]
@@ -232,12 +232,12 @@ public class ModelFiltersTests
             new ModelEntryUpsertRequest("ruim3", "m1", null, null, null,
                 """{"filters":"nao-array"}"""));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(bad.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(unknown.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(malformed.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        });
+        }
     }
 
     [Test]
@@ -246,10 +246,10 @@ public class ModelFiltersTests
         await CreateModelAsync("""{"note":"sem filtros"}""", "filtro-nenhum");
         var sse = await CompleteAsync("filtro-nenhum", "cpf 12345678901");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(_lastBody, Does.Contain("12345678901"));
             Assert.That(sse, Does.Contain("12345678901"));
-        });
+        }
     }
 }

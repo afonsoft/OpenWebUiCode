@@ -352,12 +352,12 @@ public class RoutineToolTests
         Assert.That(upd.Text, Does.Contain("atualizada"));
 
         var automation = await db.Automations.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(automation.Name, Is.EqualTo("novo nome"));
             Assert.That(automation.ModelId, Is.EqualTo("m2"));
             Assert.That(automation.IntervalMinutes, Is.EqualTo(120));
-        });
+        }
 
         // Update com prompt longo → erro.
         var longo = await tool.ExecuteAsync(
@@ -391,21 +391,21 @@ public class RoutineToolTests
             Args(new { action = "disable", id }), Ctx(), default);
         Assert.That(dis.Text, Does.Contain("desabilitada"));
         var dis_ = await db.Automations.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(dis_.Enabled, Is.False);
             Assert.That(dis_.NextRunAt, Is.Null);
-        });
+        }
 
         var en = await tool.ExecuteAsync(
             Args(new { action = "enable", id }), Ctx(), default);
         Assert.That(en.Text, Does.Contain("habilitada"));
         var en_ = await db.Automations.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(en_.Enabled, Is.True);
             Assert.That(en_.NextRunAt, Is.Not.Null);
-        });
+        }
 
         var del = await tool.ExecuteAsync(
             Args(new { action = "delete", id }), Ctx(), default);
@@ -483,14 +483,14 @@ public class RoutineToolTests
 
         Assert.That(r.Text, Does.Contain("Lembrete"));
         var automation = await db.Automations.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(automation.ScheduleKind, Is.EqualTo("once"));
             Assert.That(automation.ModelId, Is.EqualTo("reminder:m"));
             Assert.That(automation.NextRunAt,
                 Is.GreaterThan(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
             Assert.That(automation.Name, Does.StartWith("Lembrete:"));
-        });
+        }
     }
 
     [Test]

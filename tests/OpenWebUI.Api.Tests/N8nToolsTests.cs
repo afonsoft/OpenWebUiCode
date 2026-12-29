@@ -61,22 +61,22 @@ public class N8nToolsTests
     public async Task BaseUrl_EApiKey_KvEnvFallbackENormalizacao()
     {
         // Nada configurado → null.
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await _svc.GetBaseUrlAsync(), Is.Null);
             Assert.That(await _svc.GetApiKeyAsync(), Is.Null);
             Assert.That(await _svc.IsConfiguredAsync(), Is.False);
-        });
+        }
 
         // kv com barra final e espaços → normalizado.
         await _config.SetAsync<string?>(N8nService.BaseUrlKey, "  http://n8n.test/  ", default);
         await _config.SetAsync<string?>(N8nService.ApiKeyKey, " k-1 ", default);
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await _svc.GetBaseUrlAsync(), Is.EqualTo("http://n8n.test"));
             Assert.That(await _svc.GetApiKeyAsync(), Is.EqualTo("k-1"));
             Assert.That(await _svc.IsConfiguredAsync(), Is.True);
-        });
+        }
 
         // env como fallback quando kv está vazio.
         var cache1 = TestCache.Create();
@@ -102,11 +102,11 @@ public class N8nToolsTests
                     ["N8N:BaseUrl"] = "http://env-n8n/",
                     ["N8N:ApiKey"] = "env-key",
                 }).Build());
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await env.GetBaseUrlAsync(), Is.EqualTo("http://env-n8n"));
             Assert.That(await env.GetApiKeyAsync(), Is.EqualTo("env-key"));
-        });
+        }
     }
 
     [Test]
@@ -136,7 +136,7 @@ public class N8nToolsTests
             + "{\"id\":\"w2\",\"name\":\"Batch\",\"active\":false},"
             + "{\"id\":\"w3\"}]}"); // sem name → pulado
         var items = await _svc.ListWorkflowsAsync(default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items.Select(i => i.Name), Is.EqualTo(new[] { "Deploy", "Batch" }));
             Assert.That(items[0].Active, Is.True);
@@ -144,7 +144,7 @@ public class N8nToolsTests
             Assert.That(_handler.LastRequest!.RequestUri!.ToString(),
                 Is.EqualTo("http://n8n.test/api/v1/workflows?limit=200"));
             Assert.That(_handler.LastRequest.Headers.GetValues("X-N8N-API-KEY"), Does.Contain("k"));
-        });
+        }
     }
 
     [Test]
@@ -187,14 +187,14 @@ public class N8nToolsTests
         await _config.SetAsync<string?>(N8nService.BaseUrlKey, "http://n8n.test/", default);
         _handler.Respond(HttpStatusCode.OK, "{\"ok\":true}", "text/plain");
         var r = await _svc.TriggerAsync(null, "deploy", JsonDocument.Parse("{\"a\":1}").RootElement, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Success, Is.True);
             Assert.That(r.StatusCode, Is.EqualTo(200));
             Assert.That(_handler.LastRequest!.RequestUri!.ToString(),
                 Is.EqualTo("http://n8n.test/webhook/deploy"));
             Assert.That(_handler.LastRequest.Method, Is.EqualTo(HttpMethod.Post));
-        });
+        }
     }
 
     [Test]
@@ -204,12 +204,12 @@ public class N8nToolsTests
         await _config.SetAsync<string?>(N8nService.ApiKeyKey, "k", default);
         _handler.Respond(HttpStatusCode.OK, "{\"executionId\":\"e1\"}", "text/plain");
         var r = await _svc.TriggerAsync("w1", null, null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Success, Is.True);
             Assert.That(_handler.LastRequest!.RequestUri!.ToString(),
                 Is.EqualTo("http://n8n.test/api/v1/workflows/w1/execute"));
-        });
+        }
     }
 
     [Test]
@@ -234,12 +234,12 @@ public class N8nToolsTests
         await _config.SetAsync<string?>(N8nService.BaseUrlKey, "http://n8n.test", default);
         _handler.Respond(HttpStatusCode.InternalServerError, "boom", "text/plain");
         var r = await _svc.TriggerAsync(null, "wh", null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Success, Is.False);
             Assert.That(r.StatusCode, Is.EqualTo(500));
             Assert.That(r.Body, Does.Contain("boom"));
-        });
+        }
     }
 
     // ---------------- builtin tools ----------------

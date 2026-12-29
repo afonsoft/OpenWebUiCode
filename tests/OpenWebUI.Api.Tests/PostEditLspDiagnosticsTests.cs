@@ -63,7 +63,7 @@ public sealed class PostEditLspDiagnosticsTests
             Ctx(), CancellationToken.None);
 
         var payload = JsonSerializer.Serialize(result.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("[lsp]"));
             Assert.That(result.Text, Does.Contain("broken.py:1"));
@@ -71,7 +71,7 @@ public sealed class PostEditLspDiagnosticsTests
             Assert.That(result.Text, Does.Contain("post-edit failure"));
             Assert.That(payload, Does.Contain("lspDiagnostics"));
             Assert.That(payload, Does.Contain("post-edit failure"));
-        });
+        }
     }
 
     [Test]
@@ -84,12 +84,12 @@ public sealed class PostEditLspDiagnosticsTests
             JsonDocument.Parse("""{"path":"ok.py","content":"x=1\n"}""").RootElement,
             Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(File.Exists(Path.Join(_workdir, "ok.py")), Is.True);
             Assert.That(result.Text, Does.Contain("criado"));
             Assert.That(result.Text, Does.Contain("[lsp]"));
-        });
+        }
     }
 
 
@@ -121,14 +121,14 @@ public sealed class PostEditLspDiagnosticsTests
             JsonDocument.Parse("""{"path":"edit.py","old_string":"x=1","new_string":"x=clean"}""").RootElement,
             Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("editado"));
             Assert.That(result.Text, Does.Contain("[lsp]"));
             Assert.That(result.Text, Does.Contain("sem diagnostics"));
             Assert.That(result.Text, Does.Not.Contain("post-edit failure"),
                 "diagnostics da versão anterior não podem vazar para o edit corrigido");
-        });
+        }
     }
 
     [Test]
@@ -144,11 +144,11 @@ public sealed class PostEditLspDiagnosticsTests
             _workdir, file, TimeSpan.FromMilliseconds(250), CancellationToken.None);
 
         Assert.That(batch, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(batch!.TimedOut, Is.True);
             Assert.That(batch.Diagnostics, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -170,12 +170,12 @@ public sealed class PostEditLspDiagnosticsTests
             JsonDocument.Parse(JsonSerializer.Serialize(new { patch })).RootElement,
             Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("[lsp]"));
             Assert.That(result.Text, Does.Contain("a.py"));
             Assert.That(result.Text, Does.Contain("b.py"));
-        });
+        }
     }
 
     private BuiltinToolContext Ctx() => new("u", "c", "r", _workdir, _workdir);

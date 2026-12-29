@@ -58,20 +58,20 @@ public class ServerOnlyStartupBackfillTests
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var migratedHook = await db.AutomationHooks.AsNoTracking()
                 .SingleAsync(h => h.Id == hookId);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(migratedHook.Secret, Is.Null);
                 Assert.That(migratedHook.SecretRef, Is.Not.Null.And.Not.Empty);
-            });
+            }
 
             var secrets = scope.ServiceProvider.GetRequiredService<UserSecretsService>();
             var entries = await secrets.GetUserSecretsAsync("u1", CancellationToken.None);
             var migrated = entries[migratedHook.SecretRef!];
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(migrated.Value, Is.EqualTo(plaintext));
                 Assert.That(UserSecretsService.IsServerOnly(migrated), Is.True);
-            });
+            }
             Assert.That(await db.SecretAccessAudits.AnyAsync(a =>
                 a.Action == "server-backfill" && a.SecretRef == migratedHook.SecretRef
                 && a.Result == "migrated"), Is.True);

@@ -263,25 +263,25 @@ public class TaskListHistoryTests
                 .ToListAsync();
         }
         Assert.That(rows, Is.Not.Empty, "todo_write não gravou snapshot");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rows.All(t => t.ChatId == chat.Id), Is.True);
             Assert.That(rows.All(t => t.UserId == auth.User.Id), Is.True);
             Assert.That(rows.Last().ItemsJson, Does.Contain("tarefa A"));
-        });
+        }
 
         // Endpoint devolve a última lista por run.
         var lists = await _client.GetFromJsonAsync<List<ChatTaskListEntry>>(
             $"/api/v1/chats/{chat.Id}/task-lists");
         Assert.That(lists, Is.Not.Null);
         var entry = lists!.Single(e => e.RunId == run.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(entry.ChatId, Is.EqualTo(chat.Id));
             Assert.That(entry.Items.Select(i => i.Content),
                 Is.EqualTo(new[] { "tarefa A", "tarefa B" }));
             Assert.That(entry.Items.First().Status, Is.EqualTo("in_progress"));
-        });
+        }
 
         // Isolamento: outro usuário não lê o histórico do chat.
         var outro = await SignUpAsync("TH2", "th2@taskhist.local");
@@ -316,11 +316,11 @@ public class TaskListHistoryTests
             !b.Contains("run advisor watching", StringComparison.Ordinal)
             && b.Contains("\"tools\"", StringComparison.Ordinal));
         Assert.That(first, Is.Not.Null, "mock não recebeu request da run 2");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first, Does.Contain("previous_tasks"),
                 "run 2 sem a nota <previous_tasks>");
             Assert.That(first, Does.Contain("tarefa A"));
-        });
+        }
     }
 }

@@ -141,11 +141,11 @@ public class ContextCompactionV2Tests
             "c1", 10, CancellationToken.None)).Applied, Is.True);
 
         var window = await svc.ApplyAsync("c1", Msgs(10, 5), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(window[0].Content, Does.Contain("PENDENTE PRONTO"));
             Assert.That(window, Has.Count.LessThan(10));
-        });
+        }
         // Pendente consumido.
         Assert.That((await svc.ApplyPendingAsync(
             "c1", 10, CancellationToken.None)).Applied, Is.False);
@@ -274,12 +274,12 @@ public class ContextCompactionV2Tests
     {
         var parsed = LlmContextSummarizer.Parse(
             """{"summary":"## Overview\nMigração em curso","state":"Ajustando o compactor","breadcrumbs":["[3] pedido de merge","history://c1/msg:9"],"files":[],"decisions":[],"pending":[]}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(parsed.State, Is.EqualTo("Ajustando o compactor"));
             Assert.That(parsed.Breadcrumbs, Has.Count.EqualTo(2));
             Assert.That(parsed.Breadcrumbs![0], Is.EqualTo("[3] pedido de merge"));
-        });
+        }
     }
 
     [Test]
@@ -287,11 +287,11 @@ public class ContextCompactionV2Tests
     {
         var parsed = LlmContextSummarizer.Parse(
             """{"summary":"texto","files":[],"decisions":[],"pending":[]}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(parsed.State, Is.Null);
             Assert.That(parsed.Breadcrumbs, Is.Empty);
-        });
+        }
     }
 
     // RF-006: mensagens role=user do trecho compactado voltam verbatim,
@@ -314,12 +314,12 @@ public class ContextCompactionV2Tests
         await svc.MaybeCompactAsync("c1", history, "m", CancellationToken.None, force: true);
         var window = await svc.ApplyAsync("c1", history, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(window[0].Content, Does.Contain("Pedidos do usuário"));
             Assert.That(window[0].Content, Does.Contain("PEDIDO-ALFA importante"));
             Assert.That(window[0].Content, Does.Contain("PEDIDO-BETA segundo"));
-        });
+        }
     }
 
     // RF-007: o último todo_write no trecho compactado vira seção
@@ -345,11 +345,11 @@ public class ContextCompactionV2Tests
         await svc.MaybeCompactAsync("c1", history, "m", CancellationToken.None, force: true);
         var window = await svc.ApplyAsync("c1", history, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(window[0].Content, Does.Contain("Tarefas:"));
             Assert.That(window[0].Content, Does.Contain("TAREFA-DOIS"));
-        });
+        }
     }
 
     // RF-008: a nota <context_usage> fecha a janela com a estimativa em k —
@@ -362,14 +362,14 @@ public class ContextCompactionV2Tests
         var msgs = Msgs(4, 1000);
         var window = await svc.WithContextUsageAsync(
             "c1", msgs, "m", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(window, Has.Count.EqualTo(msgs.Count + 1));
             Assert.That(window[^1].Role, Is.EqualTo("system"));
             Assert.That(window[^1].Content, Does.Contain("<context_usage>"));
             Assert.That(window[^1].Content, Does.Contain("1k of"));
             Assert.That(window[^1].Content, Does.Contain("tokens used"));
-        });
+        }
     }
 
     [Test]
@@ -380,13 +380,13 @@ public class ContextCompactionV2Tests
         await config.SetAsync("compaction:context_usage", false);
         var svc = NewService(db, new FakeSummarizer("x"), config);
         var msgs = Msgs(4);
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await svc.WithContextUsageAsync(
                 "c1", msgs, "m", CancellationToken.None), Has.Count.EqualTo(msgs.Count));
             Assert.That(await svc.WithContextUsageAsync(
                 null, msgs, "m", CancellationToken.None), Has.Count.EqualTo(msgs.Count));
-        });
+        }
     }
 
     // ---- Cobertura dirigida dos caminhos novos ----
@@ -398,13 +398,13 @@ public class ContextCompactionV2Tests
     {
         var sched = new AsyncCompactionScheduler();
         var gate = new TaskCompletionSource();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sched.InFlight("c1"), Is.False);
             Assert.That(sched.TryStart("c1", _ => gate.Task), Is.True);
             Assert.That(sched.InFlight("c1"), Is.True);
             Assert.That(sched.TryStart("c1", _ => Task.CompletedTask), Is.False);
-        });
+        }
         sched.Clear("c1");
         Assert.That(sched.InFlight("c1"), Is.False);
         gate.SetResult();
@@ -426,12 +426,12 @@ public class ContextCompactionV2Tests
         var svc = NewService(db, new FakeSummarizer("x"));
         var r = await svc.HardWaitAsync(
             "c1", Msgs(4), "m", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Waited, Is.False);
             Assert.That(r.Applied, Is.False);
             Assert.That(r.FailedStage, Is.Null);
-        });
+        }
     }
 
     // RF-004: ≥ hard com pendente pronto → o wait aplica e reporta cutoff.
@@ -454,13 +454,13 @@ public class ContextCompactionV2Tests
 
         var r = await svc.HardWaitAsync(
             "c1", Msgs(40, 5), "m", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Waited, Is.True);
             Assert.That(r.Applied, Is.True);
             Assert.That(r.Cutoff, Is.EqualTo(2));
             Assert.That(r.SpawnedAt, Is.Not.Null);
-        });
+        }
     }
 
     // RF-001: ≥ hard o spawn não dispara — a compactação síncrona cuida.
@@ -507,7 +507,7 @@ public class ContextCompactionV2Tests
         var window = await svc.ApplyAsync(
             "c1", Msgs(12, 5), CancellationToken.None);
         var summary = window[0].Content!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(summary, Does.Contain("TEXTO DIGEST"));
             Assert.That(summary, Does.Contain("Estado atual: Ajustando o loop"));
@@ -515,7 +515,7 @@ public class ContextCompactionV2Tests
             Assert.That(summary, Does.Contain("PEDIDO-UM"));
             Assert.That(summary, Does.Contain("Tarefas:"));
             Assert.That(summary, Does.Contain("history://c1"));
-        });
+        }
     }
 
     // RF-006: mais de 20 pedidos → últimos 20 + marcador de omissão;
@@ -544,7 +544,7 @@ public class ContextCompactionV2Tests
         await svc.MaybeCompactAsync("c1", history, "m", CancellationToken.None, force: true);
         var window = await svc.ApplyAsync("c1", history, CancellationToken.None);
         var summary = window[0].Content!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(summary, Does.Contain("Pedidos do usuário"));
             Assert.That(summary, Does.Contain("PEDIDO-46"));
@@ -552,7 +552,7 @@ public class ContextCompactionV2Tests
             Assert.That(summary, Does.Not.Contain("PEDIDO-04"));
             Assert.That(summary, Does.Not.Contain("resumo velho"));
             Assert.That(summary, Does.Not.Contain("nota efêmera"));
-        });
+        }
     }
 
     // RF-005: breadcrumbs [pos] fora do range do transcript são
@@ -575,12 +575,12 @@ public class ContextCompactionV2Tests
         await svc.MaybeCompactAsync("c1", history, "m", CancellationToken.None, force: true);
         var window = await svc.ApplyAsync("c1", history, CancellationToken.None);
         var summary = window[0].Content!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(summary, Does.Contain("[2] valida"));
             Assert.That(summary, Does.Contain("termo livre"));
             Assert.That(summary, Does.Not.Contain("[999]"));
-        });
+        }
     }
 
     // RF-002: sem IServiceScopeFactory a task usa os deps do próprio
@@ -660,12 +660,12 @@ public class ContextCompactionV2Tests
             "c1", Msgs(4), "m", CancellationToken.None);
         var compact = await svc.MaybeCompactAsync(
             "c1", Msgs(4), "m", CancellationToken.None, force: true);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(spawn.FailedStage, Is.EqualTo("spawn"));
             Assert.That(wait.FailedStage, Is.EqualTo("hard_wait"));
             Assert.That(compact, Is.False);
-        });
+        }
     }
 
     // RF-007: arguments também chega como objeto JSON (não só string
@@ -697,13 +697,13 @@ public class ContextCompactionV2Tests
     {
         var parsed = LlmContextSummarizer.Parse(
             """{"summary":"## Overview\nWork","errors":["build quebrou por CS8602 — corrigido com default"],"next_step":{"text":"Rerun the migration","quote":"roda dotnet ef migrations"},"files":[],"decisions":[],"pending":[]}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(parsed.Errors, Has.Count.EqualTo(1));
             Assert.That(parsed.NextStep, Is.Not.Null);
             Assert.That(parsed.NextStep!.Quote,
                 Is.EqualTo("roda dotnet ef migrations"));
-        });
+        }
     }
 
     // RF-003: digest v2 (sem errors/next_step) desserializa normal —
@@ -713,11 +713,11 @@ public class ContextCompactionV2Tests
     {
         var parsed = LlmContextSummarizer.Parse(
             """{"summary":"texto","files":[],"decisions":[],"pending":[]}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(parsed.Errors, Is.Empty);
             Assert.That(parsed.NextStep, Is.Null);
-        });
+        }
     }
 
     // RF-001: digest com errors+next_step renderiza "## Errors and fixes"
@@ -742,14 +742,14 @@ public class ContextCompactionV2Tests
             CancellationToken.None, force: true);
         var window = await svc.ApplyAsync("c1", history, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(window[0].Content, Does.Contain("## Errors and fixes"));
             Assert.That(window[0].Content, Does.Contain("ERRO-X resolvido"));
             Assert.That(window[0].Content, Does.Contain("## Optional Next Step"));
             Assert.That(window[0].Content, Does.Contain("Apply the fix"));
             Assert.That(window[0].Content, Does.Contain("> \"commitar agora\""));
-        });
+        }
     }
 
     // RF-004: next_step sem quote → seção descartada (apply não quebra)
@@ -774,11 +774,11 @@ public class ContextCompactionV2Tests
             CancellationToken.None, force: true);
         var window = await svc.ApplyAsync("c1", history, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(window[0].Content, Does.Not.Contain("Optional Next Step"));
             Assert.That(window[0].Content, Does.Contain("RESUMO"));
-        });
+        }
         Assert.That(
             ListLogger<ContextCompactionService>.Messages.Any(
                 m => m.Contains("compaction_next_step_no_quote")), Is.True);
@@ -803,12 +803,12 @@ public class ContextCompactionV2Tests
 
         var spawn = await svc.MaybeSpawnAsync(
             "c1", history, "m", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(spawn.Spawned, Is.True,
                 string.Join(" | ", ListLogger<ContextCompactionService>.Messages));
             Assert.That(spawn.Trigger, Is.EqualTo("attachments"));
-        });
+        }
     }
 
     // RF-002: FileIds resolvem FileEntry.Size do banco; ids ausentes
@@ -830,11 +830,11 @@ public class ContextCompactionV2Tests
 
         var spawn = await svc.MaybeSpawnAsync(
             "c1", history, "m", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(spawn.Spawned, Is.True);
             Assert.That(spawn.Trigger, Is.EqualTo("attachments"));
-        });
+        }
     }
 
     // RF-006: banda [spawn,hard) por tokens → trigger="tokens".
@@ -852,11 +852,11 @@ public class ContextCompactionV2Tests
 
         var spawn = await svc.MaybeSpawnAsync(
             "c1", Msgs(16, 5), "m", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(spawn.Spawned, Is.True);
             Assert.That(spawn.Trigger, Is.EqualTo("tokens"));
-        });
+        }
     }
 
     // RF-005: compaction:summarizer_v3=false → seções v3 não renderizam
@@ -881,12 +881,12 @@ public class ContextCompactionV2Tests
             CancellationToken.None, force: true);
         var window = await svc.ApplyAsync("c1", history, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(window[0].Content, Does.Not.Contain("Errors and fixes"));
             Assert.That(window[0].Content, Does.Not.Contain("Optional Next Step"));
             Assert.That(window[0].Content, Does.Contain("RESUMO"));
-        });
+        }
     }
 
     // RF-004: o bug real da run 77d6441f — modelo devolveu itens de
@@ -897,14 +897,14 @@ public class ContextCompactionV2Tests
     {
         var parsed = LlmContextSummarizer.Parse(
             """{"summary":"ok","files":[{"path":"src/a.cs","why":"core"}],"decisions":[{"d":"usar sqlite"}],"pending":["falta teste"]}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(parsed.Text, Is.EqualTo("ok"));
             Assert.That(parsed.Files, Has.Count.EqualTo(1));
             Assert.That(parsed.Files[0], Does.Contain("src/a.cs"));
             Assert.That(parsed.Decisions, Has.Count.EqualTo(1));
             Assert.That(parsed.Pending, Has.Count.EqualTo(1));
-        });
+        }
     }
 
     // RF-004: `summary` como objeto (não-string) degradava para crash —
@@ -938,12 +938,12 @@ public class ContextCompactionV2Tests
         Assert.That(compacted, Is.True);
 
         var window = await svc.ApplyAsync("c1", history, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(window[0].Content, Does.Contain("mecanicamente"));
             Assert.That(window[0].Content, Does.Contain("PEDIDO-GAMMA crítico"));
             Assert.That(window, Has.Count.LessThan(history.Count));
-        });
+        }
     }
 
     // RF-004: summarizer devolvendo null (resposta vazia/whitespace)

@@ -79,7 +79,7 @@ public class DataPathsTests
             Environment.SetEnvironmentVariable("DATA_ROOT", dataDir);
             var (binding, error) = await repos.OpenAsync(
                 "u1", "a/b", "main", origin, null, default);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(error, Is.Null);
                 Assert.That(binding, Is.Not.Null);
@@ -87,7 +87,7 @@ public class DataPathsTests
                 Assert.That(Directory.Exists(Path.Join(
                     dataDir, "workspaces", "u1", binding.Dir, ".git")), Is.True);
                 Assert.That(Directory.Exists(Path.Join(_root, "data")), Is.False);
-            });
+            }
         }
         catch (Win32Exception) { Assert.Ignore("git indisponível neste ambiente."); }
         catch (InvalidOperationException) { Assert.Ignore("git indisponível neste ambiente."); }

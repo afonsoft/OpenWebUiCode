@@ -98,11 +98,11 @@ public class HistoryResourceTests
         var (byMsg, _) = await svc.ResolveAsync($"history://{chatId}/msg:m2", "u1", null, default);
         var (byCall, _) = await svc.ResolveAsync($"history://{chatId}/call:call-3", "u1", null, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(byMsg, Does.Contain("conteúdo 2").And.Not.Contain("conteúdo 1"));
             Assert.That(byCall, Does.Contain("conteúdo 3").And.Not.Contain("conteúdo 2"));
-        });
+        }
     }
 
     [Test]
@@ -138,11 +138,11 @@ public class HistoryResourceTests
         var (_, err) = await svc.ResolveAsync($"history://{chatId}/foo:1", "u1", null, default);
         var (_, err2) = await svc.ResolveAsync($"history://{chatId}/msg:nope", "u1", null, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(err, Does.Contain("inválido"));
             Assert.That(err2, Does.Contain("não existe"));
-        });
+        }
     }
 
     [Test]
@@ -168,10 +168,10 @@ public class HistoryResourceTests
 
         var (text, _) = await svc.ResolveAsync("history://big", "u1", null, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text!.Length, Is.LessThanOrEqualTo(HistoryResourceService.MaxBytes + 200));
             Assert.That(text, Does.Contain("truncado"));
-        });
+        }
     }
 }

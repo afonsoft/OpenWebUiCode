@@ -111,13 +111,13 @@ public class PolicyServiceTests
 
         Assert.That(denied, Is.Not.Null);
         var audit = await db.PolicyDenials.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(audit.UserId, Is.EqualTo("user-1"));
             Assert.That(audit.Action, Is.EqualTo(PolicyService.ActionToolUse));
             Assert.That(audit.StatementId, Is.EqualTo(rule.Id));
             Assert.That(audit.Resource, Is.EqualTo("shell:ls *"));
-        });
+        }
     }
 
     // Covers RF-002: sem match não escreve auditoria.

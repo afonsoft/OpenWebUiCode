@@ -139,7 +139,7 @@ public class PermissionRuleEvaluatorTests
         await db.SaveChangesAsync();
 
         var eval = CreateEvaluator(db);
-        await Assert.MultipleAsync(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await eval.EvaluateAsync("u1", "edit",
                 ["builtin:file_write", "builtin:file_write:write:src/x.cs"]),
@@ -147,7 +147,7 @@ public class PermissionRuleEvaluatorTests
             Assert.That(await eval.EvaluateAsync("u1", "edit",
                 ["builtin_file_write", "builtin_file_write:write:src/x.cs"]),
                 Is.EqualTo("allow"));
-        });
+        }
     }
 
     [Test]
@@ -218,14 +218,14 @@ public class PermissionRuleEvaluatorTests
         await db.SaveChangesAsync();
 
         var eval = CreateEvaluator(db);
-        await Assert.MultipleAsync(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await eval.EvaluateAsync("u1", "edit",
                 ["builtin:file_write", "builtin:file_write:write:src/**"]),
                 Is.EqualTo("deny"));
             Assert.That(await eval.SavedDecisionAsync(
                 "u1", "/repo", "file_write", "write:src/**"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -244,7 +244,7 @@ public class PermissionRuleEvaluatorTests
     [Test]
     public void ActionOf_MapasDeFerramenta()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionRuleEvaluator.ActionOf("file_read"), Is.EqualTo("read"));
             Assert.That(PermissionRuleEvaluator.ActionOf("file_list"), Is.EqualTo("read"));
@@ -261,6 +261,6 @@ public class PermissionRuleEvaluatorTests
             Assert.That(PermissionRuleEvaluator.ActionOf("web_search"), Is.EqualTo("websearch"));
             Assert.That(PermissionRuleEvaluator.ActionOf("mcp_fs_read"), Is.EqualTo("mcp"));
             Assert.That(PermissionRuleEvaluator.ActionOf("xqualquer"), Is.EqualTo("xqualquer"));
-        });
+        }
     }
 }

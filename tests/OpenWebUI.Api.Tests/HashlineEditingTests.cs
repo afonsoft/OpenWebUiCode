@@ -42,13 +42,13 @@ public sealed class HashlineEditingTests
         var first = await Read("a.txt", hashline: true);
         var second = await Read("a.txt", hashline: true);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(normal.Text, Does.Not.Contain("[a.txt#"));
             Assert.That(first.Text, Does.Contain("[a.txt#"));
             Assert.That(SnapshotOf(first), Is.Not.Null.And.Not.Empty);
             Assert.That(SnapshotOf(second), Is.EqualTo(SnapshotOf(first)));
-        });
+        }
 
         Write("a.txt", "one\ntwo changed\n");
         var changed = await Read("a.txt", hashline: true);
@@ -66,14 +66,14 @@ public sealed class HashlineEditingTests
             new { op = "replace", start = 2, end = 3, text = "TWO\nTHREE" },
         });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ReadText("a.txt"), Is.EqualTo("one\nTWO\nTHREE\nfour\n"));
             Assert.That(result.Text, Does.Contain("hashline"));
             Assert.That(result.Text, Does.Contain("-two"));
             Assert.That(result.Text, Does.Contain("+TWO"));
             Assert.That(NewSnapshotOf(result), Is.Not.EqualTo(SnapshotOf(read)));
-        });
+        }
     }
 
 
@@ -112,11 +112,11 @@ public sealed class HashlineEditingTests
             new { op = "replace", start = 1, end = 1, text = "x" },
         });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("snapshot_stale"));
             Assert.That(ReadText("a.txt"), Is.EqualTo("one\nchanged\n"));
-        });
+        }
     }
 
     [Test]
@@ -139,11 +139,11 @@ public sealed class HashlineEditingTests
             new BuiltinToolContext("u", "c", "r", _workdir, _workdir),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("snapshot_stale"));
             Assert.That(result.Text, Does.Not.Contain("old_string"));
-        });
+        }
     }
 
     [Test]
@@ -159,11 +159,11 @@ public sealed class HashlineEditingTests
             new { op = "delete", start = 2, end = 2 },
         });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("sobrepõe"));
             Assert.That(ReadText("a.txt"), Is.EqualTo(original));
-        });
+        }
     }
 
     [Test]
@@ -183,12 +183,12 @@ public sealed class HashlineEditingTests
             new { op = "insert", before = 1, after = 2, text = "x" },
         });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outside.Text, Does.Contain("fora do arquivo"));
             Assert.That(malformed.Text, Does.Contain("before").And.Contain("after"));
             Assert.That(ReadText("a.txt"), Is.EqualTo(original));
-        });
+        }
     }
 
     [Test]
@@ -204,11 +204,11 @@ public sealed class HashlineEditingTests
             new { op = "delete", start = 5, end = 5 },
         });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("match_strategy=hashline"));
             Assert.That(ReadText("a.txt"), Is.EqualTo("alpha\ntwo\nthree\ninserted\nfour\n"));
-        });
+        }
     }
 
     [Test]
@@ -237,11 +237,11 @@ public sealed class HashlineEditingTests
             new { op = "replace", start = 1, end = 1, text = "TOKEN=other" },
         });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("credenciais").Or.Contain("secret"));
             Assert.That(ReadText(".env"), Is.EqualTo(content));
-        });
+        }
     }
 
 
@@ -257,12 +257,12 @@ public sealed class HashlineEditingTests
             CancellationToken.None);
         var full = await Read("a.txt", hashline: true);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Not.Contain("one"));
             Assert.That(result.Text, Does.Contain("two"));
             Assert.That(SnapshotOf(result), Is.EqualTo(SnapshotOf(full)));
-        });
+        }
     }
 
     [Test]
@@ -288,11 +288,11 @@ public sealed class HashlineEditingTests
             new { op = "move", start = 2, end = 3, before = 3 },
         });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("destino do move dentro"));
             Assert.That(ReadText("a.txt"), Is.EqualTo(original));
-        });
+        }
     }
 
     [Test]
@@ -314,11 +314,11 @@ public sealed class HashlineEditingTests
             new BuiltinToolContext("u", "c", "r", _workdir, _workdir),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("editado"));
             Assert.That(ReadText("a.txt"), Is.EqualTo("one\nTWO\n"));
-        });
+        }
     }
 
     [Test]
@@ -368,12 +368,12 @@ public sealed class HashlineEditingTests
             new BuiltinToolContext("u", "c", "r", _workdir, _workdir),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("[a.txt#"));
             Assert.That(result.Text, Does.Contain("[b.txt#"));
             Assert.That(result.Text, Does.Not.Contain("[c.txt#"));
-        });
+        }
     }
 
     [Test]
@@ -390,14 +390,14 @@ public sealed class HashlineEditingTests
         var binary = await HashlineEdit("bin.txt", "snapshot", [new { op = "delete", start = 1, end = 1 }]);
         var outside = await HashlineEdit("../outside.txt", "snapshot", [new { op = "delete", start = 1, end = 1 }]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(missing.Text, Does.Contain("obrigatórios"));
             Assert.That(reference.Text, Does.Contain("somente-leitura"));
             Assert.That(absent.Text, Does.Contain("não existe"));
             Assert.That(binary.Text, Does.Contain("binário"));
             Assert.That(outside.Text, Does.Not.Contain("editado"));
-        });
+        }
     }
 
     [Test]
@@ -483,11 +483,11 @@ public sealed class HashlineEditingTests
         Write(".env", "TOKEN=secret");
         var result = await HashlineEdit(".env", "qualquer",
             [new { op = "replace", start = 1, end = 1, text = "x" }]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("credenciais").Or.Contain("secret"));
             Assert.That(ReadText(".env"), Is.EqualTo("TOKEN=secret"));
-        });
+        }
     }
 
     private void Write(string path, string content) =>

@@ -349,12 +349,12 @@ public class PassthroughTests
         };
         var delete = await _client.SendAsync(deleteReq);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(create.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(copy.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(delete.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        });
+        }
     }
 
     [Test]

@@ -70,13 +70,13 @@ public class ApprovalTiersTests
             new StubTool("leitor", ApprovalTier.Read),
             new StubTool("escritor", ApprovalTier.Write));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolApprovalPolicy.TierOf(
                 ToolOf("builtin://leitor"), registry), Is.EqualTo(ApprovalTier.Read));
             Assert.That(ToolApprovalPolicy.TierOf(
                 ToolOf("builtin://escritor"), registry), Is.EqualTo(ApprovalTier.Write));
-        });
+        }
     }
 
     [Test]
@@ -88,8 +88,9 @@ public class ApprovalTiersTests
             Is.EqualTo(ApprovalTier.Exec));
 
     [Test]
-    public void TierOf_CodigoEhExecMcpEhWrite() =>
-        Assert.Multiple(() =>
+    public void TierOf_CodigoEhExecMcpEhWrite()
+    {
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolApprovalPolicy.TierOf(
                 ToolOf("http://x/t", code: "class Tools: pass")),
@@ -97,11 +98,13 @@ public class ApprovalTiersTests
             Assert.That(ToolApprovalPolicy.TierOf(
                 ToolOf("mcp://srv-1/minha_tool")),
                 Is.EqualTo(ApprovalTier.Write));
-        });
+        }
+    }
 
     [Test]
-    public void TierOf_HttpSegueRequiresApproval() =>
-        Assert.Multiple(() =>
+    public void TierOf_HttpSegueRequiresApproval()
+    {
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolApprovalPolicy.TierOf(
                 ToolOf("https://api.ex/ler", requiresApproval: false)),
@@ -109,7 +112,8 @@ public class ApprovalTiersTests
             Assert.That(ToolApprovalPolicy.TierOf(
                 ToolOf("https://api.ex/mutar", requiresApproval: true)),
                 Is.EqualTo(ApprovalTier.Exec));
-        });
+        }
+    }
 
     // ---- OverrideFor — resolução do override do usuário (RF-002) ----
 
@@ -119,7 +123,7 @@ public class ApprovalTiersTests
         var overrides = new Dictionary<string, string>
         { ["shell_exec"] = "deny", ["file_read"] = "PROMPT" };
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolApprovalPolicy.OverrideFor(
                 overrides, "builtin:shell_exec"), Is.EqualTo(ToolOverride.Deny));
@@ -131,7 +135,7 @@ public class ApprovalTiersTests
                 overrides, "builtin_file_read"), Is.EqualTo(ToolOverride.Prompt));
             Assert.That(ToolApprovalPolicy.OverrideFor(
                 overrides, "web_search"), Is.EqualTo(ToolOverride.None));
-        });
+        }
     }
 
     [Test]
@@ -152,21 +156,21 @@ public class ApprovalTiersTests
         await svc.MergeAsync("u1", new Dictionary<string, string?>
         { ["shell_exec"] = "deny", ["file_read"] = "prompt" }, default);
         var map = await svc.GetAsync("u1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(map["shell_exec"], Is.EqualTo("deny"));
             Assert.That(map["file_read"], Is.EqualTo("prompt"));
-        });
+        }
 
         // null remove; ação inválida é ignorada sem derrubar o resto.
         await svc.MergeAsync("u1", new Dictionary<string, string?>
         { ["shell_exec"] = null, ["file_read"] = "bogus" }, default);
         map = await svc.GetAsync("u1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(map.ContainsKey("shell_exec"), Is.False);
             Assert.That(map["file_read"], Is.EqualTo("prompt"));
-        });
+        }
     }
 
     [Test]
@@ -178,12 +182,12 @@ public class ApprovalTiersTests
 
         await svc.MergeAsync("u1", new Dictionary<string, string?>
         { ["shell_exec"] = "allow" }, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(svc.GetAsync("u2", default).Result, Is.Empty);
             Assert.That(svc.GetAsync("u1", default).Result["shell_exec"],
                 Is.EqualTo("allow"));
-        });
+        }
     }
 
     // ---- Mapa real: cada built-in registrada tem o tier certo (RF-006) ----

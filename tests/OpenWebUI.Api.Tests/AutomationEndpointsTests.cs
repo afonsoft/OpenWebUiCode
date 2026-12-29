@@ -228,14 +228,14 @@ public class AutomationEndpointsTests
         var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{chatId}");
         var ordered = chat!.Messages.ToList();
         Assert.That(ordered, Has.Count.EqualTo(4));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Cada user encadeia no leaf anterior; cada assistant no seu user.
             Assert.That(ordered[2].ParentId, Is.EqualTo(ordered[1].Id),
                 "segunda iteração deveria encadear na resposta anterior");
             Assert.That(ordered[1].ParentId, Is.EqualTo(ordered[0].Id));
             Assert.That(ordered[3].ParentId, Is.EqualTo(ordered[2].Id));
-        });
+        }
     }
 
     [Test]
@@ -269,11 +269,11 @@ public class AutomationEndpointsTests
         var runResponse = await _client.PostAsync($"/api/v1/automations/{automation!.Id}/run-now", null);
         Assert.That(runResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run!.Status, Is.EqualTo("ok"));
             Assert.That(run.ChatId, Is.Not.Null);
-        });
+        }
 
         // O chat criado contém prompt + resposta do mock
         var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{run!.ChatId}");
@@ -310,20 +310,20 @@ public class AutomationEndpointsTests
 
         var runResponse = await _client.PostAsync($"/api/v1/automations/{automation!.Id}/run-now", null);
         var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run!.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Is.Not.Null.And.Not.Empty);
-        });
+        }
 
         // Agenda continua: NextRunAt recalculado e automação segue habilitada.
         var refreshed = await _client.GetFromJsonAsync<AutomationResponse>(
             $"/api/v1/automations/{automation.Id}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(refreshed!.Enabled, Is.True);
             Assert.That(refreshed.NextRunAt, Is.Not.Null);
-        });
+        }
 
         // Restaura o mock para os demais testes/fixtures desta base compartilhada.
         UseToken(_adminToken);
@@ -343,11 +343,11 @@ public class AutomationEndpointsTests
         var disabled = await _client.PutAsJsonAsync($"/api/v1/automations/{automation!.Id}",
             NewAutomation() with { Enabled = false });
         var updated = await disabled.Content.ReadFromJsonAsync<AutomationResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updated!.Enabled, Is.False);
             Assert.That(updated.NextRunAt, Is.Null);
-        });
+        }
 
         var deleted = await _client.DeleteAsync($"/api/v1/automations/{automation.Id}");
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -400,21 +400,21 @@ public class AutomationEndpointsTests
             });
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var automation = await created.Content.ReadFromJsonAsync<AutomationResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(automation!.ActionKind, Is.EqualTo("reminder"));
             Assert.That(automation.PermissionMode, Is.EqualTo("auto"));
-        });
+        }
 
         var runResponse = await _client.PostAsync($"/api/v1/automations/{automation!.Id}/run-now", null);
         var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
-            Assert.That(run!.Status, Is.EqualTo("ok"), run!.Error);
+            Assert.That(run!.Status, Is.EqualTo("ok"), run.Error);
             Assert.That(run.ActionKind, Is.EqualTo("reminder"));
             Assert.That(run.Output, Does.Contain("Beber água"));
             Assert.That(run.ChatId, Is.Null); // reminder não cria chat
-        });
+        }
     }
 
     [Test]
@@ -432,11 +432,11 @@ public class AutomationEndpointsTests
 
         var runResponse = await _client.PostAsync($"/api/v1/automations/{automation!.Id}/run-now", null);
         var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run!.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Contain("skill-inexistente-xyz"));
-        });
+        }
     }
 
     [Test]
@@ -470,13 +470,13 @@ public class AutomationEndpointsTests
 
             var runResponse = await _client.PostAsync($"/api/v1/automations/{automation!.Id}/run-now", null);
             var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
-                Assert.That(run!.Status, Is.EqualTo("ok"), run!.Error);
+                Assert.That(run!.Status, Is.EqualTo("ok"), run.Error);
                 Assert.That(run.ActionKind, Is.EqualTo("skill"));
                 Assert.That(run.ChatId, Is.Not.Null);
-            });
-            var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{run!.ChatId}");
+            }
+            var chat = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{run.ChatId}");
             Assert.That(chat!.Messages[0].Content, Does.Contain("MARCADOR-SKILL-42"));
         }
         finally
@@ -503,11 +503,11 @@ public class AutomationEndpointsTests
 
         var runResponse = await _client.PostAsync($"/api/v1/automations/{automation!.Id}/run-now", null);
         var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run!.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Contain("env:nao-existe"));
-        });
+        }
     }
 
     [Test]
@@ -540,11 +540,11 @@ public class AutomationEndpointsTests
 
         var runResponse = await _client.PostAsync($"/api/v1/automations/{automation!.Id}/run-now", null);
         var run = await runResponse.Content.ReadFromJsonAsync<AutomationRunResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run!.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Contain("bloqueada"));
-        });
+        }
     }
 
     [TestCase("https://api.exemplo.com/hook", true)]

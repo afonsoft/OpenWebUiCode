@@ -96,23 +96,23 @@ public sealed class TransportOutputRecoveryTests
     private static void AssertCentralRecovery(
         ToolExecutionOutcome outcome, int originalChars)
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.OriginalOutputChars, Is.EqualTo(originalChars));
             Assert.That(outcome.Text, Does.Contain("output completo: tool-output://"));
             Assert.That(outcome.Text, Does.Not.Contain("/tmp/"));
             Assert.That(outcome.Result, Is.Not.Null);
-        });
+        }
         var result = outcome.Result!.Value;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(result.GetProperty("outputHandle").GetString(),
                 Does.Match("^tool-output://[0-9a-f]{32}$"));
             Assert.That(result.GetProperty("totalBytes").GetInt32(), Is.EqualTo(originalChars));
             Assert.That(result.TryGetProperty("outputPath", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -148,13 +148,13 @@ public sealed class TransportOutputRecoveryTests
         var outcome = await executor.ExecuteAsync(
             [HttpTool()], "http_tool", "{}", Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.OriginalOutputChars, Is.EqualTo(LargeOutputChars));
             Assert.That(outcome.Result!.Value.GetProperty("totalBytes").GetInt32(),
                 Is.EqualTo(Encoding.UTF8.GetByteCount(large)));
-        });
+        }
     }
 
     [Test]
@@ -172,13 +172,13 @@ public sealed class TransportOutputRecoveryTests
         var outcome = await executor.ExecuteAsync(
             [HttpTool()], "http_tool", "{}", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.OriginalOutputChars, Is.EqualTo(LargeOutputChars));
             Assert.That(outcome.Text, Has.Length.EqualTo(4000));
             Assert.That(outcome.Result, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -196,13 +196,13 @@ public sealed class TransportOutputRecoveryTests
         var outcome = await executor.ExecuteAsync(
             [HttpTool()], "http_tool", "{}", Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.OriginalOutputChars, Is.EqualTo(LargeOutputChars));
             Assert.That(outcome.Text, Has.Length.EqualTo(4000));
             Assert.That(outcome.Result, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -223,7 +223,7 @@ public sealed class TransportOutputRecoveryTests
 
         foreach (var outcome in new[] { semEscopo, semServico })
         {
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(outcome.OutputTruncated, Is.True);
                 Assert.That(outcome.OriginalOutputChars, Is.EqualTo(LargeOutputChars));
@@ -231,7 +231,7 @@ public sealed class TransportOutputRecoveryTests
                 Assert.That(outcome.Result, Is.Not.Null);
                 Assert.That(outcome.Result!.Value.TryGetProperty("outputHandle", out _), Is.False);
                 Assert.That(outcome.Result!.Value.TryGetProperty("totalBytes", out _), Is.False);
-            });
+            }
         }
     }
 
@@ -258,13 +258,13 @@ public sealed class TransportOutputRecoveryTests
 
         foreach (var outcome in new[] { semEscopo, semServico })
         {
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(outcome.OutputTruncated, Is.True);
                 Assert.That(outcome.OriginalOutputChars, Is.EqualTo(LargeOutputChars));
                 Assert.That(outcome.Text, Has.Length.EqualTo(4000));
                 Assert.That(outcome.Result, Is.Null);
-            });
+            }
         }
     }
 
@@ -320,12 +320,12 @@ public sealed class TransportOutputRecoveryTests
             handle, new ToolOutputOwnerScope("u2", "c1", "r1"));
         var wrongChat = await outputs.TryResolveHandleAsync(
             handle, new ToolOutputOwnerScope("u1", "c2", "r1"));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(inScope, Is.Not.Null);
             Assert.That(wrongUser, Is.Null);
             Assert.That(wrongChat, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -345,13 +345,13 @@ public sealed class TransportOutputRecoveryTests
 
         AssertCentralRecovery(outcome, LargeOutputChars);
         var result = outcome.Result!.Value;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.GetProperty("mcp").GetProperty("contentBlocks")
                 .GetArrayLength(), Is.EqualTo(1));
             Assert.That(result.GetProperty("mcp").GetProperty("contentBlocks")[0]
                 .GetProperty("textChars").GetInt32(), Is.EqualTo(LargeOutputChars));
-        });
+        }
     }
 
     [Test]
@@ -391,7 +391,7 @@ public sealed class TransportOutputRecoveryTests
                 [python], "python_tool", "{}", Ctx(), CancellationToken.None);
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(httpOutcome.Text, Is.EqualTo(exact));
             Assert.That(httpOutcome.OutputTruncated, Is.False);
@@ -405,7 +405,7 @@ public sealed class TransportOutputRecoveryTests
                 Assert.That(pythonOutcome.OutputTruncated, Is.False);
                 Assert.That(pythonOutcome.OriginalOutputChars, Is.Null);
             }
-        });
+        }
     }
 
     [Test]
@@ -424,13 +424,13 @@ public sealed class TransportOutputRecoveryTests
         var outcome = await executor.ExecuteAsync(
             [HttpTool()], "http_tool", "{}", Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Is.EqualTo(large));
             Assert.That(outcome.OutputTruncated, Is.False);
             Assert.That(outcome.OriginalOutputChars, Is.Null);
             Assert.That(outcome.Result, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -449,13 +449,13 @@ public sealed class TransportOutputRecoveryTests
         var outcome = await executor.ExecuteAsync(
             [tool], "mixed", "{\"mode\":\"large_structured\"}", Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Has.Length.EqualTo(LargeOutputChars));
             Assert.That(outcome.OutputTruncated, Is.False);
             Assert.That(outcome.OriginalOutputChars, Is.Null);
             Assert.That(outcome.Result, Is.Not.Null);
-        });
+        }
     }
 
     [Test]
@@ -475,14 +475,14 @@ public sealed class TransportOutputRecoveryTests
 
         AssertCentralRecovery(outcome, LargeOutputChars);
         var mcp = outcome.Result!.Value.GetProperty("mcp");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(mcp.GetProperty("structuredContentOmitted").GetBoolean(), Is.False);
             Assert.That(mcp.GetProperty("structuredContent")
                 .GetProperty("answer").GetString(), Is.EqualTo("estruturado"));
             Assert.That(mcp.GetProperty("contentBlocks")[0]
                 .GetProperty("textChars").GetInt32(), Is.EqualTo(LargeOutputChars));
-        });
+        }
     }
 
     [Test]
@@ -502,13 +502,13 @@ public sealed class TransportOutputRecoveryTests
 
         AssertCentralRecovery(outcome, LargeOutputChars + "Erro: ".Length);
         var result = outcome.Result!.Value;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.GetProperty("errorCode").GetString(), Is.EqualTo("mcp_tool_error"));
             Assert.That(result.GetProperty("errorRetryable").GetBoolean(), Is.False);
             Assert.That(result.GetProperty("mcp").GetProperty("contentBlocks")[0]
                 .GetProperty("textChars").GetInt32(), Is.EqualTo(LargeOutputChars));
-        });
+        }
     }
 
     [Test]
@@ -552,7 +552,7 @@ public sealed class TransportOutputRecoveryTests
             "chars", "bytes", "truncated", "truncationKnown", "originalChars",
             "outputHandle", "totalLines", "totalBytes",
         };
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(runtimeOutput.EnumerateObject().Select(p => p.Name).ToArray(),
                 Is.SubsetOf(allowed));
@@ -560,7 +560,7 @@ public sealed class TransportOutputRecoveryTests
                 Does.Match("^tool-output://[0-9a-f]{32}$"));
             Assert.That(envelope.GetRawText(), Does.Not.Contain("nao-expor"));
             Assert.That(envelope.GetRawText(), Does.Not.Contain("tool.test/call"));
-        });
+        }
     }
 
     private async Task SeedMcpServerAsync(FakeMcpServer fake)

@@ -317,7 +317,7 @@ public class AgentModeE2ETests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, true, cts.Token);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // 1. Plan anuncia a escrita gated (SPEC-20261030) e o
             //    plan_exit; a tool negada (job_kill) fica de fora.
@@ -343,7 +343,7 @@ public class AgentModeE2ETests
             Assert.That(segunda, Is.Not.Null);
             Assert.That(segunda!, Does.Contain("builtin_file_write"),
                 "após a promoção o spec anunciado volta a ter file_write");
-        });
+        }
 
         // 5. Chat persistiu a promoção; plano gravado no workdir.
         var reload = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{chat.Id}");
@@ -364,7 +364,7 @@ public class AgentModeE2ETests
             Assert.That(gatePayload, Is.Not.Null, "faltou approval_gate_opened do plan_exit");
             using var gateDoc = JsonDocument.Parse(gatePayload!);
             var gateRoot = gateDoc.RootElement;
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(gateRoot.GetProperty("gate").GetString(), Is.EqualTo("plan_exit"));
                 Assert.That(gateRoot.GetProperty("planPath").GetString(),
@@ -372,7 +372,7 @@ public class AgentModeE2ETests
                 Assert.That(gatePayload, Does.Not.Contain("1. Ler"),
                     "conteúdo do plano vazou no evento durável");
                 Assert.That(gatePayload, Does.Not.Contain("argumentsJson"));
-            });
+            }
         }
 
         var planDir = Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..",
@@ -398,12 +398,12 @@ public class AgentModeE2ETests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, true, cts.Token);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eventos.Any(e => e.Event == "mode"
                 && e.Data.Contains("\"build\"")), Is.True,
                 "aprovação sem binding tem de promover a build");
-        });
+        }
         var reload = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
         Assert.That(reload!.Mode, Is.EqualTo("build"));
@@ -421,7 +421,7 @@ public class AgentModeE2ETests
 
         var reload = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reload!.Mode, Is.EqualTo("build"));
             Assert.That(reload.ApprovalPreset, Is.EqualTo("smart"),
@@ -431,7 +431,7 @@ public class AgentModeE2ETests
                 "o /build não pode vazar para a mensagem persistida");
             Assert.That(reload.Messages.Any(m => m.Role == "user"
                 && m.Content.StartsWith("/build")), Is.False);
-        });
+        }
     }
 
     /// <summary>RF-005: preset pinado pelo dono não é sobrescrito pelas
@@ -481,7 +481,7 @@ public class AgentModeE2ETests
             using var doc = JsonDocument.Parse(payload!);
             var error = doc.RootElement.GetProperty("result")
                 .GetProperty("runtime").GetProperty("error");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 // Covers RF-003/AC-04: negação do modo tem taxonomia segura.
                 Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
@@ -492,7 +492,7 @@ public class AgentModeE2ETests
                 // Sem prompt de aprovação — a negação do modo é direta.
                 Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
                 Assert.That(eventos.Any(e => e.Event == "question_asked"), Is.False);
-            });
+            }
 
             var reload = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{chat.Id}");
             Assert.That(reload!.Mode, Is.EqualTo("plan"), "modo permanece plan");
@@ -556,7 +556,7 @@ public class AgentModeE2ETests
             var result = doc.RootElement.GetProperty("result");
             var error = result.GetProperty("runtime").GetProperty("error");
             var preview = doc.RootElement.GetProperty("preview").GetString();
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
                     Is.EquivalentTo(["code", "retryable"]));
@@ -566,7 +566,7 @@ public class AgentModeE2ETests
                 Assert.That(error.GetRawText(), Does.Not.Contain("Executar o plano"));
                 Assert.That(preview,
                     Does.Contain("execução negada pelo usuário"));
-            });
+            }
         }
         finally
         {
@@ -594,7 +594,7 @@ public class AgentModeE2ETests
             using var doc = JsonDocument.Parse(payload!);
             var error = doc.RootElement.GetProperty("result")
                 .GetProperty("runtime").GetProperty("error");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
                     Is.EquivalentTo(["code", "retryable"]));
@@ -603,7 +603,7 @@ public class AgentModeE2ETests
                 Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
                 Assert.That(error.GetRawText(), Does.Not.Contain("x.txt"));
                 Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
-            });
+            }
         }
         finally
         {
@@ -631,7 +631,7 @@ public class AgentModeE2ETests
             using var doc = JsonDocument.Parse(payload!);
             var error = doc.RootElement.GetProperty("result")
                 .GetProperty("runtime").GetProperty("error");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 // Covers RF-003/AC-08: override deny tem taxonomia segura.
                 Assert.That(error.EnumerateObject().Select(p => p.Name).ToArray(),
@@ -641,7 +641,7 @@ public class AgentModeE2ETests
                 Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
                 Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
                 Assert.That(eventos.Any(e => e.Event == "question_asked"), Is.False);
-            });
+            }
         }
         finally
         {
@@ -674,14 +674,14 @@ public class AgentModeE2ETests
             using var doc = JsonDocument.Parse(payload!);
             var error = doc.RootElement.GetProperty("result")
                 .GetProperty("runtime").GetProperty("error");
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(error.GetProperty("code").GetString(),
                     Is.EqualTo("tool_override_denied"));
                 Assert.That(error.GetProperty("retryable").GetBoolean(), Is.False);
                 Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False);
                 Assert.That(eventos.Any(e => e.Event == "question_asked"), Is.False);
-            });
+            }
         }
         finally
         {
@@ -705,7 +705,7 @@ public class AgentModeE2ETests
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, false, cts.Token);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False,
                     "override allow não pode pedir aprovação");
@@ -717,7 +717,7 @@ public class AgentModeE2ETests
                     Is.True, "tool_result não voltou ao provider");
                 Assert.That(eventos.Any(e => e.Event == "status"
                     && e.Data.Contains("\"completed\"")), Is.True);
-            });
+            }
         }
         finally
         {
@@ -742,14 +742,14 @@ public class AgentModeE2ETests
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, true, cts.Token);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False,
                     "always-allow não pode pedir aprovação por override prompt");
                 Assert.That(eventos.Any(e => e.Event == "tool_result"), Is.True);
                 Assert.That(eventos.Any(e => e.Event == "status"
                     && e.Data.Contains("\"completed\"")), Is.True);
-            });
+            }
         }
         finally
         {

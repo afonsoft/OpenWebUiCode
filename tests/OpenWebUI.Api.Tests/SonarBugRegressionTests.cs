@@ -10,10 +10,10 @@ public sealed class SonarBugRegressionTests
     [Test]
     public void RepoWikiValidation_ConjuntosPublicos_SaoImutaveis()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(RepoWikiValidation.Kinds, Is.InstanceOf<IImmutableSet<string>>());
             Assert.That(RepoWikiValidation.Sources, Is.InstanceOf<IImmutableSet<string>>());
-        });
+        }
     }
 }

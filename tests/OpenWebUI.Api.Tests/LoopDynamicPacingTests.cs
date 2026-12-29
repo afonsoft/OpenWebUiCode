@@ -63,13 +63,13 @@ public class LoopDynamicPacingTests
 
         Assert.That(outcome.Kind, Is.EqualTo("created-dynamic"));
         var loop = await db.Automations.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(loop.ActionJson, Is.EqualTo(LoopService.DynamicPacingJson));
             Assert.That(loop.IntervalMinutes,
                 Is.EqualTo(LoopService.DefaultDynamicIntervalMinutes));
             Assert.That(loop.IsSessionLoop, Is.True);
-        });
+        }
     }
 
     // ---- tool loop_pace (RF-002/005) ----
@@ -170,11 +170,11 @@ public class LoopDynamicPacingTests
         await AutomationScheduler.RearmOneAsync(db, config, loops, loop, default);
 
         var updated = await db.Automations.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updated.IntervalMinutes, Is.EqualTo(20));
             Assert.That(updated.NextRunAt, Is.GreaterThanOrEqualTo(before + 20 * 60 - 5));
-        });
+        }
         Assert.That(await config.GetAsync<string?>($"loop:{loop.Id}:pace", null, default), Is.Null);
         Assert.That(await config.GetAsync<string?>($"loop:{loop.Id}:run", null, default), Is.Null);
         // RF-004: nota de pacing persistida no chat.
@@ -304,12 +304,12 @@ public class LoopDynamicPacingTests
         var updated = await db.Automations.SingleAsync();
         var note = await db.ChatMessages.SingleAsync(
             m => m.ChatId == "c1" && m.Role == "system");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updated.Enabled, Is.False);
             Assert.That(updated.NextRunAt, Is.Null);
             Assert.That(note.Content, Does.Contain("pausado"));
-        });
+        }
         Assert.That(await config.GetAsync<string?>(
             $"loop:{loop.Id}:paused", null, default), Is.EqualTo("nochange"));
         Assert.That(await config.GetAsync<string?>(

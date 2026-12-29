@@ -106,11 +106,11 @@ public class RepoWikiEndpointsTests
         var page = await _client.GetAsync("/api/v1/repo-wiki/owner/repo/pages/architecture");
         Assert.That(page.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await page.Content.ReadFromJsonAsync<RepoWikiPageResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body!.Repo, Is.EqualTo("owner/repo"));
             Assert.That(body.Content, Is.EqualTo("Conteúdo"));
-        });
+        }
     }
 
     [Test]
@@ -119,21 +119,21 @@ public class RepoWikiEndpointsTests
         UseToken(_adminToken);
         var initial = await _client.GetFromJsonAsync<RepoWikiFeatureConfig>(
             "/api/v1/configs/repo_wiki");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(initial!.Enabled, Is.True);
             Assert.That(initial.DeepWikiEnabled, Is.True);
-        });
+        }
 
         var update = await _client.PostAsJsonAsync(
             "/api/v1/configs/repo_wiki", new RepoWikiFeatureConfig(false, false));
         Assert.That(update.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var updated = await update.Content.ReadFromJsonAsync<RepoWikiFeatureConfig>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updated!.Enabled, Is.False);
             Assert.That(updated.DeepWikiEnabled, Is.False);
-        });
+        }
         await _client.PostAsJsonAsync(
             "/api/v1/configs/repo_wiki", new RepoWikiFeatureConfig(true, true));
     }
@@ -174,11 +174,11 @@ public class RepoWikiEndpointsTests
         var first = await _client.PostAsync("/api/v1/repo-wiki/owner/repo/refresh", null);
         Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await first.Content.ReadFromJsonAsync<RepoWikiRefreshResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body!.Repo, Is.EqualTo("owner/repo"));
             Assert.That(body.Queued, Is.True);
-        });
+        }
 
         var duplicate = await _client.PostAsync("/api/v1/repo-wiki/owner/repo/refresh", null);
         Assert.That(duplicate.StatusCode, Is.EqualTo((HttpStatusCode)429));

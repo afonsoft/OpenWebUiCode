@@ -244,13 +244,13 @@ public class RetrievalEndpointsTests
             await update.Content.ReadAsStringAsync());
 
         var cfg = await _client.GetFromJsonAsync<JsonElement>("/api/v1/retrieval/config");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cfg.GetProperty("engine").GetString(), Is.EqualTo("searxng"));
             Assert.That(cfg.GetProperty("topK").GetInt32(), Is.EqualTo(7));
             Assert.That(cfg.GetProperty("hybrid").GetBoolean(), Is.True);
             Assert.That(cfg.GetProperty("braveApiKey").GetString(), Is.EqualTo("********"));
-        });
+        }
         Assert.That(cfg.ToString(), Does.Not.Contain("segredo-brave-123"));
     }
 
@@ -266,13 +266,13 @@ public class RetrievalEndpointsTests
             await response.Content.ReadAsStringAsync());
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         var results = body.GetProperty("results").EnumerateArray().ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(results, Has.Count.EqualTo(2));
             Assert.That(results[0].GetProperty("title").GetString(), Is.EqualTo("Resultado A"));
             Assert.That(body.GetProperty("processed").GetProperty("chunks").GetInt32(),
                 Is.GreaterThan(0));
-        });
+        }
     }
 
     [Test]
@@ -286,12 +286,12 @@ public class RetrievalEndpointsTests
             RetrievalConfig.Default);
         var reset = await _client.PostAsync("/api/v1/retrieval/reset/db", null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(post.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(reset.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-        });
+        }
     }
 
     [Test]

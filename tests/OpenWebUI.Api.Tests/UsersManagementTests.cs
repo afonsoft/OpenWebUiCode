@@ -102,11 +102,11 @@ public class UsersManagementTests
         Assert.That(page1.GetProperty("total").GetInt32(), Is.EqualTo(total));
         Assert.That(page1.GetProperty("page").GetInt32(), Is.EqualTo(1));
         Assert.That(page2.GetProperty("page").GetInt32(), Is.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(page1.GetProperty("users").GetArrayLength(), Is.EqualTo(2));
             Assert.That(page2.GetProperty("users").GetArrayLength(), Is.GreaterThanOrEqualTo(1));
-        });
+        }
 
         var p1Ids = page1.GetProperty("users").EnumerateArray()
             .Select(u => u.GetProperty("id").GetString());
@@ -163,11 +163,11 @@ public class UsersManagementTests
             $"/api/v1/users/{self.Id}/update/role", new UpdateUserRoleRequest("admin"));
         Assert.That(ok.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var updated = await ok.Content.ReadFromJsonAsync<UserResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updated!.Role, Is.EqualTo("admin"));
             Assert.That(updated.Name, Is.EqualTo("Candidato"));
-        });
+        }
     }
 
     [Test]
@@ -202,11 +202,11 @@ public class UsersManagementTests
         Assert.That(post.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var settings = await _client.GetFromJsonAsync<JsonElement>("/api/v1/users/user/settings");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(settings.GetProperty("theme").GetString(), Is.EqualTo("dark"));
             Assert.That(settings.GetProperty("fontSize").GetInt32(), Is.EqualTo(14));
-        });
+        }
     }
 
     [Test]

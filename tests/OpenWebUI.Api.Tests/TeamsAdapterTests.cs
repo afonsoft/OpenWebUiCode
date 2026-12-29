@@ -49,7 +49,7 @@ public class TeamsAdapterTests
         var msg = adapter.ParseInbound(activity);
 
         Assert.That(msg, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(msg!.ExternalChatId, Is.EqualTo("19:chat"));
             Assert.That(msg.ExternalUserId,
@@ -61,7 +61,7 @@ public class TeamsAdapterTests
             Assert.That(msg.ThreadId, Is.Null);
             Assert.That(msg.IsDirectMessage, Is.True);
             Assert.That(msg.ServiceUrl, Is.EqualTo(ServiceUrl));
-        });
+        }
     }
 
     [Test]
@@ -77,12 +77,12 @@ public class TeamsAdapterTests
         var msg = adapter.ParseInbound(activity);
 
         Assert.That(msg, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(msg!.Text, Is.EqualTo("status <at>Ana</at>"));
             Assert.That(msg.ThreadId, Is.EqualTo("act-2"));
             Assert.That(msg.IsDirectMessage, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -108,14 +108,14 @@ public class TeamsAdapterTests
             {"type":"message","id":"act-3","serviceUrl":"https://smba.trafficmanager.net/amer/","channelId":"msteams","text":"olá","from":{"id":"29:user","aadObjectId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"},"recipient":{"id":"28:bot"},"conversation":{"id":"19:chat","conversationType":"personal"}}
             """;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(adapter.ParseInbound(baseActivity.Replace("\"message\"", "\"invoke\"")), Is.Null);
             Assert.That(adapter.ParseInbound(baseActivity.Replace("olá", "   ")), Is.Null);
             Assert.That(adapter.ParseInbound(baseActivity.Replace("29:user", "28:bot")), Is.Null);
             Assert.That(adapter.ParseInbound(baseActivity.Replace("personal", "channel")), Is.Null);
             Assert.That(adapter.ParseInbound("not json"), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -154,7 +154,7 @@ public class TeamsAdapterTests
 
         Assert.That(result.Ok, Is.True, result.Error);
         Assert.That(handler.Requests, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(handler.Requests[0].RequestUri!.Host,
                 Is.EqualTo("login.microsoftonline.com"));
@@ -168,7 +168,7 @@ public class TeamsAdapterTests
             Assert.That(handler.Requests[1].Headers.Authorization?.Parameter,
                 Is.EqualTo("connector-token"));
             Assert.That(handler.Bodies[1], Does.Contain("ola teams"));
-        });
+        }
     }
 
     [Test]
@@ -286,12 +286,12 @@ public class TeamsAdapterTests
             Channel(), GatewayConnectorTarget(), "ola", ValidCredentials(),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Ok, Is.False);
             Assert.That(result.Error, Does.Not.Contain("secret-test"));
             Assert.That(result.Error, Does.Contain(SecretScrubber.Redacted));
-        });
+        }
     }
 
     [Test]

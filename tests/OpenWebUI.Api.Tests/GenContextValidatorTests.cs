@@ -49,7 +49,7 @@ public class GenContextValidatorTests
     [Test]
     public void TryValidate_Persona_Rejeicoes()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(GenContextValidator.TryValidate(
                 Ctx(persona: "alien"), out var e1), Is.False);
@@ -60,7 +60,7 @@ public class GenContextValidatorTests
             Assert.That(GenContextValidator.TryValidate(
                 Ctx(personaCustom: new string('x', 201)), out var e3), Is.False);
             Assert.That(e3, Does.Contain("200 chars"));
-        });
+        }
     }
 
     /// <summary>Style nulo, preset/mode/density inválidos e paleta com
@@ -68,7 +68,7 @@ public class GenContextValidatorTests
     [Test]
     public void TryValidate_Style_Rejeicoes()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(GenContextValidator.TryValidate(
                 new GenerationContext("developer", null, null!,
@@ -91,7 +91,7 @@ public class GenContextValidatorTests
                 Ctx(style: Estilo(palette: new() { ["accent"] = "url(evil)" })),
                 out var e6), Is.False);
             Assert.That(e6, Does.Contain("palette"));
-        });
+        }
     }
 
     /// <summary>Projetos: máximo, título, summary, url não-https/absoluta,
@@ -102,7 +102,7 @@ public class GenContextValidatorTests
         var demais = Enumerable.Range(0, 21)
             .Select(i => new GenProject($"p{i}", null, null, null, null))
             .ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(GenContextValidator.TryValidate(
                 Ctx(projects: demais), out var e1), Is.False);
@@ -132,7 +132,7 @@ public class GenContextValidatorTests
                     Enumerable.Range(0, 9).Select(i => $"t{i}").ToList(), null)]),
                 out var e7), Is.False);
             Assert.That(e7, Does.Contain("tags"));
-        });
+        }
     }
 
     /// <summary>Integrações: máximo, id vazio ou >40 chars; freePrompt
@@ -140,7 +140,7 @@ public class GenContextValidatorTests
     [Test]
     public void TryValidate_IntegrationsEFreePrompt_Rejeicoes()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(GenContextValidator.TryValidate(
                 Ctx(integrations: Enumerable.Range(0, 13)
@@ -155,7 +155,7 @@ public class GenContextValidatorTests
             Assert.That(GenContextValidator.TryValidate(
                 Ctx(freePrompt: new string('f', 4001)), out var e4), Is.False);
             Assert.That(e4, Does.Contain("freePrompt"));
-        });
+        }
     }
 
     /// <summary>TryParse: JSON inválido, null literal, objeto com campo
@@ -163,7 +163,7 @@ public class GenContextValidatorTests
     [Test]
     public void TryParse_JsonBruto()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(GenContextValidator.TryParse(
                 "{quebrado", out _, out var e1), Is.False);
@@ -179,6 +179,6 @@ public class GenContextValidatorTests
                 "{\"PERSONA\":\"developer\",\"STYLE\":{\"PRESET\":\"minimal\"}}",
                 out var ok, out _), Is.True);
             Assert.That(ok!.Persona, Is.EqualTo("developer"));
-        });
+        }
     }
 }

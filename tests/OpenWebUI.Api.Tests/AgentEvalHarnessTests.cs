@@ -118,7 +118,7 @@ public class AgentEvalHarnessTests
             RequireCompleted = false,
         };
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(expect.RequireCompleted, Is.False);
             Assert.DoesNotThrow(() => AssertFinalJson(valid, expect.FinalJson));
@@ -128,7 +128,7 @@ public class AgentEvalHarnessTests
                 valid, ["summary", "missing"]));
             Assert.Throws<AssertionException>(() => AssertFinalJson(
                 "[]", ["summary"]));
-        });
+        }
     }
 
     private void AssertScenario(EvalScenario s, EvalTranscript t)

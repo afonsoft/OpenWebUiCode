@@ -101,11 +101,11 @@ public class MissingPagesTests
             "/api/v1/evaluations/feedbacks/list");
         Assert.That(list, Is.Not.Null.And.Count.GreaterThanOrEqualTo(1));
         var fb = list!.Single(f => f.MessageId == "msg-1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(fb.UserName, Is.EqualTo("Avaliador"));
             Assert.That(fb.Rating, Is.EqualTo(1));
             Assert.That(fb.ModelId, Is.EqualTo("modelo-x"));
-        });
+        }
     }
 }

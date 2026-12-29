@@ -105,11 +105,11 @@ public sealed class MessageBubbleSourceViewTests
         Assert.That(cut.FindAll("pre"), Has.Count.EqualTo(1));
         toggle.Click();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.FindAll("pre"), Is.Empty);
             Assert.That(cut.Find("strong"), Is.Not.Null);
-        });
+        }
     }
 
     [Test]

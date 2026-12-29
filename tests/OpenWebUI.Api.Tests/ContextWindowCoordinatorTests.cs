@@ -42,11 +42,11 @@ public sealed class ContextWindowCoordinatorTests
                 ["max_tokens"] = "abc",
             });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ContextWindowOutputReserve.FromRequest(valid), Is.EqualTo(2_000));
             Assert.That(ContextWindowOutputReserve.FromRequest(invalid), Is.Null);
-        });
+        }
     }
 
     // Covers RF-003: formatos numéricos comuns de max_tokens são aceitos;
@@ -59,7 +59,7 @@ public sealed class ContextWindowCoordinatorTests
                 ? null
                 : new Dictionary<string, object> { ["max_tokens"] = value });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ContextWindowOutputReserve.FromRequest(Request(null)), Is.Null);
             Assert.That(ContextWindowOutputReserve.FromRequest(Request(2_000L)), Is.EqualTo(2_000));
@@ -70,7 +70,7 @@ public sealed class ContextWindowCoordinatorTests
             Assert.That(ContextWindowOutputReserve.FromRequest(Request(-1L)), Is.Null);
             Assert.That(ContextWindowOutputReserve.FromRequest(Request("0")), Is.Null);
             Assert.That(ContextWindowOutputReserve.FromRequest(Request((long)int.MaxValue + 1)), Is.Null);
-        });
+        }
     }
 
     // Covers RF-001/RF-002/AC-01/AC-02: override exato vence e a fórmula é determinística.
@@ -88,7 +88,7 @@ public sealed class ContextWindowCoordinatorTests
         var a = await coordinator.PlanAsync("m1", measurement, TestContext.CurrentContext.CancellationToken);
         var b = await coordinator.PlanAsync("m1", measurement, TestContext.CurrentContext.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(a, Is.EqualTo(b));
             Assert.That(a.ContextWindowTokens, Is.EqualTo(100_000));
@@ -96,7 +96,7 @@ public sealed class ContextWindowCoordinatorTests
             Assert.That(a.SafetyMarginTokens, Is.EqualTo(8_000));
             Assert.That(a.EffectiveHistoryBudgetTokens, Is.EqualTo(72_000));
             Assert.That(a.HardInWindowAllowanceTokens, Is.EqualTo(80_000));
-        });
+        }
         await db.DisposeAsync();
     }
 
@@ -108,7 +108,7 @@ public sealed class ContextWindowCoordinatorTests
 
         var plan = await coordinator.PlanAsync("modelo-inexistente", null, TestContext.CurrentContext.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.ContextWindowTokens, Is.EqualTo(128_000));
             Assert.That(plan.ModelWindowKnown, Is.False);
@@ -118,7 +118,7 @@ public sealed class ContextWindowCoordinatorTests
             Assert.That(plan.OutputReserveTokens, Is.EqualTo(4_096));
             Assert.That(plan.SafetyMarginTokens, Is.EqualTo(10_240));
             Assert.That(plan.EffectiveHistoryBudgetTokens, Is.EqualTo(101_376));
-        });
+        }
         await db.DisposeAsync();
     }
 
@@ -135,11 +135,11 @@ public sealed class ContextWindowCoordinatorTests
             MediaTokens: 10_000,
             OutputReserveTokens: 8_000), TestContext.CurrentContext.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.EffectiveHistoryBudgetTokens, Is.EqualTo(1_024));
             Assert.That(plan.EffectiveHistoryBudgetTokens, Is.LessThanOrEqualTo(plan.ContextWindowTokens));
-        });
+        }
         await db.DisposeAsync();
     }
 
@@ -155,11 +155,11 @@ public sealed class ContextWindowCoordinatorTests
         var baixo = await coordinator.PlanAsync("m1", new ContextWindowMeasurement(
             OutputReserveTokens: 1), TestContext.CurrentContext.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(alto.OutputReserveTokens, Is.EqualTo(64_000));
             Assert.That(baixo.OutputReserveTokens, Is.EqualTo(512));
-        });
+        }
         await db.DisposeAsync();
     }
 
@@ -173,11 +173,11 @@ public sealed class ContextWindowCoordinatorTests
 
         var plan = await coordinator.PlanAsync("unknown", null, TestContext.CurrentContext.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.ContextWindowTokens, Is.EqualTo(64_000));
             Assert.That(plan.ModelWindowKnown, Is.False);
-        });
+        }
         await db.DisposeAsync();
     }
 
@@ -192,11 +192,11 @@ public sealed class ContextWindowCoordinatorTests
         var tiny = await coordinator.PlanAsync("tiny", null, TestContext.CurrentContext.CancellationToken);
         var huge = await coordinator.PlanAsync("huge", null, TestContext.CurrentContext.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tiny.ContextWindowTokens, Is.EqualTo(32_000));
             Assert.That(huge.ContextWindowTokens, Is.EqualTo(1_000_000));
-        });
+        }
         await db.DisposeAsync();
     }
 
@@ -212,11 +212,11 @@ public sealed class ContextWindowCoordinatorTests
         await config.SetAsync("context_window:safety_margin_percent", -5);
         var low = await coordinator.PlanAsync("m1", null, TestContext.CurrentContext.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(high.SafetyMarginTokens, Is.EqualTo(25_000));
             Assert.That(low.SafetyMarginTokens, Is.Zero);
-        });
+        }
         await db.DisposeAsync();
     }
 
@@ -249,11 +249,11 @@ public sealed class ContextWindowCoordinatorTests
             MediaTokens: int.MaxValue,
             OutputReserveTokens: 64_000), TestContext.CurrentContext.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.HardInWindowAllowanceTokens, Is.Zero);
             Assert.That(plan.EffectiveHistoryBudgetTokens, Is.EqualTo(1_024));
-        });
+        }
         await db.DisposeAsync();
     }
 
@@ -266,11 +266,11 @@ public sealed class ContextWindowCoordinatorTests
 
         var plan = await coordinator.PlanAsync("m1", null, TestContext.CurrentContext.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.ContextWindowTokens, Is.EqualTo(128_000));
             Assert.That(plan.ModelWindowKnown, Is.False);
-        });
+        }
         await db.DisposeAsync();
     }
 
@@ -287,12 +287,12 @@ public sealed class ContextWindowCoordinatorTests
             MediaTokens: -30,
             OutputReserveTokens: 4_000), TestContext.CurrentContext.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(plan.SystemPromptTokens, Is.Zero);
             Assert.That(plan.ToolSchemaTokens, Is.Zero);
             Assert.That(plan.MediaTokens, Is.Zero);
-        });
+        }
         await db.DisposeAsync();
     }
 }

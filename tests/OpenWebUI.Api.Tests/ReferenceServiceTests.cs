@@ -71,11 +71,11 @@ public class ReferenceServiceTests
 
         var resolved = ReferenceService.ResolveGitPath(dir);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resolved, Is.EqualTo(expected));
             Assert.That(Path.IsPathRooted(resolved), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -86,11 +86,11 @@ public class ReferenceServiceTests
         try
         {
             var resolved = ReferenceService.ResolveGitPath(Path.Join(_tmp, "vazio"));
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(Path.IsPathRooted(resolved), Is.True);
                 Assert.That(File.Exists(resolved), Is.True);
-            });
+            }
         }
         catch (FileNotFoundException ex)
         {

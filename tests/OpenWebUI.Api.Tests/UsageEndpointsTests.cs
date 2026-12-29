@@ -121,7 +121,7 @@ public class UsageEndpointsTests
         var doc = JsonDocument.Parse(await (await _client.GetAsync(
             "/api/v1/usage/me")).Content.ReadAsStringAsync());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(doc.RootElement.GetProperty("promptTokens")
                 .GetInt64(), Is.EqualTo(500));
@@ -136,7 +136,7 @@ public class UsageEndpointsTests
             Assert.That(doc.RootElement.GetProperty("cap")
                 .GetProperty("usedPct").GetDouble(),
                 Is.EqualTo(25.0).Within(0.1));
-        });
+        }
     }
 
     // Covers info-panel: /usage/chats/{id} devolve totais, agregado por
@@ -176,7 +176,7 @@ public class UsageEndpointsTests
         var totals = doc.RootElement.GetProperty("totals");
         var models = doc.RootElement.GetProperty("models");
         var runs = doc.RootElement.GetProperty("runs");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(totals.GetProperty("runs").GetInt32(), Is.EqualTo(2));
             Assert.That(totals.GetProperty("promptTokens").GetInt64(), Is.EqualTo(300));
@@ -191,7 +191,7 @@ public class UsageEndpointsTests
                 .GetProperty("modelId").GetString(), Is.EqualTo("gemini"));
             Assert.That(runs.EnumerateArray().ElementAt(1)
                 .GetProperty("parentRunId").GetString(), Is.EqualTo("r1"));
-        });
+        }
 
         UseToken(_admin.Token);
         var other = await _client.GetAsync($"/api/v1/usage/chats/{chatId}");
@@ -213,7 +213,7 @@ public class UsageEndpointsTests
         var me = users.EnumerateArray().First(u =>
             u.GetProperty("userId").GetString() == _user.User.Id);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(me.GetProperty("email").GetString(),
                 Is.EqualTo("user@usage.local"));
@@ -223,7 +223,7 @@ public class UsageEndpointsTests
                 .EnumerateArray().Any(c =>
                     c.GetProperty("chatId").GetString() == "chat-top"),
                 Is.True);
-        });
+        }
 
         UseToken(_user.Token);
         var denied = await _client.GetAsync("/api/v1/admin/usage");

@@ -49,7 +49,7 @@ public class HierarchicalContextTests
     {
         const string list = "---\npaths:\n  - \"src/**/*.cs\"\n  - 'tests/**'\n---\nregra";
         const string inline = "---\npaths: [src/**/*.cs, \"docs/**\"]\n---\nregra";
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(HierarchicalContextService.ParsePathScopes(list),
                 Is.EqualTo((string[])["src/**/*.cs", "tests/**"]));
@@ -57,7 +57,7 @@ public class HierarchicalContextTests
                 Is.EqualTo((string[])["src/**/*.cs", "docs/**"]));
             Assert.That(HierarchicalContextService.ParsePathScopes("sem frontmatter"), Is.Empty);
             Assert.That(HierarchicalContextService.ParsePathScopes("---\npaths:\n---\nx"), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -69,18 +69,18 @@ public class HierarchicalContextTests
         var matched = HierarchicalContextService.GlobMatches(pattern, input);
         sw.Stop();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(matched, Is.False);
             Assert.That(sw.ElapsedMilliseconds, Is.LessThan(500),
                 "globs não confiáveis devem falhar fechado em vez de bloquear a tool");
-        });
+        }
     }
 
     [Test]
     public void GlobMatches_SemanticaDeDiretorio()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(HierarchicalContextService.GlobMatches("*.cs", "src/api/Foo.cs"), Is.True);
             Assert.That(HierarchicalContextService.GlobMatches("src/*.cs", "src/Foo.cs"), Is.True);
@@ -92,7 +92,7 @@ public class HierarchicalContextTests
             Assert.That(HierarchicalContextService.GlobMatches("src/?.cs", "src/A.cs"), Is.True);
             Assert.That(HierarchicalContextService.GlobMatches("src/?.cs", "src/AB.cs"), Is.False);
             Assert.That(HierarchicalContextService.GlobMatches("docs/", "docs/en/a.md"), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -106,14 +106,14 @@ public class HierarchicalContextTests
         var first = await svc.BuildInjectionAsync(_workspace, ["src/api/Foo.cs"]);
         var second = await svc.BuildInjectionAsync(_workspace, ["src/api/Bar.cs"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first, Does.Contain("<path_scoped_instructions>"));
             Assert.That(first!.IndexOf("regra api", StringComparison.Ordinal),
                 Is.LessThan(first.IndexOf("regra src", StringComparison.Ordinal)),
                 "especificidade nearest-first exigida pelo spec-02 RF-007");
             Assert.That(second, Is.Null, "dedupe por arquivo no executor/run");
-        });
+        }
     }
 
     [Test]
@@ -138,11 +138,11 @@ public class HierarchicalContextTests
 
         var matching = await svc.BuildInjectionAsync(_workspace, ["src/api/Foo.cs"]);
         var other = await svc.BuildInjectionAsync(_workspace, ["src/web/App.razor"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(matching, Does.Contain("regra dotnet"));
             Assert.That(other, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -163,13 +163,13 @@ public class HierarchicalContextTests
         var absolute = await svc.BuildInjectionAsync(_workspace, [outside]);
         var pseudo = await svc.BuildInjectionAsync(_workspace, ["history://msg-1/path"]);
         var symlink = await svc.BuildInjectionAsync(_workspace, ["src/LINK.md"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(traversal, Is.Null);
             Assert.That(absolute, Is.Null);
             Assert.That(pseudo, Is.Null);
             Assert.That(symlink, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -216,12 +216,12 @@ public class HierarchicalContextTests
         WriteWorkspaceFile("src/Foo.cs", "class Foo {}");
         var svc = new HierarchicalContextService();
         var injection = await svc.BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(injection, Does.Contain("[…truncated]"));
             Assert.That(injection!.Length,
                 Is.LessThan(HierarchicalContextService.MaxInjectionChars + 90));
-        });
+        }
     }
 
     // Covers SPEC-20261226-lazy-instruction-central-budget RF-002/AC-04:
@@ -240,12 +240,12 @@ public class HierarchicalContextTests
         var second = await new HierarchicalContextService(config)
             .BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(second, Is.EqualTo(first));
             Assert.That(first!.Count(c => c == 'x'), Is.EqualTo(512));
             Assert.That(first, Does.Contain("[…truncated]"));
-        });
+        }
     }
 
     // Covers SPEC-20261226-lazy-instruction-central-budget RF-001/RF-003/AC-03:
@@ -266,7 +266,7 @@ public class HierarchicalContextTests
         var second = await new HierarchicalContextService(config)
             .BuildInjectionAsync(_workspace, ["src/api/Foo.cs"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(second, Is.EqualTo(first));
             Assert.That(first!.IndexOf('u'), Is.LessThan(first.IndexOf('z')),
@@ -275,7 +275,7 @@ public class HierarchicalContextTests
                 "materialização central prefere boundary de linha em vez do corte ad-hoc exato");
             Assert.That(first, Does.Contain(new string('z', 460)));
             Assert.That(first, Does.Not.Contain("bbbb"));
-        });
+        }
     }
 
     // Covers SPEC-20261226-lazy-instruction-central-budget RF-001/edge exact:
@@ -293,13 +293,13 @@ public class HierarchicalContextTests
         var injection = await new HierarchicalContextService(config)
             .BuildInjectionAsync(_workspace, ["src/api/Foo.cs"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(injection, Does.Contain(new string('u', 998)));
             Assert.That(injection, Does.Not.Contain(new string('u', 999)));
             Assert.That(injection, Does.Not.Contain("zzzz"));
             Assert.That(InjectionInnerLength(injection!), Is.EqualTo(1_024));
-        });
+        }
     }
 
     // Covers SPEC-20261226-lazy-instruction-central-budget RF-004/AC-06:
@@ -319,12 +319,12 @@ public class HierarchicalContextTests
         var first = await svc.BuildInjectionAsync(_workspace, ["src/api/Foo.cs"]);
         var second = await svc.BuildInjectionAsync(_workspace, ["src/api/Bar.cs"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first, Does.Contain(new string('u', 998)));
             Assert.That(first, Does.Not.Contain("zzzz"));
             Assert.That(second, Is.Null);
-        });
+        }
     }
 
     // Covers SPEC-20261226-lazy-instruction-central-budget RF-002/edge exact:
@@ -338,11 +338,11 @@ public class HierarchicalContextTests
         var injection = await new HierarchicalContextService()
             .BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(injection!.Count(c => c == 'x'), Is.EqualTo(4_096));
             Assert.That(injection, Does.Not.Contain("[…truncated]"));
-        });
+        }
     }
 
     // Covers SPEC-20261226-lazy-instruction-central-budget RF-002/edge clamp:
@@ -360,12 +360,12 @@ public class HierarchicalContextTests
         var injection = await new HierarchicalContextService(config)
             .BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(injection!.Count(c => c == 'x'), Is.EqualTo(512));
             Assert.That(injection, Does.Contain("[…truncated]"));
             Assert.That(InjectionInnerLength(injection!), Is.LessThanOrEqualTo(1_024));
-        });
+        }
     }
 
     // Covers SPEC-20261226-lazy-instruction-central-budget RF-002/edge clamp:
@@ -383,12 +383,12 @@ public class HierarchicalContextTests
         var injection = await new HierarchicalContextService(config)
             .BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(injection!.Count(c => c == 'x'), Is.EqualTo(32_768));
             Assert.That(injection, Does.Contain("[…truncated]"));
             Assert.That(InjectionInnerLength(injection!), Is.LessThanOrEqualTo(65_536));
-        });
+        }
     }
 
     private static int InjectionInnerLength(string injection) =>
@@ -442,13 +442,13 @@ public class HierarchicalContextTests
         var first = await executor.ExecuteAsync(tools, "builtin_path_echo", args, Ctx(), CancellationToken.None);
         var second = await executor.ExecuteAsync(tools, "builtin_path_echo", args, Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Text, Does.StartWith("<path_scoped_instructions>"));
             Assert.That(first.Text, Does.Contain("regra src"));
             Assert.That(first.Text, Does.Contain("echo:src/Foo.cs"));
             Assert.That(second.Text, Is.EqualTo("echo:src/Foo.cs"));
-        });
+        }
     }
 
     [Test]

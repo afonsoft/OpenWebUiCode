@@ -58,7 +58,7 @@ public class ProjectInstructionBudgetTests
 
             var entries = SkillDiscoveryService.LoadProjectInstructionFiles(dir);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(entries, Has.Count.EqualTo(2));
                 Assert.That(entries[0].Content.Length,
@@ -67,7 +67,7 @@ public class ProjectInstructionBudgetTests
                 Assert.That(entries[1].RelativePath, Is.EqualTo("CLAUDE.md"));
                 Assert.That(entries[1].Content, Is.EqualTo("claude-small"));
                 Assert.That(entries[1].Truncated, Is.False);
-            });
+            }
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -108,7 +108,7 @@ public class ProjectInstructionBudgetTests
             var first = await contributor.ContributeAsync(ctx);
             var second = await contributor.ContributeAsync(ctx);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(contributor.Eviction,
                     Is.EqualTo(PromptEvictionPolicy.TruncateTail));
@@ -122,7 +122,7 @@ public class ProjectInstructionBudgetTests
                 Assert.That(first.Count(section =>
                     section.Contains("<project_instructions", StringComparison.Ordinal)),
                     Is.EqualTo(3));
-            });
+            }
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -139,12 +139,12 @@ public class ProjectInstructionBudgetTests
 
             var entry = SkillDiscoveryService.LoadProjectInstructionFiles(dir).Single();
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(entry.Content, Has.Length.EqualTo(
                     SkillDiscoveryService.MaxProjectInstructionFileChars));
                 Assert.That(entry.Truncated, Is.False);
-            });
+            }
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -200,11 +200,11 @@ public class ProjectInstructionBudgetTests
 
             var entries = SkillDiscoveryService.LoadProjectInstructionFiles(dir);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(entries.Select(e => e.RelativePath), Does.Contain("AGENTS.md"));
                 Assert.That(entries.Select(e => e.RelativePath), Does.Not.Contain("README.md"));
-            });
+            }
         }
         finally { Directory.Delete(dir, true); }
     }

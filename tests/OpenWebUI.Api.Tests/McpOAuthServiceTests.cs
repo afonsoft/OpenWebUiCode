@@ -62,14 +62,14 @@ public class McpOAuthServiceTests
     {
         var url = await _oauth.BeginAuthorizeAsync(
             "u1", Server(), "http://app/cb", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(url, Does.StartWith("http://as.local/authorize?"));
             Assert.That(url, Does.Contain("code_challenge="));
             Assert.That(url, Does.Contain("code_challenge_method=S256"));
             Assert.That(url, Does.Contain("client_id=dcr-123"));
             Assert.That(_as.RegisterCalls, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -79,11 +79,11 @@ public class McpOAuthServiceTests
             "u1", Server(), "http://app/cb", default);
         var state = url!.Split("state=")[1].Split('&')[0];
         var done = await _oauth.CompleteAsync(state!, "code-1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(done, Is.EqualTo(("u1", "s1")));
             Assert.That(_as.LastVerifier, Has.Length.GreaterThan(40));
-        });
+        }
         Assert.That(await _oauth.GetAuthStateAsync("u1", "s1", default),
             Is.EqualTo("authorized"));
         Assert.That(await _oauth.GetAccessTokenAsync("u1", "s1", default),
@@ -109,11 +109,11 @@ public class McpOAuthServiceTests
         _as.NextAccessToken = "access-2";
 
         var token = await _oauth.GetAccessTokenAsync("u1", "s1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(token, Is.EqualTo("access-2"));
             Assert.That(_as.RefreshCalls, Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]

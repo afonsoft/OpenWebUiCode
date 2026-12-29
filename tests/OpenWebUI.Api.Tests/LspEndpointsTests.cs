@@ -122,11 +122,11 @@ public class LspEndpointsTests
         var response = await _client.GetAsync("/api/v1/workspace/lsp/status?path=a.xyz");
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("state").GetString(), Is.EqualTo("unmapped"));
             Assert.That(json.GetProperty("language").ValueKind, Is.EqualTo(JsonValueKind.Null));
-        });
+        }
     }
 
     [Test]
@@ -138,11 +138,11 @@ public class LspEndpointsTests
         var response = await _client.GetAsync("/api/v1/workspace/lsp/status?path=a.py");
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("language").GetString(), Is.EqualTo("python"));
             Assert.That(json.GetProperty("state").GetString(), Is.EqualTo("notstarted"));
-        });
+        }
     }
 
     // ---------- doc sync ----------
@@ -242,12 +242,12 @@ public class LspEndpointsTests
         var response = await _client.GetAsync("/api/v1/workspace/lsp/diagnostics");
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("total").GetInt32(), Is.Zero);
             Assert.That(json.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(json.GetProperty("diagnostics").GetArrayLength(), Is.Zero);
-        });
+        }
     }
 
     [Test]

@@ -132,11 +132,11 @@ public class AutomationCallersTests
         var run = await NewService(db).RunNowAsync(
             await PersistAsync(db, NewAutomation("skill", "{\"skill\":\"x\"}")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Contain("SkillDiscoveryService indisponível"));
-        });
+        }
     }
 
     [Test]
@@ -146,11 +146,11 @@ public class AutomationCallersTests
         var run = await NewService(db).RunNowAsync(
             await PersistAsync(db, NewAutomation("mcp", "{\"server\":\"s\",\"tool\":\"t\"}")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Contain("McpClientService indisponível"));
-        });
+        }
     }
 
     [Test]
@@ -160,11 +160,11 @@ public class AutomationCallersTests
         var run = await NewService(db).RunNowAsync(
             await PersistAsync(db, NewAutomation("webhook", "{\"url\":\"https://api.exemplo.com/h\"}")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Contain("HttpClientFactory indisponível"));
-        });
+        }
     }
 
     [Test]
@@ -174,11 +174,11 @@ public class AutomationCallersTests
         var run = await NewService(db).RunNowAsync(
             await PersistAsync(db, NewAutomation(model: "combo:meu-combo")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Contain("ComboService indisponível"));
-        });
+        }
     }
 
     // ---------- webhook com handler fake ----------
@@ -196,20 +196,20 @@ public class AutomationCallersTests
              "headers":{"X-A":"1","Host":"evil.example","X-Num":42}}
             """)));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("ok"), run.Error);
             Assert.That(run.Output, Does.Contain("HTTP 200").And.Contain("pong"));
             Assert.That(handler.LastRequest, Is.Not.Null);
-        });
+        }
         // GET não carrega body; Host é filtrado do allowlist de headers.
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(handler.LastRequest!.Method, Is.EqualTo(HttpMethod.Get));
             Assert.That(handler.LastRequest.Content, Is.Null);
             Assert.That(handler.LastRequest.Headers.Contains("X-A"), Is.True);
             Assert.That(handler.LastRequest.Headers.Contains("Host"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -223,13 +223,13 @@ public class AutomationCallersTests
             await PersistAsync(db, NewAutomation("webhook",
             "{\"url\":\"https://api.exemplo.com/hook\",\"method\":\"PUT\"}")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Contain("500").And.Contain("boom"));
             Assert.That(handler.LastRequest!.Method, Is.EqualTo(HttpMethod.Put));
             Assert.That(handler.LastRequest.Content, Is.Not.Null); // PUT carrega JSON
-        });
+        }
     }
 
     [Test]
@@ -242,11 +242,11 @@ public class AutomationCallersTests
             await PersistAsync(db, NewAutomation("webhook",
             "{\"url\":\"https://api.exemplo.com/hook\"}")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Contain("timeout"));
-        });
+        }
     }
 
     // ---------- MCP com servidor cadastrado ----------
@@ -268,12 +268,12 @@ public class AutomationCallersTests
         var run = await NewService(db, mcp: NewMcp(db)).RunNowAsync(
             await PersistAsync(db, NewAutomation("mcp", "{\"server\":\"srv-off\",\"tool\":\"read\"}")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Server encontrado → CallToolAsync devolve o erro como output.
             Assert.That(run.Status, Is.EqualTo("ok"), run.Error);
             Assert.That(run.Output, Does.Contain("desabilitado"));
-        });
+        }
     }
 
     [Test]
@@ -294,11 +294,11 @@ public class AutomationCallersTests
         var run = await NewService(db, mcp: NewMcp(db)).RunNowAsync(
             await PersistAsync(db, NewAutomation("mcp", "{\"server\":\"fs-dead\",\"tool\":\"read\",\"args\":{\"p\":\"/\"}}")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("ok"), run.Error);
             Assert.That(run.Output, Does.Contain("Erro"));
-        });
+        }
     }
 
     // ---------- reuso de chat / once+reminder ----------
@@ -328,23 +328,23 @@ public class AutomationCallersTests
         var run = await service.RunNowAsync(
             await PersistAsync(db, NewAutomation(chatId: chatId)));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("ok"), run.Error);
             Assert.That(run.ChatId, Is.EqualTo(chatId));
-        });
+        }
         await using var verify = NewDb();
         var msgs = await verify.ChatMessages
             .Where(m => m.ChatId == chatId)
             .OrderBy(m => m.Position)
             .ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(msgs, Has.Count.EqualTo(3));
             Assert.That(msgs[1].Position, Is.EqualTo(1));
             Assert.That(msgs[1].Role, Is.EqualTo("user"));
             Assert.That(msgs[2].Content, Is.EqualTo("ok-reply"));
-        });
+        }
     }
 
     [Test]
@@ -359,11 +359,11 @@ public class AutomationCallersTests
             await PersistAsync(db, NewAutomation("webhook",
                 "{\"url\":\"https://api.exemplo.com/big\"}")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("ok"), run.Error);
             Assert.That(run.Output, Has.Length.EqualTo(4096));
-        });
+        }
     }
 
     [Test]
@@ -374,11 +374,11 @@ public class AutomationCallersTests
             "{\"title\":\"único\"}", schedule: "once"));
         var run = await NewService(db).RunNowAsync(automation);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("ok"), run.Error);
             Assert.That(run.ChatId, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -390,11 +390,11 @@ public class AutomationCallersTests
             .RunNowAsync(
             await PersistAsync(db, NewAutomation("skill", "isto-não-é-json")));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Is.Not.Null.And.Not.Empty);
-        });
+        }
     }
 
     // ---------- fakes ----------

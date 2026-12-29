@@ -41,19 +41,19 @@ public class DebugSessionBuiltinToolTests
             var env = (IReadOnlyDictionary<string, string>)method!.Invoke(null, null)!;
             var tmp = env["TMPDIR"];
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(tmp, Is.Not.EqualTo("/tmp"));
                 Assert.That(Directory.Exists(tmp), Is.True);
-            });
+            }
             if (!OperatingSystem.IsWindows())
             {
                 var mode = File.GetUnixFileMode(tmp);
-                Assert.Multiple(() =>
+                using (Assert.EnterMultipleScope())
                 {
                     Assert.That(mode.HasFlag(UnixFileMode.GroupWrite), Is.False);
                     Assert.That(mode.HasFlag(UnixFileMode.OtherWrite), Is.False);
-                });
+                }
             }
         }
         finally
@@ -136,11 +136,11 @@ public class DebugSessionBuiltinToolTests
         }
         var stopAlpha = await tool.ExecuteAsync(Args("""{"action":"stop","session":"alpha"}"""), Ctx(), default);
         var statusBeta = await tool.ExecuteAsync(Args("""{"action":"status","session":"beta"}"""), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Meta(stopAlpha).GetProperty("state").GetString(), Is.EqualTo("terminated"));
             Assert.That(statusBeta.Refused, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -206,11 +206,11 @@ public class DebugSessionBuiltinToolTests
         await using var service = new DebugSessionService(TimeSpan.FromMilliseconds(250));
         var tool = new DebugSessionBuiltinTool(service);
         var r = await tool.ExecuteAsync(Args("""{"action":"start","adapterCommand":"/bin/sh","launch":{"program":"x"}}"""), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Refused, Is.True);
             Assert.That(r.Text, Does.Contain("timeout"));
-        });
+        }
     }
 
     [Test]
@@ -222,13 +222,13 @@ public class DebugSessionBuiltinToolTests
         var outside = await tool.ExecuteAsync(Args("""{"action":"breakpoints","path":"../outside.py","lines":[1]}"""), Ctx(), default);
         var outsideLaunch = await tool.ExecuteAsync(Args("""{"action":"start","adapterCommand":"/bin/sh","launch":{"program":"../outside.py"}}"""), Ctx(), default);
         var forbiddenAdapter = await tool.ExecuteAsync(Args("""{"action":"start","adapterCommand":"/sbin/shutdown","launch":{"program":"x.py"}}"""), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(invalidSession.Text, Does.Contain("session' inválido"));
             Assert.That(outside.Text, Does.Contain("fora do workspace"));
             Assert.That(outsideLaunch.Text, Does.Contain("fora do workspace"));
             Assert.That(forbiddenAdapter.Text, Does.Contain("recusado"));
-        });
+        }
     }
 
     [Test]
@@ -243,11 +243,11 @@ public class DebugSessionBuiltinToolTests
         await WaitForStateAsync(tool, "stopped");
 
         var stack = await tool.ExecuteAsync(Args("""{"action":"stack"}"""), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stack.Text, Does.Contain("main").And.Contain("app.py"));
             Assert.That(stack.Text, Does.Not.EqualTo($"debug_session stack: {Meta(stack).GetProperty("state").GetString()}"));
-        });
+        }
     }
 
     [Test]
@@ -276,11 +276,11 @@ public class DebugSessionBuiltinToolTests
         await WaitForStateAsync(tool, "stopped");
         var first = await tool.ExecuteAsync(Args("""{"action":"output"}"""), Ctx(), default);
         var second = await tool.ExecuteAsync(Args("""{"action":"output"}"""), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(JsonSerializer.Serialize(first.Result), Does.Contain("program started"));
             Assert.That(JsonSerializer.Serialize(second.Result), Does.Not.Contain("program started"));
-        });
+        }
     }
 
     [Test]
@@ -296,13 +296,13 @@ public class DebugSessionBuiltinToolTests
         var cont = await tool.ExecuteAsync(Args("""{"action":"continue","threadId":99}"""), Ctx(), default);
         var meta = Meta(cont);
         var stack = await tool.ExecuteAsync(Args("""{"action":"stack","threadId":99}"""), Ctx(), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cont.Refused, Is.False, cont.Text);
             Assert.That(meta.GetProperty("state").GetString(), Is.EqualTo("running"));
             Assert.That(meta.GetProperty("threadId").GetInt32(), Is.EqualTo(99));
             Assert.That(JsonSerializer.Serialize(stack.Result), Does.Contain("main-t99"));
-        });
+        }
     }
 
     [Test]
@@ -316,12 +316,12 @@ public class DebugSessionBuiltinToolTests
         await WaitForStateAsync(tool, "stopped");
         var eval = await tool.ExecuteAsync(Args("""{"action":"evaluate","expression":"secret_error"}"""), Ctx(), default);
         var serialized = JsonSerializer.Serialize(eval.Result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eval.Refused, Is.True);
             Assert.That(serialized, Does.Contain("[REDACTED_SECRET]"));
             Assert.That(serialized, Does.Not.Contain("sk-debugsecret1234567890"));
-        });
+        }
     }
 
     [Test]
@@ -340,11 +340,11 @@ public class DebugSessionBuiltinToolTests
             await WaitForStateAsync(tool, "stopped");
             var output = await tool.ExecuteAsync(Args("""{"action":"output"}"""), Ctx(), default);
             var serialized = JsonSerializer.Serialize(output.Result);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(serialized, Does.Contain("env=missing"));
                 Assert.That(serialized, Does.Not.Contain(secret));
-            });
+            }
         }
         finally
         {
@@ -365,11 +365,11 @@ public class DebugSessionBuiltinToolTests
 
         var alpha = await tool.ExecuteAsync(Args("""{"action":"status","session":"alpha"}"""), Ctx("user-a"), default);
         var beta = await tool.ExecuteAsync(Args("""{"action":"status","session":"beta"}"""), Ctx("user-b"), default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(alpha.Refused, Is.False, alpha.Text);
             Assert.That(beta.Refused, Is.True, "a segunda sessão do próprio usuário é a vítima, nunca a de outro usuário");
-        });
+        }
     }
 
     [Test]

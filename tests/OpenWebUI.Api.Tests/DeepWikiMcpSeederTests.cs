@@ -59,12 +59,12 @@ public class DeepWikiMcpSeederTests
         }
 
         Assert.That(server, Is.Not.Null, "server deepwiki não provisionado");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(server!.UserId, Is.Null, "deve ser global (org)");
             Assert.That(server.Enabled, Is.True, "default habilitado");
             Assert.That(server.Url, Is.EqualTo(DeepWikiMcpSeeder.ServerUrl));
             Assert.That(server.Transport, Is.EqualTo("http"));
-        });
+        }
     }
 }

@@ -94,11 +94,11 @@ public sealed class SecretFileGuardTests
         File.WriteAllText(Path.Combine(_workdir, ".env"), "SECRET=x");
         var full = WorkspaceFiles.ResolveInsideOrExternal(
             _workdir, ".env", null, null, out var error);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(full, Is.Null);
             Assert.That(error, Does.Contain("credenciais"));
-        });
+        }
     }
 
     [Test]
@@ -108,11 +108,11 @@ public sealed class SecretFileGuardTests
         File.WriteAllText(Path.Combine(_workdir, ".ssh", "id_rsa"), "KEY");
         var full = WorkspaceFiles.ResolveInsideOrExternal(
             _workdir, ".ssh/id_rsa", null, null, out var error);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(full, Is.Null);
             Assert.That(error, Does.Contain("credenciais"));
-        });
+        }
     }
 
     [Test]
@@ -121,11 +121,11 @@ public sealed class SecretFileGuardTests
         File.WriteAllText(Path.Combine(_workdir, "a.txt"), "ok");
         var full = WorkspaceFiles.ResolveInsideOrExternal(
             _workdir, "a.txt", null, null, out var error);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(full, Is.Not.Null);
             Assert.That(error, Is.Empty);
-        });
+        }
     }
 
     // ---------- Git staging check ----------
@@ -150,12 +150,12 @@ public sealed class SecretFileGuardTests
         Git(_workdir, "add .env");
         var result = await ShellExecBuiltinTool.GitSecretStagingCheckAsync(
             "git commit -m x", _workdir, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.ErrorCode, Is.EqualTo("secret_path_denied"));
             Assert.That(result.Text, Does.Contain("staged"));
-        });
+        }
     }
 
     [Test]
@@ -164,11 +164,11 @@ public sealed class SecretFileGuardTests
         Git(_workdir, "init");
         var result = await ShellExecBuiltinTool.GitSecretStagingCheckAsync(
             "git add .env", _workdir, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.ErrorCode, Is.EqualTo("secret_path_denied"));
-        });
+        }
     }
 
     [Test]
@@ -193,12 +193,12 @@ public sealed class SecretFileGuardTests
     [Test]
     public void ContainsSecret_DetectaLiteralNosArgs()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SecretScrubber.ContainsSecret(
                 """{"command":"export KEY=sk-ant-api03-abcdefghijklmnopqrstuvwxyz"}"""), Is.True);
             Assert.That(SecretScrubber.ContainsSecret(
                 """{"path":"src/app.cs"}"""), Is.False);
-        });
+        }
     }
 }

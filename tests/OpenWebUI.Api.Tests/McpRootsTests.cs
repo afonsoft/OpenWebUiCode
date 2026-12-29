@@ -74,13 +74,13 @@ public class McpRootsTests
 
         Assert.That(outcome.Text, Does.Contain("plain-ok"), outcome.Text);
         var caps = InitializeCapabilities(capture);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(caps.TryGetProperty("roots", out _), Is.False,
                 "roots foi depreciada na spec MCP 2026-07-28 (SEP-2577) — nunca anunciada");
             Assert.That(caps.TryGetProperty("sampling", out _), Is.False,
                 "sampling exige opt-in/tetos/threat review — nunca anunciada");
-        });
+        }
     }
 
     // RF-001/002: mesmo com a ponte de elicitation viva (cenário máximo de
@@ -99,13 +99,13 @@ public class McpRootsTests
 
         Assert.That(outcome.Text, Does.Contain("plain-ok"), outcome.Text);
         var caps = InitializeCapabilities(capture);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(caps.TryGetProperty("elicitation", out _), Is.True,
                 "elicitation segue anunciada — o teste cobre o cenário máximo");
             Assert.That(caps.TryGetProperty("roots", out _), Is.False);
             Assert.That(caps.TryGetProperty("sampling", out _), Is.False);
-        });
+        }
     }
 
     // RF-002: se o server pedir roots/list mesmo sem a capacidade anunciada,
@@ -127,7 +127,7 @@ public class McpRootsTests
         Assert.That(result.ValueKind, Is.Not.EqualTo(JsonValueKind.Undefined),
             "server fake não capturou resposta ao roots/list");
         var text = result.ToString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Does.Contain("-32601").Or.Contain("ethod"),
                 "esperado method-not-found ou equivalente, veio: " + text);
@@ -135,7 +135,7 @@ public class McpRootsTests
                 "nenhuma URI de filesystem pode vazar");
             Assert.That(text, Does.Not.Contain("/home/"),
                 "nenhum caminho do host pode vazar");
-        });
+        }
     }
 
     private sealed class NullBridge : IMcpElicitationBridge

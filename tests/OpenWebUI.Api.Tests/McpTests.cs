@@ -186,7 +186,7 @@ public class McpTests
             .Select(e => e.GetProperty("server"))
             .First(e => e.GetProperty("id").GetString() == server.Id);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(found.TryGetProperty("capabilities", out var caps), Is.True,
                 "resposta admin deve expor a matriz aditiva de capacidades");
@@ -210,7 +210,7 @@ public class McpTests
             Assert.That(userFound.GetProperty("capabilities").GetProperty("tools").GetBoolean(), Is.True);
             Assert.That(userFound.GetProperty("headers").GetProperty("X-Token").GetString(),
                 Is.EqualTo("********"));
-        });
+        }
     }
 
     [Test]
@@ -259,7 +259,7 @@ public class McpTests
 
         var resourcesListRequests = limited.ResourcesListRequests;
         var promptsListRequests = limited.PromptsListRequests;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(refresh.GetProperty("tools").GetInt32(), Is.EqualTo(4));
             Assert.That(caps.GetProperty("tools").GetBoolean(), Is.True);
@@ -270,7 +270,7 @@ public class McpTests
                 "resources ausente na matriz não pode ser probed mesmo assim");
             Assert.That(promptsListRequests, Is.Zero,
                 "prompts ausente na matriz não pode ser probed mesmo assim");
-        });
+        }
     }
 
     // Covers SPEC-20261226-mcp-capability-negotiation RF-001 edge:
@@ -278,13 +278,13 @@ public class McpTests
     [Test]
     public void NormalizeProtocolVersion_RejeitaTextoLivre()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(McpClientService.NormalizeProtocolVersion("2025-06-18"),
                 Is.EqualTo("2025-06-18"));
             Assert.That(McpClientService.NormalizeProtocolVersion("texto livre inválido"), Is.Null);
             Assert.That(McpClientService.NormalizeProtocolVersion(null), Is.Null);
-        });
+        }
     }
 
     // Covers SPEC-20261226-mcp-capability-negotiation RF-003 edge:
@@ -308,14 +308,14 @@ public class McpTests
         var tools = await _client.GetFromJsonAsync<List<McpToolResponse>>(
             $"/api/v1/mcp/servers/{server.Id}/tools");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(refresh.GetProperty("tools").GetInt32(), Is.Zero);
             Assert.That(caps.GetProperty("tools").GetBoolean(), Is.False);
             Assert.That(caps.GetProperty("resources").GetBoolean(), Is.True);
             Assert.That(tools, Is.Empty);
             Assert.That(found.GetProperty("lastError").ValueKind, Is.EqualTo(JsonValueKind.Null));
-        });
+        }
     }
 
     [Test]
@@ -359,7 +359,7 @@ public class McpTests
         var promptsListRequests = limited.PromptsListRequests;
         var resourcesReadRequests = limited.ResourcesReadRequests;
         var promptsGetRequests = limited.PromptsGetRequests;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resources, Is.Empty);
             Assert.That(prompts, Is.Empty);
@@ -369,7 +369,7 @@ public class McpTests
             Assert.That(promptsListRequests, Is.Zero);
             Assert.That(resourcesReadRequests, Is.Zero);
             Assert.That(promptsGetRequests, Is.Zero);
-        });
+        }
     }
 
     // Covers SPEC-20261226-mcp-capability-negotiation RF-003 compatibility:
@@ -398,13 +398,13 @@ public class McpTests
 
         var resourcesListRequests = legacy.ResourcesListRequests;
         var promptsListRequests = legacy.PromptsListRequests;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resourcesListRequests, Is.EqualTo(1),
                 "sem matriz persistida o comportamento legado continua probando resources");
             Assert.That(promptsListRequests, Is.EqualTo(1),
                 "sem matriz persistida o comportamento legado continua probando prompts");
-        });
+        }
     }
 
     // Covers SPEC-20261226-mcp-capability-negotiation RF-002 edge:
@@ -429,13 +429,13 @@ public class McpTests
             .First(e => e.GetProperty("id").GetString() == server.Id);
         var caps = found.GetProperty("capabilities");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(found.GetProperty("lastError").GetString(), Is.Not.Null.And.Not.Empty);
             Assert.That(caps.GetProperty("resources").GetBoolean(), Is.True,
                 "matriz da última descoberta boa não pode ser substituída por uma falha posterior");
             Assert.That(caps.GetProperty("prompts").GetBoolean(), Is.True);
-        });
+        }
     }
 
     // Covers SPEC-20261226-mcp-capability-negotiation RF-002 edge:
@@ -482,12 +482,12 @@ public class McpTests
         await cache.SetAsync($"mcp-server:{server.Id}", row, tags: ["mcp"]);
 
         var handlers = options.Handlers.NotificationHandlers!.ToDictionary();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(handlers.Keys, Does.Contain("notifications/tools/list_changed"));
             Assert.That(handlers.Keys, Does.Contain("notifications/prompts/list_changed"));
             Assert.That(handlers.Keys, Does.Contain("notifications/resources/list_changed"));
-        });
+        }
 
         await Assert.DoesNotThrowAsync(async () => await handlers["notifications/tools/list_changed"](
             new ModelContextProtocol.Protocol.JsonRpcNotification { Method = "notifications/tools/list_changed" },
@@ -506,14 +506,14 @@ public class McpTests
         var cachedServer = await cache.GetOrCreateAsync($"mcp-server:{server.Id}",
             _ => ValueTask.FromResult<McpServer?>(null));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tools, Is.Null);
             Assert.That(prompts, Is.Null);
             Assert.That(resources, Is.Null);
             Assert.That(templates, Is.Null);
             Assert.That(cachedServer, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -590,12 +590,12 @@ public class McpTests
         var tools = await db.Tools.Where(t => t.Url.StartsWith($"mcp://{server.Id}/")).ToListAsync();
 
         var result = await executor.ExecuteAsync(tools, NomeFuncao(tools, "echo"), "{\"msg\":\"ola\"}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Is.EqualTo("echo:ola"));
             Assert.That(result.OutputTruncated, Is.False);
             Assert.That(result.OriginalOutputChars, Is.Null);
-        });
+        }
 
         // Erro de protocolo vira mensagem para o modelo — nunca exceção.
         var boom = (await executor.ExecuteAsync(tools, NomeFuncao(tools, "boom"), "{}")).Text;
@@ -604,32 +604,32 @@ public class McpTests
         // Saída grande trunca em 4000 chars, igual às tools HTTP, mas agora
         // com contabilidade explícita em vez de unknown.
         var longResult = await executor.ExecuteAsync(tools, NomeFuncao(tools, "long"), "{}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(longResult.Text, Has.Length.EqualTo(4000));
             Assert.That(longResult.OutputTruncated, Is.True);
             Assert.That(longResult.OriginalOutputChars, Is.EqualTo(5000));
-        });
+        }
 
         var resourceResult = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "read_resource"), """{"uri":"memo://long"}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resourceResult.Text, Has.Length.EqualTo(4000));
             Assert.That(resourceResult.OutputTruncated, Is.True);
             Assert.That(resourceResult.OriginalOutputChars, Is.EqualTo(4500));
-        });
+        }
 
         var envelope = ToolResultRuntimeEnvelope.Apply(
             null, "call-long", "mcp_long", "success", 1,
             longResult.Text, longResult.OutputTruncated, longResult.OriginalOutputChars);
         var outputInfo = envelope.GetProperty("runtime").GetProperty("output");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outputInfo.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(outputInfo.GetProperty("truncationKnown").GetBoolean(), Is.True);
             Assert.That(outputInfo.GetProperty("originalChars").GetInt32(), Is.EqualTo(5000));
-        });
+        }
     }
 
     [Test]
@@ -648,7 +648,7 @@ public class McpTests
 
         var outcome = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "mixed"), "{}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Does.Contain("inicio"));
             Assert.That(outcome.Text, Does.Contain("image/png"));
@@ -659,20 +659,20 @@ public class McpTests
             Assert.That(outcome.Text, Does.Not.Contain("\"type\":\"image\""));
             Assert.That(outcome.OutputTruncated, Is.False);
             Assert.That(outcome.Result, Is.Not.Null);
-        });
+        }
 
         var mcp = outcome.Result!.Value.GetProperty("mcp");
         var blocks = mcp.GetProperty("contentBlocks");
         Assert.That(blocks.GetArrayLength(), Is.EqualTo(6));
         var image = blocks.EnumerateArray().First(b => b.GetProperty("type").GetString() == "image");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(image.GetProperty("mimeType").GetString(), Is.EqualTo("image/png"));
             Assert.That(image.GetProperty("dataBytes").GetInt32(), Is.EqualTo(5));
             Assert.That(image.TryGetProperty("data", out _), Is.False);
             Assert.That(image.TryGetProperty("text", out _), Is.False);
             Assert.That(image.TryGetProperty("uri", out _), Is.False);
-        });
+        }
         var embeddedText = blocks.EnumerateArray().First(b =>
             b.GetProperty("type").GetString() == "resource"
             && b.GetProperty("resourceKind").GetString() == "text");
@@ -681,7 +681,7 @@ public class McpTests
             && b.GetProperty("resourceKind").GetString() == "blob");
         var linked = blocks.EnumerateArray().First(b =>
             b.GetProperty("type").GetString() == "resource_link");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(embeddedText.GetProperty("textChars").GetInt32(),
                 Is.EqualTo("conteudo embedded".Length));
@@ -690,14 +690,14 @@ public class McpTests
             Assert.That(embeddedBlob.TryGetProperty("blob", out _), Is.False);
             Assert.That(linked.TryGetProperty("uri", out _), Is.False);
             Assert.That(linked.TryGetProperty("name", out _), Is.False);
-        });
+        }
         var structured = mcp.GetProperty("structuredContent");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(structured.GetProperty("answer").GetString(), Is.EqualTo("ok"));
             Assert.That(mcp.GetProperty("structuredContentOmitted").GetBoolean(), Is.False);
             Assert.That(mcp.GetProperty("contentBlocksOmitted").GetInt32(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -716,20 +716,20 @@ public class McpTests
 
         var outcome = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "mixed"), """{"mode":"structured_only"}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Does.Contain("somente-estruturado"));
             Assert.That(outcome.Text, Does.Contain("\"answer\""));
             Assert.That(outcome.Result, Is.Not.Null);
-        });
+        }
         var mcp = outcome.Result!.Value.GetProperty("mcp");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(mcp.GetProperty("contentBlocks").GetArrayLength(), Is.Zero);
             Assert.That(mcp.GetProperty("structuredContent")
                 .GetProperty("answer").GetString(), Is.EqualTo("somente-estruturado"));
             Assert.That(mcp.GetProperty("structuredContentOmitted").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -748,13 +748,13 @@ public class McpTests
 
         var outcome = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "mixed"), """{"mode":"future"}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Does.Contain("future_block"));
             Assert.That(outcome.Text, Does.Contain("tool_use"));
             Assert.That(outcome.Text, Does.Not.Contain("nao-expor"));
             Assert.That(outcome.Text, Does.Not.Contain("\"opaque\""));
-        });
+        }
     }
 
     [Test]
@@ -773,23 +773,23 @@ public class McpTests
 
         var outcome = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "mixed"), """{"mode":"invalid_base64"}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Does.Contain("image/png"));
             Assert.That(outcome.Text, Does.Contain("application/octet-stream"));
             Assert.That(outcome.Text, Does.Not.Contain("!!!"));
             Assert.That(outcome.Result, Is.Not.Null);
-        });
+        }
         var blocks = outcome.Result!.Value.GetProperty("mcp").GetProperty("contentBlocks");
         var image = blocks.EnumerateArray().First(b => b.GetProperty("type").GetString() == "image");
         var blob = blocks.EnumerateArray().First(b =>
             b.GetProperty("type").GetString() == "resource"
             && b.GetProperty("resourceKind").GetString() == "blob");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(image.TryGetProperty("dataBytes", out _), Is.False);
             Assert.That(blob.TryGetProperty("blobBytes", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -810,14 +810,14 @@ public class McpTests
             tools, NomeFuncao(tools, "mixed"), """{"mode":"large_many"}""");
         Assert.That(outcome.Result, Is.Not.Null);
         var mcp = outcome.Result!.Value.GetProperty("mcp");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(mcp.GetProperty("contentBlocks").GetArrayLength(), Is.EqualTo(64));
             Assert.That(mcp.GetProperty("contentBlocksOmitted").GetInt32(), Is.EqualTo(6));
             Assert.That(mcp.GetProperty("structuredContentChars").GetInt32(), Is.GreaterThan(16 * 1024));
             Assert.That(mcp.GetProperty("structuredContentOmitted").GetBoolean(), Is.True);
             Assert.That(mcp.TryGetProperty("structuredContent", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -838,25 +838,25 @@ public class McpTests
             tools, NomeFuncao(tools, "mixed"), """{"mode":"error"}""");
         Assert.That(outcome.Result, Is.Not.Null);
         var root = outcome.Result!.Value;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(root.GetProperty("mcp").GetProperty("structuredContent")
                 .GetProperty("answer").GetString(), Is.EqualTo("ok"));
             Assert.That(root.GetProperty("errorCode").GetString(), Is.EqualTo("mcp_tool_error"));
             Assert.That(root.GetProperty("errorRetryable").GetBoolean(), Is.False);
-        });
+        }
 
         var envelope = ToolResultRuntimeEnvelope.Apply(
             outcome.Result, "call-mixed", "mcp_mixed", "error", 1,
             outcome.Text, outcome.OutputTruncated, outcome.OriginalOutputChars);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(envelope.GetProperty("mcp").GetProperty("contentBlocks").GetArrayLength(), Is.EqualTo(6));
             Assert.That(envelope.GetProperty("runtime").GetProperty("error")
                 .GetProperty("code").GetString(), Is.EqualTo("mcp_tool_error"));
             Assert.That(envelope.GetProperty("runtime").GetProperty("output").GetRawText(),
                 Does.Not.Contain("aGVsbG8=").And.Not.Contain("memo://linked"));
-        });
+        }
     }
 
     [Test]

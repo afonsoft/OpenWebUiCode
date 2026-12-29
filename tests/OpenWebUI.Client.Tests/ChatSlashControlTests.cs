@@ -481,12 +481,12 @@ public sealed class ChatSlashControlTests
         var hasContext = payloadMessages.Any(m => m.GetProperty("content").GetString() == "contexto principal");
         var lastContent = payloadMessages.Last().GetProperty("content").GetString();
         var toolIdsAbsent = ToolIdsAreAbsentOrNull(doc);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hasContext, Is.True);
             Assert.That(lastContent, Is.EqualTo("resuma o contexto"));
             Assert.That(toolIdsAbsent, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -516,12 +516,12 @@ public sealed class ChatSlashControlTests
 
         using var doc = JsonDocument.Parse(completions[0]);
         var payloadMessages = doc.RootElement.GetProperty("messages").EnumerateArray().ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(payloadMessages.Length, Is.EqualTo(2));
             Assert.That(payloadMessages.Any(m => m.GetProperty("content").GetString() == "contexto principal"), Is.False);
             Assert.That(payloadMessages.Last().GetProperty("content").GetString(), Is.EqualTo("pergunta lateral"));
-        });
+        }
     }
 
     [Test]
@@ -538,11 +538,11 @@ public sealed class ChatSlashControlTests
         await textarea.KeyDownAsync("Enter");
         await Task.Delay(200);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(completions, Is.Empty);
             Assert.That(posts, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -577,12 +577,12 @@ public sealed class ChatSlashControlTests
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(completions, Has.Count.EqualTo(1));
                 Assert.That(posts, Is.Empty);
                 Assert.That(cut.FindAll("[role=dialog][aria-label='/ask']"), Is.Empty);
-            });
+            }
         }, TimeSpan.FromSeconds(5));
     }
 

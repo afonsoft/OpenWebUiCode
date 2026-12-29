@@ -229,11 +229,11 @@ public class ThemeEndpointsTests
 
         var list = await _client.GetFromJsonAsync<JsonElement>("/api/v1/themes");
         var active = list.GetProperty("active");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(active.GetProperty("themeId").GetString(), Is.EqualTo("midnight"));
             Assert.That(active.GetProperty("mode").GetString(), Is.EqualTo("dark"));
-        });
+        }
     }
 
     // Covers RF-002: modo inválido → 400.
@@ -384,12 +384,12 @@ public class ThemeEndpointsTests
 
         var css = ThemeCssBuilder.Build(theme);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(css, Does.Contain("html.theme-midnight"));
             Assert.That(css, Does.Contain("--bg: #0b0f14"));
             Assert.That(css, Does.Contain("--color-gray-950"));
             Assert.That(css, Does.Contain("html.theme-midnight.dark"));
-        });
+        }
     }
 }

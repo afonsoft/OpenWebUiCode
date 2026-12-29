@@ -152,12 +152,12 @@ public class FileEndpointsTests
             await response.Content.ReadAsStringAsync());
 
         var file = (await response.Content.ReadFromJsonAsync<FileResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(file.Filename, Is.EqualTo("notas.txt"));
             Assert.That(file.HasText, Is.True);
             Assert.That(file.Size, Is.EqualTo(Encoding.UTF8.GetByteCount(texto)));
-        });
+        }
 
         var meta = await _client.GetFromJsonAsync<FileResponse>($"/api/v1/files/{file.Id}");
         Assert.That(meta!.Id, Is.EqualTo(file.Id));
@@ -247,12 +247,12 @@ public class FileEndpointsTests
         var content = await _client.GetAsync($"/api/v1/files/{file.Id}/content");
         var delete = await _client.DeleteAsync($"/api/v1/files/{file.Id}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(content.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(delete.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]
@@ -297,12 +297,12 @@ public class FileEndpointsTests
             .FirstOrDefault(m => m?["role"]?.GetValue<string>() == "user");
         Assert.That(userMsg, Is.Not.Null);
         var userContent = userMsg!["content"]!.GetValue<string>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(userContent, Does.Contain("<file name=\"contexto.md\">"));
             Assert.That(userContent, Does.Contain("TEXTO_INJETADO_VIA_CONTEXTO"));
             Assert.That(userContent, Does.Contain("resuma o anexo"));
-        });
+        }
     }
 
     [Test]
@@ -415,11 +415,11 @@ public class EvaluationEndpointsTests
             new FeedbackUpsertRequest("chat1", "msg9", "fake:1", -1, "piorou"));
         Assert.That(updated.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var updatedFeedback = (await updated.Content.ReadFromJsonAsync<FeedbackResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updatedFeedback.Rating, Is.EqualTo(-1));
             Assert.That(updatedFeedback.Reason, Is.EqualTo("piorou"));
-        });
+        }
 
         var deleted = await _client.DeleteAsync($"/api/v1/evaluations/feedback/{feedback.Id}");
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -463,11 +463,11 @@ public class EvaluationEndpointsTests
 
         var listForbidden = await _client.GetAsync("/api/v1/evaluations/feedbacks/list");
         var exportForbidden = await _client.GetAsync("/api/v1/evaluations/feedbacks/all/export");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(listForbidden.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(exportForbidden.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-        });
+        }
 
         UseToken(_adminToken);
         var all = await _client.GetFromJsonAsync<List<AdminFeedbackResponse>>(
@@ -504,10 +504,10 @@ public class EvaluationEndpointsTests
         UseToken(_adminToken);
         var export = await _client.GetFromJsonAsync<List<FeedbackResponse>>(
             "/api/v1/evaluations/feedbacks/all/export");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(export!.Any(f => f.MessageId == "mb"), Is.True);
             Assert.That(export!.Any(f => f.MessageId == "ma"), Is.False);
-        });
+        }
     }
 }

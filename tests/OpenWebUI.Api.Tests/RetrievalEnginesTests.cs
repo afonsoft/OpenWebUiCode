@@ -204,12 +204,12 @@ public class RetrievalEnginesTests
         });
 
         var results = await SearchAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(results, Has.Count.EqualTo(1));
             Assert.That(results[0].GetProperty("title").GetString(), Is.EqualTo("G1"));
             Assert.That(results[0].GetProperty("url").GetString(), Is.EqualTo("http://g1.example"));
-        });
+        }
     }
 
     [Test]
@@ -223,11 +223,11 @@ public class RetrievalEnginesTests
         });
 
         var results = await SearchAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(results, Has.Count.EqualTo(1));
             Assert.That(results[0].GetProperty("title").GetString(), Is.EqualTo("J1"));
-        });
+        }
     }
 
     [Test]
@@ -241,11 +241,11 @@ public class RetrievalEnginesTests
         });
 
         var results = await SearchAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(results, Has.Count.EqualTo(1));
             Assert.That(results[0].GetProperty("snippet").GetString(), Is.EqualTo("trecho e1"));
-        });
+        }
     }
 
     [Test]
@@ -259,11 +259,11 @@ public class RetrievalEnginesTests
         });
 
         var results = await SearchAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(results, Has.Count.EqualTo(1));
             Assert.That(results[0].GetProperty("title").GetString(), Is.EqualTo("K1"));
-        });
+        }
     }
 
     [Test]
@@ -277,11 +277,11 @@ public class RetrievalEnginesTests
         });
 
         var results = await SearchAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(results, Has.Count.EqualTo(2));
             Assert.That(results[0].GetProperty("url").GetString(), Is.EqualTo("http://p1.example"));
-        });
+        }
     }
 
     [Test]
@@ -302,11 +302,11 @@ public class RetrievalEnginesTests
         var badRerank = await _client.PostAsJsonAsync("/api/v1/retrieval/config/update",
             _cfg with { RerankEngine = "magico" });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(badEngine.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(badRerank.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        });
+        }
     }
 
     [Test]
@@ -327,7 +327,7 @@ public class RetrievalEnginesTests
 
         var cfg = await _client.GetFromJsonAsync<JsonElement>("/api/v1/retrieval/config");
         var raw = cfg.ToString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cfg.GetProperty("jinaApiKey").GetString(), Is.EqualTo("********"));
             Assert.That(cfg.GetProperty("exaApiKey").GetString(), Is.EqualTo("********"));
@@ -336,6 +336,6 @@ public class RetrievalEnginesTests
             Assert.That(cfg.GetProperty("googlePseApiKey").GetString(), Is.EqualTo("********"));
             Assert.That(cfg.GetProperty("rerankExternalApiKey").GetString(), Is.EqualTo("********"));
             Assert.That(raw, Does.Not.Contain("segredo-"));
-        });
+        }
     }
 }

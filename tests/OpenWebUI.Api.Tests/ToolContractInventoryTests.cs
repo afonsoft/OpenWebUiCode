@@ -283,14 +283,14 @@ public sealed class ToolContractInventoryTests
         http.Response.Close();
         var outcome = await execute;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.OriginalOutputChars, Is.EqualTo(large.Length));
             Assert.That(outcome.Result, Is.Not.Null);
             Assert.That(outcome.Result!.Value.GetProperty("outputHandle").GetString(),
                 Does.StartWith("tool-output://"));
-        });
+        }
     }
 
     [Test]
@@ -349,13 +349,13 @@ public sealed class ToolContractInventoryTests
             }
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(validadas, Has.Count.GreaterThan(40),
                 "a maioria do inventário deve ter validação local comprovável");
             Assert.That(falhas, Is.Empty, string.Join(Environment.NewLine, falhas)
                 + $"{Environment.NewLine}sem probe: {string.Join(',', semProbe)}");
-        });
+        }
     }
 
     private static int FreePort()

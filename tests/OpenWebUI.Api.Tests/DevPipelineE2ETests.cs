@@ -193,7 +193,7 @@ public sealed class DevPipelineE2ETests
 
         var final = await DirigirAsync(state.Id);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo("done"), final.Error);
             Assert.That(final.PhaseResults.ContainsKey("s1"), Is.True);
@@ -202,7 +202,7 @@ public sealed class DevPipelineE2ETests
             Assert.That(final.PhaseResults["s1"].Files,
                 Is.EqualTo(new[] { "a.cs" }));
             Assert.That(final.Runs, Has.Count.EqualTo(2));
-        });
+        }
         // {results:s1} interpola o Verdict da fase — prova real de que a
         // saída de s1 alimentou o prompt de s2.
         Assert.That(_mock.Bodies.Any(b => b.Contains(
@@ -229,11 +229,11 @@ public sealed class DevPipelineE2ETests
             ]);
 
         var estacionado = await DirigirAsync(state.Id, segundos: 30);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(estacionado.AwaitingGate, Is.EqualTo("g1"));
             Assert.That(estacionado.Status, Is.EqualTo("running"));
-        });
+        }
 
         using (var scope = _factory.Services.CreateScope())
         {
@@ -245,14 +245,14 @@ public sealed class DevPipelineE2ETests
         }
 
         var final = await DirigirAsync(state.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo("done"), final.Error);
             Assert.That(final.PhaseResults["g1"].Verdict, Is.EqualTo("pass"));
             Assert.That(final.PhaseResults["g1"].Summary,
                 Does.Contain("segue"));
             Assert.That(final.PhaseResults.ContainsKey("s2"), Is.True);
-        });
+        }
     }
 
     // ---- e2e negativo: run de fase falha → pipeline marca failed ----
@@ -296,12 +296,12 @@ public sealed class DevPipelineE2ETests
             ]);
 
         var final = await DirigirAsync(state.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo("failed"));
             Assert.That(final.PhaseResults["s1"].Summary,
                 Does.Contain("timeout"));
-        });
+        }
     }
 
     // ---- e2e: builtin:batch — façade cria workflow fixo e estaciona no
@@ -331,12 +331,12 @@ public sealed class DevPipelineE2ETests
                 "fake:1"),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Refused, Is.False);
             Assert.That(result.Text, Does.Contain("approve-plan"));
             Assert.That(result.Text, Does.Contain("Nenhum worker"));
-        });
+        }
         var match = System.Text.RegularExpressions.Regex.Match(
             result.Text, "dp-[a-f0-9]+");
         Assert.That(match.Success, Is.True, result.Text);
@@ -355,12 +355,12 @@ public sealed class DevPipelineE2ETests
 
         Assert.That(state, Is.Not.Null, "batch não persistiu estado de workflow");
         var fixedSteps = state!.Steps!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(state.AwaitingGate, Is.EqualTo("approve-plan"),
                 "batch não estacionou no gate humano");
             Assert.That(fixedSteps.Select(s => s.Kind),
-                Is.EqualTo(new[] { "gate", "parallel", "validate", "llm" }));
+                Is.EqualTo(["gate", "parallel", "validate", "llm"]));
             Assert.That(fixedSteps[0].Key, Is.EqualTo("approve-plan"));
             Assert.That(fixedSteps[1].Key, Is.EqualTo("fanout"));
             Assert.That(fixedSteps.Any(s => s.Kind is "commit" or "push"), Is.False);
@@ -370,7 +370,7 @@ public sealed class DevPipelineE2ETests
                 Is.Empty);
             Assert.That(fixedSteps[0].Prompt, Does.Contain("cover API slice"));
             Assert.That(fixedSteps[1].Items, Has.Count.EqualTo(5));
-        });
+        }
 
         var answered = await svc.AnswerGateAsync(
             match.Value, "rejected", "plano não aprovado", CancellationToken.None);
@@ -378,7 +378,7 @@ public sealed class DevPipelineE2ETests
         await svc.RunAsync(match.Value);
         var final = await svc.GetAsync(match.Value, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final!.Status, Is.EqualTo("failed"));
             Assert.That(final.Error, Does.Contain("rejeitado"));
@@ -388,7 +388,7 @@ public sealed class DevPipelineE2ETests
                 "rejeição do plano não pode despachar workers");
             Assert.That(final.Runs.Keys.Where(k => k.StartsWith("fanout:", StringComparison.Ordinal)),
                 Is.Empty);
-        });
+        }
     }
 
     // ---- e2e: tool step não pode contornar aprovação explícita/fresca ----
@@ -410,7 +410,7 @@ public sealed class DevPipelineE2ETests
 
         var final = await DirigirAsync(state.Id);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo("failed"));
             Assert.That(final.Error, Does.Contain("aprovação explícita"));
@@ -418,7 +418,7 @@ public sealed class DevPipelineE2ETests
                 Is.EqualTo("issues"));
             Assert.That(final.PhaseResults["autoapprove"].Summary,
                 Does.Contain("aprovação explícita"));
-        });
+        }
     }
 
     // ---- e2e: parallel — 2 workers em chats irmãos/worktrees reais,
@@ -477,7 +477,7 @@ public sealed class DevPipelineE2ETests
 
         var final = await DirigirAsync(state.Id, segundos: 120);
         var keys = string.Join(",", final.PhaseResults.Keys);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo("done"),
                 $"error={final.Error}; keys={keys}");
@@ -503,7 +503,7 @@ public sealed class DevPipelineE2ETests
                 Does.Contain("2 worker").And.Contain("wA").And.Contain("wB"));
             Assert.That(final.PhaseResults["p1"].Files,
                 Is.EquivalentTo(["a.txt", "b.txt"]));
-        });
+        }
     }
 
     /// <summary>Chat build com binding de repo GIT REAL em

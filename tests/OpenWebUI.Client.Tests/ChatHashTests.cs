@@ -99,12 +99,12 @@ public sealed class ChatHashTests
         var options = cut.WaitForElements(".mention-list [role=option]", TimeSpan.FromSeconds(5));
 
         var texts = options.Select(o => o.TextContent).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(texts, Has.Some.Contains("backend-docs"));
             Assert.That(texts, Has.Some.Contains("api-spec.md"));
             Assert.That(options[0].TextContent, Does.Contain("collection"));
-        });
+        }
     }
 
     [Test]

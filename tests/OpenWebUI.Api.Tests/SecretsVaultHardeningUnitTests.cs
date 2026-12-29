@@ -70,18 +70,18 @@ public class SecretsVaultHardeningUnitTests
             .Where(e => e.Key == "u:u1:secrets")
             .Select(e => e.ValueJson)
             .SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rawJson, Does.Not.Contain(legacy));
             Assert.That(rawJson, Does.Not.Contain(updated));
-        });
+        }
 
         var resolved = await svc.ResolveValuesAsync("u1", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resolved["LEGACY"], Is.EqualTo(legacy));
             Assert.That(resolved["NOVO"], Is.EqualTo(updated));
-        });
+        }
     }
 
     [Test]
@@ -106,24 +106,24 @@ public class SecretsVaultHardeningUnitTests
         var svc = new UserSecretsService(new ConfigService(db, TestCache.Create()), protector);
         var result = await svc.ReencryptAllAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Levels, Is.EqualTo(1));
             Assert.That(result.Migrated, Is.EqualTo(1));
             Assert.That(result.Reencrypted, Is.EqualTo(1));
             Assert.That(result.Failed, Is.EqualTo(1));
-        });
+        }
         var rawJson = await db.ConfigEntries.AsNoTracking()
             .Where(e => e.Key == "u:u1:secrets")
             .Select(e => e.ValueJson)
             .SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rawJson, Does.Not.Contain(legacy));
             Assert.That(rawJson, Does.Not.Contain(valid));
             Assert.That(rawJson, Does.Not.Contain(validCipher));
             Assert.That(rawJson, Does.Contain(brokenCipher));
-        });
+        }
     }
 
     [Test]

@@ -261,7 +261,7 @@ public class ContextCompactionTests
 
         var applied = await svc.ApplyAsync("c1", history, CancellationToken.None);
         // [resumo] + [prefixo do turno] + tail(2)
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(applied, Has.Count.EqualTo(4));
             Assert.That(applied[0].Content, Does.Contain("RESUMO HEAD"));
@@ -270,7 +270,7 @@ public class ContextCompactionTests
                 .And.Contain("Turno em andamento"));
             Assert.That(applied[2].Content, Is.EqualTo("u4"));
             Assert.That(applied[3].Content, Is.EqualTo("u5"));
-        });
+        }
     }
 
     [Test]

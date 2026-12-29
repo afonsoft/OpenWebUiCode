@@ -63,14 +63,14 @@ public class PwaTests
             response.Headers.TryGetValues("Content-Security-Policy", out var values),
             Is.True, "GET / não emitiu Content-Security-Policy");
         var csp = string.Join(' ', values!);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(csp, Does.Contain("default-src 'self'"));
             Assert.That(csp, Does.Contain("worker-src 'self'"));
             Assert.That(csp, Does.Contain("connect-src 'self'"));
             Assert.That(csp, Does.Contain("wss:"));
             Assert.That(csp, Does.Contain("wasm-unsafe-eval"));
-        });
+        }
     }
 
     [Test]
@@ -84,11 +84,11 @@ public class PwaTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var csp = response.Headers.TryGetValues("Content-Security-Policy", out var v)
             ? string.Join(' ', v) : string.Empty;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(csp, Does.Contain("wasm-unsafe-eval"));
             Assert.That(csp, Does.Not.Contain("'unsafe-eval'"));
-        });
+        }
     }
 
     [Test]
@@ -129,12 +129,12 @@ public class PwaTests
         // console (.catch) e sucesso em debug (.then) para diagnóstico.
         var html = await _client.GetStringAsync("/");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(html, Does.Contain("navigator.serviceWorker.register('service-worker.js')"));
             Assert.That(html, Does.Contain(".catch("));
             Assert.That(html, Does.Contain("SW registration failed"));
-        });
+        }
     }
 
     [Test]
@@ -145,7 +145,7 @@ public class PwaTests
         // (fingerprinted, cache-first) do shell mutável (network-first).
         var sw = await _client.GetStringAsync("/service-worker.js");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sw, Does.Contain("openwebui-shell-v"));
             Assert.That(sw, Does.Contain("openwebui-fw-v"));
@@ -155,6 +155,6 @@ public class PwaTests
             // cache.put consome o body e clone() falha depois que o browser
             // leu — cada put precisa de um clone criado síncrono (E2E pós-#269).
             Assert.That(sw, Does.Contain("cache.put('/', shellCopy)"));
-        });
+        }
     }
 }

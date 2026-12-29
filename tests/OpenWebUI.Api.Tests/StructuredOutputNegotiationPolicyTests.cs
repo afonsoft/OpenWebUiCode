@@ -17,13 +17,13 @@ public sealed class StructuredOutputNegotiationPolicyTests
             SchemaCompativelOpenAi, ProviderTypes.OpenAi,
             StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
             Assert.That(decision.ProviderMode, Is.EqualTo("provider_native_json_schema"));
             Assert.That(decision.Reason, Is.EqualTo("compatible"));
             Assert.That(decision.CapabilitySource, Is.EqualTo("catalog"));
-        });
+        }
     }
 
     [Test]
@@ -34,12 +34,12 @@ public sealed class StructuredOutputNegotiationPolicyTests
             ProviderTypes.OpenAi,
             StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
             Assert.That(decision.ProviderMode, Is.EqualTo("provider_native_json_object"));
             Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
-        });
+        }
     }
 
     [Test]
@@ -50,12 +50,12 @@ public sealed class StructuredOutputNegotiationPolicyTests
             ProviderTypes.Anthropic,
             StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.ExecutionMode, Is.Null);
             Assert.That(decision.ProviderMode, Is.EqualTo("local_fallback"));
             Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
-        });
+        }
     }
 
     [Test]
@@ -78,12 +78,12 @@ public sealed class StructuredOutputNegotiationPolicyTests
             ProviderTypes.Google,
             StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
             Assert.That(decision.ProviderMode, Is.EqualTo("provider_native_json_object"));
             Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
-        });
+        }
     }
 
     [Test]
@@ -105,12 +105,12 @@ public sealed class StructuredOutputNegotiationPolicyTests
             ProviderTypes.OpenAi,
             StructuredOutputMode.ProviderNativeJsonObject, "override");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
             Assert.That(decision.Reason, Is.EqualTo("compatible"));
             Assert.That(decision.CapabilitySource, Is.EqualTo("override"));
-        });
+        }
     }
 
     [Test]
@@ -121,12 +121,12 @@ public sealed class StructuredOutputNegotiationPolicyTests
             ProviderTypes.Anthropic,
             StructuredOutputMode.ProviderNativeJsonObject, "override");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.ExecutionMode, Is.Null);
             Assert.That(decision.ProviderMode, Is.EqualTo("local_fallback"));
             Assert.That(decision.Reason, Is.EqualTo("provider_transport_unsupported"));
-        });
+        }
     }
 
     [Test]
@@ -137,11 +137,11 @@ public sealed class StructuredOutputNegotiationPolicyTests
             ProviderTypes.OpenAi,
             StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
             Assert.That(decision.Reason, Is.EqualTo("non_object_root"));
-        });
+        }
     }
 
     [Test]
@@ -152,11 +152,11 @@ public sealed class StructuredOutputNegotiationPolicyTests
             ProviderTypes.OpenAi,
             StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.ExecutionMode, Is.EqualTo(StructuredOutputMode.ProviderNativeJsonObject));
             Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
-        });
+        }
     }
 
     [Test]
@@ -167,12 +167,12 @@ public sealed class StructuredOutputNegotiationPolicyTests
             ProviderTypes.OpenAi,
             StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.ExecutionMode, Is.Null);
             Assert.That(decision.ProviderMode, Is.EqualTo("local_fallback"));
             Assert.That(decision.Reason, Is.EqualTo("invalid_schema"));
-        });
+        }
     }
 
     [Test]
@@ -183,11 +183,11 @@ public sealed class StructuredOutputNegotiationPolicyTests
             ProviderTypes.OpenAi,
             StructuredOutputMode.Unsupported, "unknown");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.ExecutionMode, Is.Null);
             Assert.That(decision.ProviderMode, Is.EqualTo("local_fallback"));
             Assert.That(decision.Reason, Is.EqualTo("unsupported_capability"));
-        });
+        }
     }
 }

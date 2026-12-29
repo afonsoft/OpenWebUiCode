@@ -16,12 +16,12 @@ public class StreamCorrectionTests
         var decision = StreamInterventionRuleService.Evaluate(
             "file_edit", "{\"path\":\"a.cs\",}", partial: false);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Rewrite));
             Assert.That(decision.Code, Is.EqualTo("json_repaired"));
             Assert.That(decision.RewriteArgsJson, Does.Contain("\"path\""));
-        });
+        }
     }
 
     [Test]
@@ -30,12 +30,12 @@ public class StreamCorrectionTests
         var args = "{\"patch\":\"*** Begin Patch\\n*** Update File: a.cs\\n@@\\n-old\\n+new\"}";
         var decision = StreamInterventionRuleService.Evaluate("apply_patch", args);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("patch_missing_end"));
             Assert.That(decision.Reason, Does.Contain("End Patch"));
-        });
+        }
     }
 
     [Test]
@@ -44,11 +44,11 @@ public class StreamCorrectionTests
         var decision = StreamInterventionRuleService.Evaluate(
             "file_edit", "{\"path\":\"config/.env\",\"old\":\"x\",\"new\":\"y\"}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("secret_path"));
-        });
+        }
     }
 
     [Test]
@@ -57,11 +57,11 @@ public class StreamCorrectionTests
         var decision = StreamInterventionRuleService.Evaluate(
             "builtin_shell_exec", "{\"command\":\"rm -rf /\"}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("destructive_command"));
-        });
+        }
     }
 
     [Test]
@@ -71,12 +71,12 @@ public class StreamCorrectionTests
         var decision = StreamInterventionRuleService.Evaluate(
             "file_write", "{\"path\":\"x\",\"content\":\"" + secret + "\"}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("secret_literal"));
             Assert.That(decision.Reason, Does.Not.Contain(secret));
-        });
+        }
     }
 
     [Test]
@@ -85,11 +85,11 @@ public class StreamCorrectionTests
         var decision = StreamInterventionRuleService.ObservePartial(
             "file_edit", "{\"path\":\"src/a.cs\",\"old\":\"using System");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Wait));
             Assert.That(decision.Code, Is.EqualTo("partial_json"));
-        });
+        }
     }
 
     [Test]
@@ -100,13 +100,13 @@ public class StreamCorrectionTests
         var destructive = StreamInterventionRuleService.ObservePartial(
             "shell_exec", "{\"command\":\"rm -rf /");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(secretPath.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(secretPath.Code, Is.EqualTo("secret_path"));
             Assert.That(destructive.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(destructive.Code, Is.EqualTo("destructive_command"));
-        });
+        }
     }
 
     [Test]
@@ -116,11 +116,11 @@ public class StreamCorrectionTests
         var rewrite = await guard.OnToolCallAsync(
             new ToolCallContext("r1", "c1", "u1", "file_edit", "{\"path\":\"a.cs\",}"),
             CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rewrite.Action, Is.EqualTo(ToolCallAction.Rewrite));
             Assert.That(rewrite.ArgumentsJson, Is.Not.Null);
-        });
+        }
 
         var args = "{\"path\":\".env\",\"content\":\"x\"}";
         var first = await guard.OnToolCallAsync(
@@ -130,14 +130,14 @@ public class StreamCorrectionTests
         var third = await guard.OnToolCallAsync(
             new ToolCallContext("r1", "c1", "u1", "file_write", args), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Action, Is.EqualTo(ToolCallAction.Veto));
             Assert.That(first.Reason, Does.Contain("stream_intervention.secret_path"));
             Assert.That(second.Reason, Does.Not.Contain("stream_intervention.final"));
             Assert.That(third.Reason, Does.Contain("stream_intervention.final"));
             Assert.That(third.Reason, Does.Not.Contain("content"));
-        });
+        }
     }
 
     [Test]
@@ -151,12 +151,12 @@ public class StreamCorrectionTests
                 "{\"path\":\"a.cs\",\"old\":\"abc", OutputTruncated: true),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(ToolCallAction.Veto));
             Assert.That(decision.Reason, Does.Contain("output_truncated_tool_call"));
             Assert.That(decision.Reason, Does.Not.Contain("abc"));
-        });
+        }
     }
 
     [Test]
@@ -169,13 +169,13 @@ public class StreamCorrectionTests
         var second = await guard.OnToolCallAsync(ctx, CancellationToken.None);
         var third = await guard.OnToolCallAsync(ctx, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Action, Is.EqualTo(ToolCallAction.Rewrite));
             Assert.That(second.Action, Is.EqualTo(ToolCallAction.Rewrite));
             Assert.That(third.Action, Is.EqualTo(ToolCallAction.Veto));
             Assert.That(third.Reason, Does.Contain("stream_intervention.final.json_repaired"));
-        });
+        }
     }
 
     [Test]
@@ -202,11 +202,11 @@ public class StreamCorrectionTests
                 new ConfigurationBuilder().Build(), new ConfigService(db2, TestCache.Create()));
             var third = await compactedGuard.OnToolCallAsync(Ctx(), CancellationToken.None);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(third.Action, Is.EqualTo(ToolCallAction.Veto));
                 Assert.That(third.Reason, Does.Contain("stream_intervention.final.secret_path"));
-            });
+            }
         }
         finally
         {
@@ -224,11 +224,11 @@ public class StreamCorrectionTests
         var outcome = await runner.RunToolCallAsync(
             new ToolCallContext("r", "c", "u", "file_edit", "{}"), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Vetoed, Is.True);
             Assert.That(outcome.Reason, Does.Contain("interceptor interno falhou"));
-        });
+        }
     }
 
     [Test]
@@ -236,11 +236,11 @@ public class StreamCorrectionTests
     {
         var decision = StreamInterventionRuleService.Evaluate(
             "file_edit", "{\"path\":}", partial: false);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("invalid_arguments_json"));
-        });
+        }
     }
 
     [Test]
@@ -248,12 +248,12 @@ public class StreamCorrectionTests
     {
         var partial = StreamInterventionRuleService.Evaluate("file_edit", "[]", partial: true);
         var final = StreamInterventionRuleService.Evaluate("file_edit", "[]", partial: false);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(partial.Action, Is.EqualTo(StreamInterventionAction.Wait));
             Assert.That(final.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(final.Code, Is.EqualTo("invalid_arguments_json"));
-        });
+        }
     }
 
     [Test]
@@ -261,11 +261,11 @@ public class StreamCorrectionTests
     {
         var args = System.Text.Json.JsonSerializer.Serialize(new { patch = "*** Begin Patch\n*** Update File: .env\n@@\n-x\n+y\n*** End Patch" });
         var decision = StreamInterventionRuleService.Evaluate("apply_patch", args);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("secret_path"));
-        });
+        }
     }
 
     [Test]
@@ -273,11 +273,11 @@ public class StreamCorrectionTests
     {
         var args = System.Text.Json.JsonSerializer.Serialize(new { patch = "*** Begin Patch\n*** Update File: a.cs" });
         var decision = StreamInterventionRuleService.ObservePartial("builtin:apply_patch", args);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Wait));
             Assert.That(decision.Code, Is.EqualTo("partial_patch"));
-        });
+        }
     }
 
     [Test]
@@ -289,12 +289,12 @@ public class StreamCorrectionTests
             "apply_patch", System.Text.Json.JsonSerializer.Serialize(new { patch = "*** Begin Patch\n*** Update File: a.cs" }));
         var semOperacao = StreamInterventionRuleService.Evaluate(
             "apply_patch", System.Text.Json.JsonSerializer.Serialize(new { patch = "*** Begin Patch\n*** End Patch" }));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(semInicio.Code, Is.EqualTo("patch_missing_begin"));
             Assert.That(semFim.Code, Is.EqualTo("patch_missing_end"));
             Assert.That(semOperacao.Code, Is.EqualTo("patch_without_operation"));
-        });
+        }
     }
 
     [Test]
@@ -305,11 +305,11 @@ public class StreamCorrectionTests
             System.Text.Json.JsonSerializer.Serialize(new { patch = "*** Begin Patch\n*** Add File: a.cs\n+x\n*** End Patch" }));
         var nonString = StreamInterventionRuleService.Evaluate(
             "apply_patch", "{\"patch\":42}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(valid.Action, Is.EqualTo(StreamInterventionAction.Pass));
             Assert.That(nonString.Action, Is.EqualTo(StreamInterventionAction.Veto));
-        });
+        }
     }
 
     [Test]
@@ -317,11 +317,11 @@ public class StreamCorrectionTests
     {
         var empty = StreamInterventionRuleService.Evaluate("shell_exec", "{\"command\":\"\"}");
         var nonString = StreamInterventionRuleService.Evaluate("shell_exec", "{\"command\":42}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(empty.Action, Is.EqualTo(StreamInterventionAction.Pass));
             Assert.That(nonString.Action, Is.EqualTo(StreamInterventionAction.Pass));
-        });
+        }
     }
 
     [Test]
@@ -329,11 +329,11 @@ public class StreamCorrectionTests
     {
         var decision = StreamInterventionRuleService.Evaluate(
             "shell_exec", "{\"command\":\"rm -rf /\"}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("destructive_command"));
-        });
+        }
     }
 
     [Test]
@@ -357,11 +357,11 @@ public class StreamCorrectionTests
     {
         var decision = StreamInterventionRuleService.Evaluate(
             "shell_exec", """{"command":"export KEY=sk-ant-api03-abcdefghijklmnopqrstuvwxyz"}""");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("secret_literal"));
-        });
+        }
     }
 
     [Test]
@@ -371,12 +371,12 @@ public class StreamCorrectionTests
         var vazio = StreamInterventionRuleService.Evaluate("shell_exec", "   ");
         var benigno = StreamInterventionRuleService.Evaluate(
             "builtin_shell_exec", "{\"command\":\"echo ok\"}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(nulo.Action, Is.EqualTo(StreamInterventionAction.Pass));
             Assert.That(vazio.Action, Is.EqualTo(StreamInterventionAction.Pass));
             Assert.That(benigno.Action, Is.EqualTo(StreamInterventionAction.Pass));
-        });
+        }
     }
 
     [Test]
@@ -387,11 +387,11 @@ public class StreamCorrectionTests
             patch = "*** Begin Patch\n*** Update File: a.txt\n@@\n-a\n+b",
         });
         var decision = StreamInterventionRuleService.ObservePartial("apply_patch", args);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Wait));
             Assert.That(decision.Code, Is.EqualTo("partial_patch"));
-        });
+        }
     }
 
     [TestCase("apply_patch")]
@@ -404,11 +404,11 @@ public class StreamCorrectionTests
     {
         var decision = StreamInterventionRuleService.ObservePartial(
             tool, "{\"path\":\".env\"");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("secret_path"));
-        });
+        }
     }
 
     [Test]
@@ -423,11 +423,11 @@ public class StreamCorrectionTests
     {
         var decision = StreamInterventionRuleService.Evaluate(
             "shell_exec", "{\"command\":\"shutdown now\"}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Action, Is.EqualTo(StreamInterventionAction.Veto));
             Assert.That(decision.Code, Is.EqualTo("destructive_command"));
-        });
+        }
     }
 
     [TestCase("*** Begin Patch\n*** Add File: a.txt\n+x\n*** End Patch")]

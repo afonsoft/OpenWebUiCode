@@ -181,12 +181,12 @@ public class ChatStreamResilienceTests
 
         var body = await response.Content.ReadAsStringAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body, Does.Contain("\"error\""),
                 "stream morto do provider deveria virar evento de erro SSE");
             Assert.That(body, Does.Contain("data: [DONE]"),
                 "o evento de erro encerra o stream com [DONE]");
-        });
+        }
     }
 }

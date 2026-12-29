@@ -55,21 +55,21 @@ public class AgentsEndpointsTests
             Dictionary<string, System.Text.Json.JsonElement>>();
         var names = body!["agents"].EnumerateArray()
             .Select(a => a.GetProperty("name").GetString()).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(names, Does.Contain("code-reviewer"));
             Assert.That(names, Does.Contain("researcher"));
             Assert.That(body["workspaceOptIn"].GetBoolean(), Is.False);
-        });
+        }
         var reviewer = body["agents"].EnumerateArray()
             .First(a => a.GetProperty("name").GetString() == "code-reviewer");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reviewer.GetProperty("source").GetString(),
                 Is.EqualTo("builtin"));
             Assert.That(reviewer.GetProperty("model").GetString(),
                 Is.EqualTo("role:advisor"));
-        });
+        }
     }
 
     [Test]

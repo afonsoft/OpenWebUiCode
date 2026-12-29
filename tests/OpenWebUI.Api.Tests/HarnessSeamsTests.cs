@@ -109,7 +109,7 @@ public class HarnessSeamsTests
     [Test]
     public void Webhook_Assinatura_Errada_Ou_Ausente_Rejeita()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(WebhookSignature.Verify(
                 "segredo", "{\"a\":1}", "sha256=deadbeef"), Is.False);
@@ -118,7 +118,7 @@ public class HarnessSeamsTests
             Assert.That(WebhookSignature.Verify(
                 "segredo", "corpo adulterado",
                 Sign("segredo", "{\"a\":1}")), Is.False);
-        });
+        }
     }
 
     // ---------- RF-A2/A3: RunInterceptorRunner ----------
@@ -175,11 +175,11 @@ public class HarnessSeamsTests
             new RecordingInterceptor(10, seen),
             new RecordingInterceptor(20, seen));
         var outcome = await runner.RunToolCallAsync(Ctx(), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Vetoed, Is.False);
             Assert.That(seen, Is.EqualTo(new[] { "i10", "i20", "i30" }));
-        });
+        }
     }
 
     [Test]
@@ -190,13 +190,13 @@ public class HarnessSeamsTests
             new ThrowingInterceptor(),
             new RecordingInterceptor(99, seen));
         var outcome = await runner.RunToolCallAsync(Ctx(), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Vetoed, Is.True);
             Assert.That(outcome.VetoedBy, Is.EqualTo(nameof(ThrowingInterceptor)));
             // Fail-closed: o interceptor seguinte NÃO roda após o veto.
             Assert.That(seen, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -205,11 +205,11 @@ public class HarnessSeamsTests
         var runner = Runner(new RewriteInterceptor("{\"a\":1}"));
         var outcome = await runner.RunToolCallAsync(
             Ctx(args: "{\"a\":0}"), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Vetoed, Is.False);
             Assert.That(outcome.ArgumentsJson, Is.EqualTo("{\"a\":1}"));
-        });
+        }
     }
 
     // ---------- RF-A4: RepeatToolGuard ----------
@@ -222,13 +222,13 @@ public class HarnessSeamsTests
         var r1 = await guard.OnToolCallAsync(Ctx(), CancellationToken.None);
         var r2 = await guard.OnToolCallAsync(Ctx(), CancellationToken.None);
         var r3 = await guard.OnToolCallAsync(Ctx(), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r1.Action, Is.EqualTo(ToolCallAction.Pass));
             Assert.That(r2.Action, Is.EqualTo(ToolCallAction.Pass));
             Assert.That(r3.Action, Is.EqualTo(ToolCallAction.Veto));
             Assert.That(r3.Reason, Does.Contain("shell"));
-        });
+        }
     }
 
     [Test]
@@ -327,12 +327,12 @@ public class HarnessSeamsTests
         await db.SaveChangesAsync();
 
         var reloaded = await db.Chats.FindAsync(parent.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(teamId, Is.EqualTo(parent.Id));
             Assert.That(reloaded!.TeamId, Is.EqualTo(parent.Id));
             Assert.That(reloaded.TeamRole, Is.EqualTo("leader"));
-        });
+        }
     }
 
     [Test]
@@ -375,7 +375,7 @@ public class HarnessSeamsTests
 
         var status = await TeamService.BuildStatusAsync(
             db, teamId, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status, Is.Not.Null);
             Assert.That(status!.Members, Has.Count.EqualTo(2));
@@ -383,7 +383,7 @@ public class HarnessSeamsTests
                 status.Members.Count(m => m.Role == "leader"), Is.EqualTo(1));
             Assert.That(
                 status.Members.Count(m => m.Role == "member"), Is.EqualTo(1));
-        });
+        }
     }
 
     // ---------- RF-B2: paridade do prompt por contributors ----------
@@ -481,12 +481,12 @@ public class HarnessSeamsTests
             [new ChatCompletionMessage("user", "original")]);
 
         var outcome = await runner.RunPreStepAsync(ctx, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Rejected, Is.False);
             Assert.That(outcome.Messages.Single().Content,
                 Is.EqualTo("reescrito"));
-        });
+        }
     }
 
     private sealed class PreStepRewriteInterceptor(
@@ -532,13 +532,13 @@ public class HarnessSeamsTests
         db.Chats.Add(solo);
         await db.SaveChangesAsync();
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await TeamService.ResolveTeamIdAsync(
                 db, "chat-inexistente", CancellationToken.None), Is.Null);
             Assert.That(await TeamService.ResolveTeamIdAsync(
                 db, solo.Id, CancellationToken.None), Is.Null);
-        });
+        }
 
         // Parent apontando pra chat deletado → null (não é team).
         var orphan = NewChat("u1", parent: "pai-deletado");
@@ -573,14 +573,14 @@ public class HarnessSeamsTests
 
         var status = await TeamService.BuildStatusAsync(
             db, root.TeamId!, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status, Is.Not.Null);
             Assert.That(status!.Members, Has.Count.EqualTo(2));
             Assert.That(status.Tasks, Has.Count.EqualTo(1));
             Assert.That(status.Members.Count(m => m.ActiveRunId is not null),
                 Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -640,7 +640,7 @@ public class HarnessSeamsTests
             .TeamStatusBuiltinTool(Scopes());
         var ctx = ToolCtx(solo.Id);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((await taskTool.ExecuteAsync(
                 Args("""{"op":"list"}"""), ctx, CancellationToken.None)).Text,
@@ -652,7 +652,7 @@ public class HarnessSeamsTests
             Assert.That((await statusTool.ExecuteAsync(
                 Args("{}"), ctx, CancellationToken.None)).Text,
                 Does.Contain("não pertence"));
-        });
+        }
     }
 
     [Test]
@@ -713,11 +713,11 @@ public class HarnessSeamsTests
             Args($$"""{"op":"complete","task_id":"{{task.Id}}","result":"ok"}"""),
             ctx, CancellationToken.None);
         db.ChangeTracker.Clear();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(done.Text, Does.Contain("done"));
             Assert.That(db.TeamTasks.Single().Result, Is.EqualTo("ok"));
-        });
+        }
     }
 
     [Test]
@@ -750,13 +750,13 @@ public class HarnessSeamsTests
 
         var msgs = await db.ChatMessages
             .Where(m => m.ChatId == member.Id).ToListAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(msgs, Has.Count.EqualTo(1));
             Assert.That(msgs[0].Content, Does.Contain("[team:"));
             Assert.That(db.Notifications.Count(n =>
                 n.UserId == "u1"), Is.GreaterThan(0));
-        });
+        }
     }
 
     [Test]
@@ -780,12 +780,12 @@ public class HarnessSeamsTests
         var res = await tool.ExecuteAsync(
             Args($$"""{"to_chat_id":"{{member.Id}}","message":"steer aqui"}"""),
             ToolCtx(root.Id), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("steer"));
             Assert.That(db.ChatRunSteers.Single(s => s.RunId == run.Id)
                 .Content, Does.Contain("steer aqui"));
-        });
+        }
     }
 
     [Test]
@@ -803,12 +803,12 @@ public class HarnessSeamsTests
         var res = await tool.ExecuteAsync(
             Args($$"""{"to_chat_id":"{{estrangeiro.Id}}","message":"vaza"}"""),
             ToolCtx(root.Id), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("não é membro"));
             Assert.That(db.ChatMessages.Count(
                 m => m.ChatId == estrangeiro.Id), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -826,12 +826,12 @@ public class HarnessSeamsTests
             .TeamStatusBuiltinTool(Scopes());
         var res = await tool.ExecuteAsync(
             Args("{}"), ToolCtx(member.Id), CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("leader"));
             Assert.That(res.Text, Does.Contain("member"));
             Assert.That(res.Text, Does.Contain("t1"));
-        });
+        }
     }
 
     // ---------- RF-A1: isolamento de observers ----------
@@ -886,11 +886,11 @@ public class HarnessSeamsTests
             new AgentRunEvent("r1", "c1", "u1", "run.started", "{}"),
             CancellationToken.None);
         sw.Stop();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(seen, Is.EqualTo(new[] { "run.started" }));
             Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)));
-        });
+        }
     }
 
     private sealed class SlowObserver : IAgentRunObserver
@@ -932,13 +932,13 @@ public class HarnessSeamsTests
     [Test]
     public void Headless_IsHeadless_Detecta_Flag()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(OpenWebUI.Api.Headless.HeadlessRunner.IsHeadless(
                 ["--headless", "--prompt", "x"]), Is.True);
             Assert.That(OpenWebUI.Api.Headless.HeadlessRunner.IsHeadless(
                 ["--serve"]), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -1006,11 +1006,11 @@ public class HarnessSeamsTests
                 .Instance);
         svc.DeleteForWorkdir(workdir);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(Directory.Exists(repoDir), Is.False);
             Assert.That(Directory.Exists(filesDir), Is.False);
-        });
+        }
         Directory.Delete(root, recursive: true);
     }
 
@@ -1034,11 +1034,11 @@ public class HarnessSeamsTests
         var removed = await svc.DeleteForRunAsync(
             "u1", "run1", Path.Combine(root, "inexistente"),
             CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(removed, Is.EqualTo(runDir));
             Assert.That(Directory.Exists(runDir), Is.False);
-        });
+        }
 
         // Idempotente: run inexistente retorna null sem erro.
         var again = await svc.DeleteForRunAsync(

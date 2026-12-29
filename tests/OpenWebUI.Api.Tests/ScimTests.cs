@@ -40,11 +40,11 @@ public class ScimTests
             new ScimConfigRequest(true, "scim-secret-token"));
         cfg.EnsureSuccessStatusCode();
         var body = await cfg.Content.ReadFromJsonAsync<ScimConfigResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body!.Enabled, Is.True);
             Assert.That(body.HasToken, Is.True);
-        });
+        }
 
         _scim.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", "scim-secret-token");
@@ -112,13 +112,13 @@ public class ScimTests
         });
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
         var user = await response.Content.ReadFromJsonAsync<ScimUser>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(user!.UserName, Is.EqualTo("provisionado@scim.local"));
             Assert.That(user.DisplayName, Is.EqualTo("Usuário Provisionado"));
             Assert.That(user.Active, Is.True);
             Assert.That(user.Meta.ResourceType, Is.EqualTo("User"));
-        });
+        }
     }
 
     /// <summary>GET /Users lista com paginação e filtro userName eq.</summary>
@@ -131,11 +131,11 @@ public class ScimTests
 
         var filtered = await _scim.GetFromJsonAsync<ScimListResponse<ScimUser>>(
             "/scim/v2/Users?filter=userName%20eq%20%22provisionado%40scim.local%22");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(filtered!.TotalResults, Is.EqualTo(1));
             Assert.That(filtered.Resources[0].UserName, Is.EqualTo("provisionado@scim.local"));
-        });
+        }
     }
 
     /// <summary>PATCH active=false desativa (role pending → não autentica).</summary>
@@ -184,11 +184,11 @@ public class ScimTests
         });
         response.EnsureSuccessStatusCode();
         var user = await response.Content.ReadFromJsonAsync<ScimUser>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(user!.DisplayName, Is.EqualTo("Nome Atualizado"));
             Assert.That(user.Active, Is.True);
-        });
+        }
     }
 
     /// <summary>DELETE remove o usuário; GET subsequente retorna 404.</summary>
@@ -220,14 +220,14 @@ public class ScimTests
         });
         Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
         var group = await created.Content.ReadFromJsonAsync<ScimGroup>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(group!.DisplayName, Is.EqualTo("Time SCIM"));
             Assert.That(group.Members!.Select(m => m.Value), Does.Contain(adminId));
-        });
+        }
 
         var list = await _scim.GetFromJsonAsync<ScimListResponse<ScimGroup>>("/scim/v2/Groups");
-        Assert.That(list!.Resources.Select(g => g.Id), Does.Contain(group!.Id));
+        Assert.That(list!.Resources.Select(g => g.Id), Does.Contain(group.Id));
     }
 
     /// <summary>Desabilitar SCIM bloqueia os endpoints.</summary>

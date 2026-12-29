@@ -39,12 +39,12 @@ public class WorkspaceMentionTests
     {
         Write("README.md", "hello mention");
         var result = await WorkspaceMentionContext.BuildAsync(_dir, ["README.md"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Does.Contain("<file path=\"README.md\">"));
             Assert.That(result, Does.Contain("hello mention"));
             Assert.That(result, Does.Contain("</file>"));
-        });
+        }
     }
 
     [Test]
@@ -52,11 +52,11 @@ public class WorkspaceMentionTests
     {
         Write("big.txt", new string('a', WorkspaceMentionContext.MaxFileChars + 500));
         var result = await WorkspaceMentionContext.BuildAsync(_dir, ["big.txt"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Does.Contain("[… truncated]"));
             Assert.That(result!.Length, Is.LessThan(WorkspaceMentionContext.MaxFileChars + 300));
-        });
+        }
     }
 
     [Test]
@@ -70,14 +70,14 @@ public class WorkspaceMentionTests
 
         var result = await WorkspaceMentionContext.BuildAsync(
             _dir, ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Does.Contain("path=\"a.txt\""));
             Assert.That(result, Does.Contain("path=\"e.txt\""));
             Assert.That(result, Does.Contain("omitted").Or.Contain("truncated"),
                 "o 5º arquivo deve estourar o cap total de 64KB");
             Assert.That(result!.Length, Is.LessThan(WorkspaceMentionContext.MaxTotalChars + 600));
-        });
+        }
     }
 
     [Test]
@@ -97,13 +97,13 @@ public class WorkspaceMentionTests
 
         var result = await WorkspaceMentionContext.BuildAsync(
             _dir, ["../fora.txt", "subdir", "missing.txt", "ok.txt"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Does.Not.Contain("fora.txt"), "fora do jail → drop silencioso");
             Assert.That(result, Does.Not.Contain("subdir"), "diretório → drop");
             Assert.That(result, Does.Not.Contain("missing"), "inexistente → drop");
             Assert.That(result, Does.Contain("dentro"));
-        });
+        }
     }
 
     [Test]

@@ -44,11 +44,11 @@ public class ChatRunApprovalsTests
             approved: true, remember: false), Is.True);
         var result = await wait;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Approved, Is.True);
             Assert.That(approvals.IsPending("r1", "k1"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -62,7 +62,7 @@ public class ChatRunApprovalsTests
         Assert.That(approvals.Resolve("r1", "c1", "k1", approved: false, remember: false), Is.True);
 
         var (r1, r2, r3) = (await t1, await t2, await t3);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r1.Approved, Is.False);
             Assert.That(r1.DenialReason, Is.EqualTo(
@@ -75,7 +75,7 @@ public class ChatRunApprovalsTests
             Assert.That(r3.Approved, Is.False, "irmã 2 devia ser negada");
             Assert.That(r3.DenialReason, Is.EqualTo(
                 ChatRunApprovals.ApprovalDenialReason.Rejected));
-        });
+        }
         Assert.That(approvals.PendingChatIds(), Does.Not.Contain("c1"));
     }
 
@@ -113,13 +113,13 @@ public class ChatRunApprovalsTests
 
         approvals.Cancel("r2");
         var cancelled = await other;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cancelled.Approved, Is.False);
             // Covers RF-002/AC-04: cancelamento tem proveniência própria.
             Assert.That(cancelled.DenialReason, Is.EqualTo(
                 ChatRunApprovals.ApprovalDenialReason.Cancelled));
-        });
+        }
     }
 
     [Test]
@@ -131,12 +131,12 @@ public class ChatRunApprovalsTests
         var result = await approvals.WaitAsync("r1", "c1", "k1", "shell",
             CancellationToken.None, askedPayload: Approval("k1"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Approved, Is.False);
             Assert.That(result.DenialReason, Is.EqualTo(
                 ChatRunApprovals.ApprovalDenialReason.Timeout));
-        });
+        }
     }
 
     [Test]
@@ -150,12 +150,12 @@ public class ChatRunApprovalsTests
         var conflict = await approvals.WaitAsync("r1", "c1", "k1", "shell",
             CancellationToken.None, askedPayload: Approval("k1"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(conflict.Approved, Is.False);
             Assert.That(conflict.DenialReason, Is.EqualTo(
                 ChatRunApprovals.ApprovalDenialReason.Conflict));
-        });
+        }
         approvals.Cancel("r1");
         Assert.That((await first).DenialReason, Is.EqualTo(
             ChatRunApprovals.ApprovalDenialReason.Cancelled));
@@ -174,12 +174,12 @@ public class ChatRunApprovalsTests
         await cts.CancelAsync();
         var result = await wait;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Approved, Is.False);
             Assert.That(result.DenialReason, Is.EqualTo(
                 ChatRunApprovals.ApprovalDenialReason.Cancelled));
-        });
+        }
     }
 
     [Test]
@@ -195,14 +195,14 @@ public class ChatRunApprovalsTests
             Assert.That(metadata, Is.Not.Null);
             var names = metadata!.Value.EnumerateObject()
                 .Select(p => p.Name).ToArray();
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(names, Is.EquivalentTo(["errorCode", "errorRetryable"]));
                 Assert.That(metadata.Value.GetProperty("errorCode").GetString(),
                     Is.EqualTo(expectedCode));
                 Assert.That(metadata.Value.GetProperty("errorRetryable").GetBoolean(),
                     Is.EqualTo(expectedRetryable));
-            });
+            }
         }
 
         AssertCode(new(false, null, ChatRunApprovals.ApprovalDenialReason.Rejected),
@@ -213,14 +213,14 @@ public class ChatRunApprovalsTests
             "approval_cancelled", false);
         AssertCode(new(false, null, ChatRunApprovals.ApprovalDenialReason.Conflict),
             "approval_conflict", false);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ChatRunExecutor.ApprovalErrorMetadata(
                 new(true, null)), Is.Null);
             Assert.That(ChatRunExecutor.ApprovalErrorMetadata(
                 new(false, null)), Is.Null,
                 "denial legado sem reason não ganha metadata inventada");
-        });
+        }
     }
 
     [Test]
@@ -290,11 +290,11 @@ public class ChatRunApprovalsTests
 
         var elicit = await approvals.PendingInfoAsync("r1", "e1");
         var ask = await approvals.PendingInfoAsync("r1", "a1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(elicit!.Value.Gate, Is.EqualTo("mcp_elicitation"));
             Assert.That(ask!.Value.Gate, Is.EqualTo("ask_user"));
-        });
+        }
 
         approvals.Resolve("r1", "c1", "e1", approved: false, remember: false);
         approvals.Resolve("r1", "c1", "a1", approved: false, remember: false);

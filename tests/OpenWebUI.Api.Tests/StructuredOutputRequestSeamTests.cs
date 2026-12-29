@@ -21,13 +21,13 @@ public sealed class StructuredOutputRequestSeamTests
 
         var request = JsonSerializer.Deserialize<ChatCompletionRequest>(json);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(request, Is.Not.Null);
             Assert.That(request!.StructuredOutputSchemaJson, Is.Null);
             Assert.That(request.StructuredOutputSchemaMode, Is.Null);
             Assert.That(request.StructuredOutputExecutionMode, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -41,13 +41,13 @@ public sealed class StructuredOutputRequestSeamTests
 
         var json = JsonSerializer.Serialize(request);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json, Does.Not.Contain("structuredOutputSchemaJson"));
             Assert.That(json, Does.Not.Contain("structuredOutputSchemaMode"));
             Assert.That(json, Does.Not.Contain("structuredOutputExecutionMode"));
             Assert.That(json, Does.Not.Contain("\"type\":\"object\""));
-        });
+        }
     }
 
     [Test]
@@ -61,12 +61,12 @@ public sealed class StructuredOutputRequestSeamTests
 
         var copy = original with { Model = "fake:2" };
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(copy.StructuredOutputSchemaJson, Is.EqualTo(original.StructuredOutputSchemaJson));
             Assert.That(copy.StructuredOutputSchemaMode, Is.EqualTo("strict"));
             Assert.That(copy.StructuredOutputExecutionMode,
                 Is.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
-        });
+        }
     }
 }

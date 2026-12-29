@@ -135,7 +135,7 @@ public sealed class AgenticAnalyticsTests
         var body = await response.Content.ReadAsStringAsync();
         var json = JsonDocument.Parse(body).RootElement;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var byStatus = json.GetProperty("runsByStatus");
             Assert.That(byStatus.GetProperty("completed").GetInt32(), Is.EqualTo(1));
@@ -150,7 +150,7 @@ public sealed class AgenticAnalyticsTests
             Assert.That(json.GetProperty("approvalGatesOpened").GetInt32(), Is.EqualTo(2));
             Assert.That(json.GetProperty("compactions").GetProperty("applied").GetInt32(), Is.EqualTo(1));
             Assert.That(json.GetProperty("securityProbes").GetProperty("promptInjection").GetInt32(), Is.EqualTo(1));
-        });
+        }
         // RF-003: nenhuma substring de payload semeado aparece na resposta.
         Assert.That(body, Does.Not.Contain("payload-super-secreto-nao-pode-vazar"));
     }

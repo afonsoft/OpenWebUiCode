@@ -95,12 +95,12 @@ public class ExternalAgentEndpointsTests
         Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var list = await resp.Content
             .ReadFromJsonAsync<List<ExternalAgentStatus>>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list, Is.Not.Null.And.Not.Empty);
             Assert.That(list!.Any(a => a.Id == "claude"), Is.True);
             Assert.That(list!.All(a => a.Installed == false), Is.True); // PATH fake vazio
-        });
+        }
     }
 
     [Test]

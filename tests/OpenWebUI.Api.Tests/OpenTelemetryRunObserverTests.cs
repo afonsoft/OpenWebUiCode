@@ -34,7 +34,7 @@ public class OpenTelemetryRunObserverTests
             """{"callId":"call-1","output":"SECRET-OUTPUT","denied":false}""");
         await PublishAsync(observer, "run.completed", "{}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stopped.Select(a => a.OperationName),
                 Does.Contain("agent.tool").And.Contain("agent.run"));
@@ -48,7 +48,7 @@ public class OpenTelemetryRunObserverTests
 
             var run = stopped.Single(a => a.OperationName == "agent.run");
             Assert.That(run.GetTagItem("outcome"), Is.EqualTo("completed"));
-        });
+        }
     }
 
     [Test]
@@ -79,7 +79,7 @@ public class OpenTelemetryRunObserverTests
             """{"callId":"call-x","denied":true}""");
         await PublishAsync(observer, "run.failed", "{}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(measurements.Select(m => m.Instrument),
                 Does.Contain("openwebui.agent.runs")
@@ -92,7 +92,7 @@ public class OpenTelemetryRunObserverTests
                 Has.None.EqualTo("custom_tool_with_arbitrary_secret_name"));
             var run = measurements.Single(m => m.Instrument == "openwebui.agent.runs");
             Assert.That(run.Tags["outcome"], Is.EqualTo("failed"));
-        });
+        }
     }
 
     [Test]
@@ -148,14 +148,14 @@ public class OpenTelemetryRunObserverTests
             .Where(m => m.Instrument == "openwebui.security.events")
             .Select(m => (m.Tags["security_event"], m.Tags["decision"]))
             .ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(security, Does.Contain(("hook", "untrusted")));
             Assert.That(security, Does.Contain(("permission", "deny")));
             Assert.That(security, Does.Contain(("prompt_injection", "warning")));
             Assert.That(security.Count(s => s.Item1 == "hook"), Is.EqualTo(1),
                 "payload inválido não pode duplicar contagem nem derrubar observer");
-        });
+        }
     }
 
     [Test]

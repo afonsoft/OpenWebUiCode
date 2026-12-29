@@ -89,14 +89,14 @@ public class AttentionTests
             db, "u-att", key, "run_failed", "t2", "c1", default);
 
         var items = await AttentionService.ListAsync(db, "u-att", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items.Count(i => i.Key == key), Is.EqualTo(1));
             Assert.That(items.Single(i => i.Key == key).Kind,
                 Is.EqualTo("run_failed"));
             Assert.That(items.Single(i => i.Key == key).Title,
                 Is.EqualTo("t2"));
-        });
+        }
     }
 
     [Test]
@@ -142,7 +142,7 @@ public class AttentionTests
                 "run.failed", "{}"), default);
 
         var items = await AttentionService.ListAsync(db, "u-obs", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(items.Select(i => i.Key),
                 Is.EquivalentTo(new[] { "run:r-ok", "run:r-bad" }));
@@ -152,7 +152,7 @@ public class AttentionTests
                 Is.EqualTo("Chat Obs"));
             Assert.That(items.Single(i => i.Key == "run:r-ok").ChatId,
                 Is.EqualTo("chat-obs"));
-        });
+        }
     }
 
     // ---------- Endpoints ----------

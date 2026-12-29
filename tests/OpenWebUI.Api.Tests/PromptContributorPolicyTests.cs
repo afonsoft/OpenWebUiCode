@@ -23,7 +23,7 @@ public class PromptContributorPolicyTests
     {
         ISystemPromptContributor contributor = new StubContributor();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(contributor.ContributorId, Is.EqualTo(nameof(StubContributor)));
             Assert.That(contributor.Priority, Is.EqualTo(PromptPriority.OptionalHeuristics));
@@ -32,7 +32,7 @@ public class PromptContributorPolicyTests
             Assert.That(contributor.MaxChars, Is.EqualTo(int.MaxValue));
             Assert.That(contributor.Eviction, Is.EqualTo(PromptEvictionPolicy.OmitWholeSection));
             Assert.That(contributor.Mandatory, Is.False);
-        });
+        }
     }
 
 
@@ -61,11 +61,11 @@ public class PromptContributorPolicyTests
     [Test]
     public void Contract_NiveisBlueprint_MantemOrdinais()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That((int)PromptTrustLevel.Admin, Is.EqualTo(10));
             Assert.That((int)PromptPriority.WorkspaceInstruction, Is.EqualTo(30));
-        });
+        }
     }
 
     // Covers RF-001/AC-06: metadata estrutural é acessível em todos os
@@ -80,7 +80,7 @@ public class PromptContributorPolicyTests
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             foreach (var type in contributorTypes)
             {
@@ -94,7 +94,7 @@ public class PromptContributorPolicyTests
                 Assert.That(contributor.MinChars, Is.LessThanOrEqualTo(contributor.MaxChars),
                     type.Name);
             }
-        });
+        }
     }
 
     private static ISystemPromptContributor InstantiateMetadataOnly(Type type)
@@ -118,14 +118,14 @@ public class PromptContributorPolicyTests
     {
         ISystemPromptContributor contributor = new BaseAgentContributor();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(contributor.ContributorId, Is.EqualTo("base-agent"));
             Assert.That(contributor.Priority, Is.EqualTo(PromptPriority.SafetyInvariant));
             Assert.That(contributor.Trust, Is.EqualTo(PromptTrustLevel.System));
             Assert.That(contributor.Eviction, Is.EqualTo(PromptEvictionPolicy.NeverEvict));
             Assert.That(contributor.Mandatory, Is.True);
-        });
+        }
     }
 
 
@@ -135,7 +135,7 @@ public class PromptContributorPolicyTests
     {
         ISystemPromptContributor contributor = new InstinctContributor(null!, null!);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(contributor.ContributorId, Is.EqualTo("learned-instincts"));
             Assert.That(contributor.Priority, Is.EqualTo(PromptPriority.MemoryAndSkills));
@@ -143,7 +143,7 @@ public class PromptContributorPolicyTests
             Assert.That(contributor.Eviction,
                 Is.EqualTo(PromptEvictionPolicy.DegradeToCatalogOnly));
             Assert.That(contributor.MaxChars, Is.EqualTo(InstinctContributor.MaxBlockChars));
-        });
+        }
     }
 
     // Covers RF-001/AC-06: contrato de modo é invariante obrigatória por permissões.
@@ -152,13 +152,13 @@ public class PromptContributorPolicyTests
     {
         ISystemPromptContributor contributor = new AgentModeContributor();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(contributor.ContributorId, Is.EqualTo("agent-mode"));
             Assert.That(contributor.Priority, Is.EqualTo(PromptPriority.ActiveTaskContract));
             Assert.That(contributor.Trust, Is.EqualTo(PromptTrustLevel.System));
             Assert.That(contributor.Eviction, Is.EqualTo(PromptEvictionPolicy.NeverEvict));
             Assert.That(contributor.Mandatory, Is.True);
-        });
+        }
     }
 }

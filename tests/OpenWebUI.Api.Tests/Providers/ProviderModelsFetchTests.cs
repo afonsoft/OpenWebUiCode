@@ -70,7 +70,7 @@ public class ProviderModelsFetchTests
         var models = await NewService(http)
             .ListModelsForConnectionAsync("google", 0);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models.Select(m => m.Id),
                 Is.EqualTo(new[] { "gemini-3", "gemini-2" }));
@@ -81,7 +81,7 @@ public class ProviderModelsFetchTests
                 Is.EqualTo("https://goog.test/models"));
             Assert.That(http.Requests[0].Headers.Any(h =>
                 h.Key == "x-goog-api-key" && h.Value == "gk"), Is.True);
-        });
+        }
     }
 
     /// <summary>Anthropic: GET {base}/v1/models com x-api-key +
@@ -98,7 +98,7 @@ public class ProviderModelsFetchTests
         var models = await NewService(http)
             .ListModelsForConnectionAsync("anthropic", 0);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models.Select(m => m.Id),
                 Is.EqualTo(new[] { "claude-4" }));
@@ -109,7 +109,7 @@ public class ProviderModelsFetchTests
                 h.Key == "x-api-key" && h.Value == "ak"), Is.True);
             Assert.That(http.Requests[0].Headers.Any(h =>
                 h.Key == "anthropic-version"), Is.True);
-        });
+        }
     }
 
     /// <summary>Falha HTTP → lista vazia (provider indisponível não derruba
@@ -151,14 +151,14 @@ public class ProviderModelsFetchTests
             "{\"model\":\"sem-caps\"}]}");
         var models = await NewService(http)
             .ListModelsForConnectionAsync("ollama", 0);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(models.Select(m => m.Id),
                 Is.EqualTo(new[] { "llama3", "sem-caps" }));
             Assert.That(models[0].Capabilities,
                 Is.EqualTo(new[] { "tools", "vision" }));
             Assert.That(models[1].Capabilities, Is.Null);
-        });
+        }
 
         var httpShape = new StubHttpHandler();
         httpShape.Enqueue(HttpStatusCode.OK, "{\"erro\":\"shape inesperado\"}");

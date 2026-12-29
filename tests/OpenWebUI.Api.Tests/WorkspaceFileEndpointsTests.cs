@@ -96,7 +96,7 @@ public class WorkspaceFileEndpointsTests
             "/api/v1/workspace/repo/tree?path=&depth=1");
         Assert.That(tree, Is.Not.Null);
         var names = tree!.Entries.Select(e => e.Name).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // dirs primeiro, ordem de nome; .git da fixture é colapsado
             Assert.That(names[0], Is.EqualTo(".git"));
@@ -107,7 +107,7 @@ public class WorkspaceFileEndpointsTests
             Assert.That(tree.Entries.First(e => e.Name == "src").Collapsed, Is.False);
             Assert.That(tree.Entries.First(e => e.Name == "a.cs").Type, Is.EqualTo("file"));
             Assert.That(tree.Entries.First(e => e.Name == "a.cs").Size, Is.EqualTo(11));
-        });
+        }
     }
 
     [Test]
@@ -183,13 +183,13 @@ public class WorkspaceFileEndpointsTests
             var tree = await ctx.Client.GetFromJsonAsync<WorkspaceFileTreeResponse>(
                 "/api/v1/workspace/repo/tree?path=&depth=3");
             Assert.That(tree, Is.Not.Null);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 // o symlink aparece como dir colapsado...
                 Assert.That(tree!.Entries.First(e => e.Name == "link-out").Collapsed, Is.True);
                 // ...e nenhum filho do alvo fora do jail é listado
                 Assert.That(tree.Entries.Any(e => e.Name == "segredo.txt"), Is.False);
-            });
+            }
         }
         finally
         {
@@ -212,14 +212,14 @@ public class WorkspaceFileEndpointsTests
         Assert.That(response.Headers.ETag, Is.Not.Null);
 
         var body = await response.Content.ReadFromJsonAsync<WorkspaceFileReadResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body!.Path, Is.EqualTo("f.txt"));
             Assert.That(body.Content, Is.EqualTo("l3\nl4\nl5\nl6"));
             Assert.That(body.TotalLines, Is.EqualTo(10));
             Assert.That(body.Truncated, Is.True);
             Assert.That(body.ETag, Does.StartWith("\""));
-        });
+        }
     }
 
     [Test]
@@ -261,12 +261,12 @@ public class WorkspaceFileEndpointsTests
             new WorkspaceFileWriteRequest("novo/dir/f.txt", "conteúdo\n"));
         Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await put.Content.ReadFromJsonAsync<WorkspaceFileWriteResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body!.Ok, Is.True);
             Assert.That(body.Path, Is.EqualTo("novo/dir/f.txt"));
             Assert.That(body.ETag, Does.StartWith("\""));
-        });
+        }
         Assert.That(File.ReadAllText(Path.Join(ctx.Workdir!, "novo/dir/f.txt")),
             Is.EqualTo("conteúdo\n"));
     }
@@ -333,11 +333,11 @@ public class WorkspaceFileEndpointsTests
         var rn = await ctx.Client.PostAsJsonAsync("/api/v1/workspace/repo/rename",
             new WorkspaceFileRenameRequest("orig.txt", "novo/movido.txt"));
         Assert.That(rn.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(File.Exists(Path.Join(w, "novo/movido.txt")), Is.True);
             Assert.That(File.Exists(Path.Join(w, "orig.txt")), Is.False);
-        });
+        }
 
         // rename para destino existente → 409
         File.WriteAllText(Path.Join(w, "existe.txt"), "y\n");
@@ -833,12 +833,12 @@ public class WorkspaceFileEndpointsTests
         Assert.That(r.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await r.Content.ReadFromJsonAsync<LspCompletionResponse>();
         Assert.That(body, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body!.Available, Is.False);
             Assert.That(body.From, Is.Null);
             Assert.That(body.Items, Is.Empty);
-        });
+        }
     }
 
     /// <summary>/completion fora do jail → 400.</summary>
@@ -896,13 +896,13 @@ public class WorkspaceFileEndpointsTests
         Assert.That(rename.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await rename.Content.ReadFromJsonAsync<LspRenameResponse>();
         Assert.That(body, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body!.Available, Is.False);
             Assert.That(body.Error, Is.Null);
             Assert.That(body.ClientEdits, Is.Empty);
             Assert.That(body.FilesUpdated, Is.Empty);
-        });
+        }
 
         var vazio = await ctx.Client.PostAsJsonAsync("/api/v1/workspace/lsp/rename",
             new LspRenameRequest("a.py", 0, 0, "  ", "a.py"));
@@ -961,11 +961,11 @@ public class WorkspaceFileEndpointsTests
         Assert.That(r.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var body = await r.Content.ReadFromJsonAsync<WorkspaceFileReadResponse>();
         Assert.That(body, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body!.Path, Is.EqualTo("a.txt"));
             Assert.That(body.Content, Is.EqualTo("v1\n"));
-        });
+        }
     }
 
     /// <summary>/file-head de arquivo não trackeado (repo real, sem commit

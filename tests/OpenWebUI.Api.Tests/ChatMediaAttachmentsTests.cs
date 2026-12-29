@@ -175,7 +175,7 @@ public class ChatMediaAttachmentsTests
         var payload = JsonNode.Parse(_lastChatBody!)!;
         var userMsg = payload["messages"]!.AsArray()
             .Last(m => m?["role"]?.GetValue<string>() == "user")!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Ollama: content segue string + images[] com o base64 do arquivo.
             Assert.That(userMsg["content"]!.GetValue<string>(),
@@ -184,7 +184,7 @@ public class ChatMediaAttachmentsTests
             Assert.That(images, Has.Count.EqualTo(1));
             Assert.That(images[0]!.GetValue<string>(),
                 Is.EqualTo(Convert.ToBase64String(PngBytes)));
-        });
+        }
     }
 
     [Test]
@@ -227,14 +227,14 @@ public class ChatMediaAttachmentsTests
 
         var loaded = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{chat.Id}");
         var message = loaded!.Messages.Single(m => m.Role == "user");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(message.Files, Has.Count.EqualTo(2));
             Assert.That(message.Files![0].Id, Is.EqualTo(png.Id));
             Assert.That(message.Files[0].Type, Is.EqualTo("image"));
             Assert.That(message.Files[0].Name, Is.EqualTo("foto.png"));
             Assert.That(message.Files[1].Type, Is.EqualTo("video"));
-        });
+        }
     }
 
     [Test]

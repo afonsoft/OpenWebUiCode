@@ -297,22 +297,22 @@ public class TerminalPtyTests
 
         // Filtro por chat + metadados de binding na listagem.
         var only = manager.List("u-bind", chatId: "chat-1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(only.Select(s => s.Id),
                 Is.EquivalentTo(new[] { bound, bound2 }));
             Assert.That(only[0].Workdir, Is.EqualTo("/tmp/wt-chat1"));
             Assert.That(manager.List("u-bind"), Has.Count.EqualTo(4));
-        });
+        }
 
         // KillForChat remove só as do chat — livres e de outros chats ficam.
         var killed = await manager.KillForChatAsync("u-bind", "chat-1");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(killed, Is.EqualTo(2));
             Assert.That(manager.List("u-bind").Select(s => s.Id),
                 Is.EquivalentTo(new[] { free, otherChat }));
-        });
+        }
     }
 
     [Test]
@@ -338,13 +338,13 @@ public class TerminalPtyTests
         var list = await _client.GetFromJsonAsync<JsonElement>(
             "/api/v1/terminal/sessions?chatId=chat-inexistente-ok");
         var sessions = list.EnumerateArray().ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sessions.Any(
                 s => s.GetProperty("id").GetString() == id), Is.True);
             Assert.That(sessions[0].GetProperty("chatId").GetString(),
                 Is.EqualTo("chat-inexistente-ok"));
-        });
+        }
 
         await _client.DeleteAsync($"/api/v1/terminal/sessions/{id}");
     }
@@ -585,11 +585,11 @@ public class TerminalPtyTests
             }
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sid, Is.Not.Null);
             Assert.That(echoed.ToString(), Does.Contain(marker));
-        });
+        }
 
         if (sid is not null)
         {

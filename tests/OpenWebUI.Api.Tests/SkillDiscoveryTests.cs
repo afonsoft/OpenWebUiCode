@@ -48,12 +48,12 @@ public class SkillDiscoveryTests
     public void Scan_WorkdirVazio_SkillsVaziasECommandsBuiltin()
     {
         var scan = _svc.Scan(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scan.Skills, Is.Empty);
             Assert.That(scan.Commands, Has.Count.EqualTo(11));
             Assert.That(scan.Commands.Select(c => c.Scope), Is.All.EqualTo("builtin"));
-        });
+        }
     }
 
     [Test]
@@ -61,7 +61,7 @@ public class SkillDiscoveryTests
     {
         var scan = _svc.Scan(_dir);
         var commands = scan.Commands.Where(c => c.Scope == "builtin").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(commands.Select(c => c.Name), Is.EquivalentTo(
                 (string[])["verify", "review", "security-review", "eval-builder", "ship", "steward", "goal", "batch", "deep-research", "doctor", "init"]));
@@ -78,14 +78,14 @@ public class SkillDiscoveryTests
             Assert.That(commands.Single(c => c.Name == "doctor").Mode, Is.EqualTo("plan"));
             Assert.That(commands.Single(c => c.Name == "init").Mode, Is.EqualTo("build"));
             Assert.That(commands.Select(c => c.Body), Has.All.Not.Contains("!`"));
-        });
+        }
     }
 
     [Test]
     public void Scan_CommandPack_TemplatesCobremContratosDeSeguranca()
     {
         var commands = _svc.Scan(_dir).Commands.ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(commands["review"].Body, Does.Contain("Do not modify files"));
             Assert.That(commands["review"].Body, Does.Contain("file:line"));
@@ -116,7 +116,7 @@ public class SkillDiscoveryTests
             Assert.That(commands["init"].Body, Does.Contain("Never overwrite"));
             Assert.That(commands["init"].Body, Does.Contain("confirmation"));
             Assert.That(commands["init"].Body, Does.Contain("bind or select a repository"));
-        });
+        }
     }
 
     [Test]
@@ -125,12 +125,12 @@ public class SkillDiscoveryTests
         WriteFile(".claude/commands/review.md", "review customizado do projeto");
         var scan = _svc.Scan(_dir);
         var review = scan.Commands.Single(c => c.Name == "review");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(review.Scope, Is.EqualTo("project"));
             Assert.That(review.Body, Is.EqualTo("review customizado do projeto"));
             Assert.That(scan.Commands.Count(c => c.Name == "review"), Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -141,7 +141,7 @@ public class SkillDiscoveryTests
         var scan = _svc.Scan(_dir);
         Assert.That(scan.Skills, Has.Count.EqualTo(1));
         var s = scan.Skills[0];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(s.Name, Is.EqualTo("custom-name"));
             Assert.That(s.Description, Is.EqualTo("faz coisas"));
@@ -149,7 +149,7 @@ public class SkillDiscoveryTests
             Assert.That(s.Agent, Is.EqualTo("builder"));
             Assert.That(s.Subtask, Is.True);
             Assert.That(s.Path, Is.EqualTo(".claude/skills/minha-skill/SKILL.md"));
-        });
+        }
     }
 
     [Test]
@@ -158,11 +158,11 @@ public class SkillDiscoveryTests
         WriteFile("skills/minha/SKILL.md", "# Título da skill\n\nresto do corpo");
         var scan = _svc.Scan(_dir);
         Assert.That(scan.Skills, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scan.Skills[0].Name, Is.EqualTo("minha"));
             Assert.That(scan.Skills[0].Description, Is.EqualTo("Título da skill"));
-        });
+        }
     }
 
     [Test]
@@ -182,12 +182,12 @@ public class SkillDiscoveryTests
         WriteFile(".opencode/command/build.md", "roda o build");
         WriteFile(".claude/commands/deploy.md", "faz deploy");
         var scan = _svc.Scan(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var project = scan.Commands.Where(c => c.Scope == "project").ToList();
             Assert.That(project, Has.Count.EqualTo(2));
             Assert.That(project.Select(c => c.Name), Is.EquivalentTo(new[] { "build", "deploy" }));
-        });
+        }
     }
 
     [Test]
@@ -197,11 +197,11 @@ public class SkillDiscoveryTests
         WriteFile(".claude/skills/grande/SKILL.md", new string('x', SkillDiscoveryService.MaxFileBytes + 1));
         WriteFile(".claude/skills/ok/SKILL.md", "valida");
         var scan = _svc.Scan(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scan.Skills, Has.Count.EqualTo(1));
             Assert.That(scan.Skills[0].Name, Is.EqualTo("ok"));
-        });
+        }
     }
 
     [Test]
@@ -230,11 +230,11 @@ public class SkillDiscoveryTests
         WriteFile("skills/dup/SKILL.md", "skill body");
         WriteFile(".claude/commands/dup.md", "command body");
         var scan = _svc.Scan(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SkillDiscoveryService.Find(scan, "DUP")!.Body, Is.EqualTo("skill body"));
             Assert.That(SkillDiscoveryService.Find(scan, "inexistente"), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -244,14 +244,14 @@ public class SkillDiscoveryTests
         WriteFile("AGENTS.md", "agents primeiro");
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
         Assert.That(text, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Does.Contain("--- AGENTS.md ---"));
             Assert.That(text, Does.Contain("agents primeiro"));
             Assert.That(text, Does.Contain("--- README.md ---"));
             Assert.That(text, Does.Contain("readme aqui"));
             Assert.That(text!.IndexOf("AGENTS.md"), Is.LessThan(text.IndexOf("README.md")));
-        });
+        }
     }
 
     [Test]
@@ -261,12 +261,12 @@ public class SkillDiscoveryTests
         WriteFile(".cursor/rules/r1.md", "regra um");
         WriteFile(".cursor/rules/r2.md", "regra dois");
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Does.Contain("regra um"));
             Assert.That(text, Does.Contain("regra dois"));
             Assert.That(text!.IndexOf("regra um"), Is.LessThan(text.IndexOf("regra dois")));
-        });
+        }
     }
 
     [Test]
@@ -287,13 +287,13 @@ public class SkillDiscoveryTests
             regra fallback global
             """);
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Does.Contain("regra global"));
             Assert.That(text, Does.Not.Contain("regra dotnet"));
             Assert.That(text, Does.Contain("regra fallback global"),
                 "paths vazio/malformado permanece global para não desaparecer");
-        });
+        }
     }
 
     [Test]
@@ -321,13 +321,13 @@ public class SkillDiscoveryTests
         WriteFile(".agents/memory/licao.md", "licao aprendida");
         WriteFile(".claude/memory/nota.md", "nota do repo");
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Does.Contain("contexto harness"));
             Assert.That(text, Does.Contain("memoria do projeto"));
             Assert.That(text, Does.Not.Contain("licao aprendida"));
             Assert.That(text, Does.Not.Contain("nota do repo"));
-        });
+        }
     }
 
     [Test]
@@ -343,13 +343,13 @@ public class SkillDiscoveryTests
         Directory.CreateDirectory(Path.GetDirectoryName(link)!);
         File.CreateSymbolicLink(link, target);
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Does.Contain("conteudo unico"));
             Assert.That(
                 System.Text.RegularExpressions.Regex.Matches(text!, "conteudo unico"),
                 Has.Count.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -456,13 +456,13 @@ public class SkillDiscoveryTests
             SkillDiscoveryService.MaxProjectInstructionFileChars));
         WriteFile(".cursor/rules/r1.md", "regra um");
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Is.Not.Null);
             Assert.That(text, Does.Contain(".cursor/rules/a.md"));
             Assert.That(text, Does.Contain("[…truncated]"));
             Assert.That(text, Does.Not.Contain("regra um"));
-        });
+        }
     }
 
     [Test]
@@ -503,11 +503,11 @@ public class SkillDiscoveryTests
         WriteFile(".cursor/rules/a.md", new string('x', filler));
         WriteFile(".cursor/rules/r1.md", "regra um");
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Does.Contain("AGENTS.md"));
             Assert.That(text, Does.Not.Contain("regra um"));
-        });
+        }
     }
 
     [Test]
@@ -524,12 +524,12 @@ public class SkillDiscoveryTests
         WriteFile(".cursor/rules/a.md", new string('x', filler));
         WriteFile(".cursor/rules/r1.md", "regra um");
         var text = SkillDiscoveryService.LoadProjectInstructions(_dir);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(text, Does.Contain(".cursor/rules/r1.md"));
             Assert.That(text, Does.Contain("[…truncated]"));
             Assert.That(text, Does.Not.Contain("regra um"));
-        });
+        }
     }
 
     [Test]
@@ -572,11 +572,11 @@ public class SkillDiscoveryTests
             new BuiltinToolContext("u1", null, null, _dir, _dir),
             CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("Siga o runbook 42."));
             Assert.That(result.Text, Does.Contain("runbook"));
-        });
+        }
 
         // Skill escondida pelo overlay → mensagem de "não encontrada".
         await overlay.SetSkillDisabledAsync("u1", "runbook", disabled: true, CancellationToken.None);
@@ -606,12 +606,12 @@ public class SkillDiscoveryTests
             "---\nname: nao-vale\n\nCorpo visível inteiro.");
         var scan = _svc.Scan(_dir, includeGlobal: false);
         Assert.That(scan.Skills, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Sem frontmatter, o nome cai no fallback do diretório.
             Assert.That(scan.Skills[0].Name, Is.EqualTo("sem-fim"));
             Assert.That(scan.Skills[0].Body, Does.Contain("name: nao-vale"));
-        });
+        }
     }
 
     [Test]
@@ -620,11 +620,11 @@ public class SkillDiscoveryTests
         WriteFile(".claude/skills/mista/SKILL.md",
             "---\nlinha solta sem colon\nname: mista\nvazia:\n:outro\n---\n\nCorpo.");
         var scan = _svc.Scan(_dir, includeGlobal: false);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scan.Skills[0].Name, Is.EqualTo("mista"));
             Assert.That(scan.Skills[0].Description, Is.EqualTo("Corpo."));
-        });
+        }
     }
 
     [Test]
@@ -635,11 +635,11 @@ public class SkillDiscoveryTests
         WriteFile(".claude/skills/semcorpo/SKILL.md",
             "---\nname: semcorpo\ndescription: só meta\n---");
         var scan = _svc.Scan(_dir, includeGlobal: false);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scan.Skills[0].Name, Is.EqualTo("semcorpo"));
             Assert.That(scan.Skills[0].Description, Is.EqualTo("só meta"));
-        });
+        }
     }
 
     [Test]
@@ -673,13 +673,13 @@ public class SkillDiscoveryTests
         WriteFile(".claude/skills/st-no/SKILL.md",
             "---\nname: st-no\nsubtask: no\n---\nCorpo.");
         var scan = _svc.Scan(_dir, includeGlobal: false);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scan.Skills.Single(s => s.Name == "st-agent").Subtask, Is.True);
             Assert.That(scan.Skills.Single(s => s.Name == "st-true").Subtask, Is.True);
             Assert.That(scan.Skills.Single(s => s.Name == "sa-true").Subtask, Is.True);
             Assert.That(scan.Skills.Single(s => s.Name == "st-no").Subtask, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -692,18 +692,18 @@ public class SkillDiscoveryTests
         WriteFile(".claude/skills/ai-no/SKILL.md",
             "---\nname: ai-no\nautoinvoke: no\n---\nCorpo.");
         var scan = _svc.Scan(_dir, includeGlobal: false);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scan.Skills.Single(s => s.Name == "ai-yes").Autoinvoke, Is.True);
             Assert.That(scan.Skills.Single(s => s.Name == "ai-1").Autoinvoke, Is.True);
             Assert.That(scan.Skills.Single(s => s.Name == "ai-no").Autoinvoke, Is.False);
-        });
+        }
     }
 
     [Test]
     public void ParseAllowedTools_CsvEListaInline()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SkillDiscoveryService.ParseAllowedTools(
                 new Dictionary<string, string> { ["allowed-tools"] = "Bash, Read , 'Write'" }),
@@ -715,13 +715,13 @@ public class SkillDiscoveryTests
                 new Dictionary<string, string> { ["allowed-tools"] = " , ," }), Is.Null);
             Assert.That(SkillDiscoveryService.ParseAllowedTools(
                 new Dictionary<string, string>()), Is.Null);
-        });
+        }
     }
 
     [Test]
     public void ParseEntryContent_Remoto_UsaFallbackEFrontmatter()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Sem name no frontmatter → fallbackName; descrição da 1ª linha.
             var semNome = SkillDiscoveryService.ParseEntryContent(
@@ -737,7 +737,7 @@ public class SkillDiscoveryTests
                 "---\nname: catalogada\nsubtask: agent\n---\nCorpo.", "fb", "remote/y", "remote");
             Assert.That(comMeta!.Name, Is.EqualTo("catalogada"));
             Assert.That(comMeta.Subtask, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -748,13 +748,13 @@ public class SkillDiscoveryTests
             "---\nname: global-skill\ndescription: do home\n---\nCorpo global.");
         var scan = _svc.Scan(_dir, includeGlobal: true, home: home);
         var g = scan.Skills.SingleOrDefault(s => s.Name == "global-skill");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(g, Is.Not.Null);
             Assert.That(g!.Scope, Is.EqualTo("global"));
             // Entries globais carregam o caminho absoluto.
             Assert.That(g.Path, Does.Contain("fakehome"));
-        });
+        }
     }
 
     [Test]
@@ -785,7 +785,7 @@ public class SkillDiscoveryTests
             }}
             """);
         var cfg = SkillDiscoveryService.LoadMcpServers(_dir, home: CriaHomeVazio());
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cfg.Servers.Select(s => s.Id), Does.Contain("stdio-one"));
             Assert.That(cfg.Servers.Select(s => s.Id), Does.Contain("http-one"));
@@ -796,7 +796,7 @@ public class SkillDiscoveryTests
             var http = cfg.Servers.Single(s => s.Id == "http-one");
             Assert.That(http.Transport, Is.EqualTo("http"));
             Assert.That(http.Headers["Authorization"], Is.EqualTo("Bearer x"));
-        });
+        }
     }
 
     [Test]
@@ -809,13 +809,13 @@ public class SkillDiscoveryTests
             }}
             """);
         var cfg = SkillDiscoveryService.LoadMcpServers(_dir, home: CriaHomeVazio());
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cfg.Servers, Is.Empty);
             Assert.That(cfg.Warnings, Has.Count.EqualTo(2));
             Assert.That(cfg.Warnings[0], Does.Contain("nao-objeto"));
             Assert.That(cfg.Warnings[1], Does.Contain("sem-nada"));
-        });
+        }
     }
 
     [Test]
@@ -823,23 +823,23 @@ public class SkillDiscoveryTests
     {
         WriteFile(".agents/mcp.json", "{ json quebrado ");
         var cfg = SkillDiscoveryService.LoadMcpServers(_dir, home: CriaHomeVazio());
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cfg.Servers, Is.Empty);
             Assert.That(cfg.Warnings, Has.Count.EqualTo(1));
             Assert.That(cfg.Warnings[0], Does.Contain("inválido"));
-        });
+        }
 
         // Sem a chave mcpServers — zero servers, zero warnings.
         var dir2 = Path.Join(_dir, "w2");
         Directory.CreateDirectory(Path.Join(dir2, ".agents"));
         File.WriteAllText(Path.Join(dir2, ".agents", "mcp.json"), """{"outra":{}}""");
         var cfg2 = SkillDiscoveryService.LoadMcpServers(dir2, home: CriaHomeVazio());
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cfg2.Servers, Is.Empty);
             Assert.That(cfg2.Warnings, Is.Empty);
-        });
+        }
     }
 
     [Test]

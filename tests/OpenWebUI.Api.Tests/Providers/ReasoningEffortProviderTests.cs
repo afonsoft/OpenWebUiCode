@@ -155,11 +155,11 @@ public class ReasoningEffortProviderTests
             "claude-sonnet-4-5", "anthropic", new() { ["reasoning_effort"] = "high" }));
 
         var body = Body(http);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["thinking"]?["budget_tokens"]?.GetValue<int>(), Is.EqualTo(4096));
             Assert.That(body["reasoning_effort"], Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers AC-09/RF-003: reasoning normalizado vence um
@@ -208,7 +208,7 @@ public class ReasoningEffortProviderTests
             new() { ["reasoning_effort"] = "xhigh" }, promptSecreto));
 
         var telemetry = string.Join('\n', logger.Messages);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(telemetry, Does.Contain("degraded"));
             Assert.That(telemetry, Does.Contain("xhigh"));
@@ -217,7 +217,7 @@ public class ReasoningEffortProviderTests
             Assert.That(telemetry, Does.Not.Contain(apiKey));
             Assert.That(telemetry, Does.Not.Contain("anthropic-credencial.test"));
             Assert.That(telemetry, Does.Not.Contain("budget_tokens"));
-        });
+        }
     }
 
     /// <summary>Covers AC-09 literal: reasoning_effort inválido/dropado não
@@ -244,11 +244,11 @@ public class ReasoningEffortProviderTests
             }));
 
         var body = Body(http);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["thinking"], Is.Null);
             Assert.That(body["reasoning_effort"], Is.Null);
-        });
+        }
     }
 
 
@@ -310,11 +310,11 @@ public class ReasoningEffortProviderTests
             "gemini-2.5-flash", "google", new() { ["reasoning_effort"] = "medium" }));
 
         var cfg = Body(http)["generation_config"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cfg?["thinking_level"]?.GetValue<string>(), Is.EqualTo("medium"));
             Assert.That(cfg?["reasoning_effort"], Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-003: quando o perfil declara none explicitamente,
@@ -359,11 +359,11 @@ public class ReasoningEffortProviderTests
             "claude-3-opus", "anthropic", new() { ["reasoning_effort"] = "high" }));
 
         var body = Body(http);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["thinking"], Is.Null);
             Assert.That(body["reasoning_effort"], Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-003: thinking_budget direto sem reasoning_effort
@@ -456,11 +456,11 @@ public class ReasoningEffortProviderTests
             "qwen3:8b", "ollama", new() { ["reasoning_effort"] = "none" }));
 
         var body = Body(http);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["think"]?.GetValue<bool>(), Is.False);
             Assert.That(body["reasoning_effort"], Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-003/defesa em profundidade: mesmo se um caminho interno
@@ -483,11 +483,11 @@ public class ReasoningEffortProviderTests
             "qwen3:8b", "ollama", new() { ["reasoning_effort"] = "turbo" }));
 
         var body = Body(http);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["think"], Is.Null);
             Assert.That(body["reasoning_effort"], Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-003: no Ollama o reasoning canônico também vence
@@ -526,11 +526,11 @@ public class ReasoningEffortProviderTests
             "qwen3:8b", "ollama", new() { ["reasoning_effort"] = "low" }));
 
         var body = Body(http);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["think"]?.GetValue<bool>(), Is.True);
             Assert.That(body["reasoning_effort"], Is.Null);
-        });
+        }
     }
 
     private sealed class ListLogger : ILogger<ProviderService>

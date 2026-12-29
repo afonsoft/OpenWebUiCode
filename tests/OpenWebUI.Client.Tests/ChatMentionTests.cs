@@ -114,12 +114,12 @@ public sealed class ChatMentionTests
         option.Click();
 
         var chip = cut.WaitForElement(".mention-chip", TimeSpan.FromSeconds(3));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(chip.TextContent, Does.Contain("README.md"));
             Assert.That(textarea.GetAttribute("value") ?? "",
                 Does.Not.Contain("@read"), "token @query deve sair do input");
-        });
+        }
     }
 
     [Test]
@@ -191,13 +191,13 @@ public sealed class ChatMentionTests
             cut.FindAll(".mention-list [role=option]")
                 .Any(o => o.TextContent.Contains("zzz.txt")),
             TimeSpan.FromSeconds(5));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(
                 cut.FindAll(".mention-list [role=option]")
                     .Any(o => o.TextContent.Contains("myref")),
                 Is.False, "ref filtrada pela query @zzz não deve aparecer");
             Assert.That(refsCalls, Is.EqualTo(1), "2ª lookup deve reusar o cache de refs");
-        });
+        }
     }
 }

@@ -77,13 +77,13 @@ public class AnthropicThinkingTests
         var body = await CaptureAnthropicPayloadAsync(http,
             Req(new() { ["thinking_budget"] = 4096 }));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["thinking"]?["type"]?.GetValue<string>(),
                 Is.EqualTo("enabled"));
             Assert.That(body["thinking"]?["budget_tokens"]?.GetValue<int>(),
                 Is.EqualTo(4096));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: budget abaixo do mínimo da API clampa em
@@ -108,13 +108,13 @@ public class AnthropicThinkingTests
         var body = await CaptureAnthropicPayloadAsync(http,
             Req(new() { ["thinking_budget"] = 8192 }));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["thinking"]?["budget_tokens"]?.GetValue<int>(),
                 Is.EqualTo(8192));
             Assert.That(body["max_tokens"]?.GetValue<int>(),
                 Is.EqualTo(9216));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: max_tokens explícito acima do budget não é
@@ -130,13 +130,13 @@ public class AnthropicThinkingTests
                 ["max_tokens"] = 64000,
             }));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["thinking"]?["budget_tokens"]?.GetValue<int>(),
                 Is.EqualTo(4096));
             Assert.That(body["max_tokens"]?.GetValue<int>(),
                 Is.EqualTo(64000));
-        });
+        }
     }
 
     /// <summary>Covers RF-001: thinking_budget<=0 desliga explicitamente —

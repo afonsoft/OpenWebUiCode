@@ -64,7 +64,7 @@ public class RunAuditEndpointsTests
             await response.Content.ReadAsStringAsync());
         var audit = await response.Content.ReadFromJsonAsync<RunAuditResponse>();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(audit, Is.Not.Null);
             Assert.That(audit!.Run.Id, Is.EqualTo(run.Id));
@@ -82,7 +82,7 @@ public class RunAuditEndpointsTests
             Assert.That(audit.Events[1].CreatedAt, Is.EqualTo(12));
             Assert.That(audit.Events[0].Payload.GetProperty("step").GetInt32(), Is.EqualTo(1));
             Assert.That(audit.Events[1].Payload.GetProperty("denied").GetBoolean(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -148,13 +148,13 @@ public class RunAuditEndpointsTests
 
         Assert.That(audit, Is.Not.Null);
         var decision = audit!.Events.Single(e => e.Seq == 3);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision.Payload.GetProperty("message").GetString(),
                 Is.EqualTo(SecretScrubber.Redacted));
             Assert.That(decision.Payload.GetRawText(),
                 Does.Not.Contain("senha-do-dono"));
-        });
+        }
 
         UseToken(owner.Token);
         var ownerAudit = await _client.GetFromJsonAsync<RunAuditResponse>(
@@ -192,11 +192,11 @@ public class RunAuditEndpointsTests
 
         var audit = await _client.GetFromJsonAsync<RunAuditResponse>(
             $"/api/v1/chats/{chat.Id}/runs/{runId}/audit");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(audit!.Run.Status, Is.EqualTo(ChatRunStatus.Stopped));
             Assert.That(audit.Events, Is.Empty);
-        });
+        }
     }
 
 
@@ -224,12 +224,12 @@ public class RunAuditEndpointsTests
         var audit = await _client.GetFromJsonAsync<RunAuditResponse>(
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/audit");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(audit!.Events.Select(e => e.Seq), Is.EqualTo([1L, 2L, 3L]));
             Assert.That(audit.Events[2].Payload.ValueKind, Is.EqualTo(System.Text.Json.JsonValueKind.String));
             Assert.That(audit.Events[2].Payload.GetString(), Is.EqualTo("{broken"));
-        });
+        }
     }
 
     private async Task<ChatRun> InsertRunWithEventsAsync(string userId, string chatId)

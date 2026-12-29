@@ -114,14 +114,14 @@ public class AgentTurnGuardTests
             NewExecutor(), providers, default,
             new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(bodies, Has.Count.EqualTo(2),
                 "1ª chamada com promessa → reminder → 2ª chamada");
             Assert.That(bodies[1], Does.Contain("turn_reminder"));
             Assert.That(bodies[1], Does.Contain("I will now fix the bug"),
                 "o texto prometido entra no histórico como assistant interim");
-        });
+        }
         Assert.That(outcome, Is.Not.Null);
     }
 
@@ -158,11 +158,11 @@ public class AgentTurnGuardTests
             NewExecutor(), providers, default,
             new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(bodies, Has.Count.EqualTo(1));
             Assert.That(outcome?.FinalContent, Does.Contain("concluido"));
-        });
+        }
     }
 
     // Covers RF-005: sem callback → comportamento atual (nenhum re-prompt).

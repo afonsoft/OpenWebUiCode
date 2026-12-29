@@ -140,21 +140,21 @@ public class GroupAndSsoTests
 
         var linked = await oauth.LinkOrCreateAsync(
             "github", "gh-42", "user@test.local", "User GH");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(linked.UserId, Is.EqualTo(_user.User.Id));
             Assert.That(linked.NewUser, Is.False);
-        });
+        }
 
         var created = await oauth.LinkOrCreateAsync(
             "github", "gh-99", "novo@test.local", "Novo OAuth");
         var user = await db.Users.FindAsync(created.UserId);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(created.NewUser, Is.True);
             Assert.That(user!.Role, Is.EqualTo("user"));
             Assert.That(user.PasswordHash, Is.Empty);
-        });
+        }
 
         var accounts = await db.OAuthAccounts.ToListAsync();
         Assert.That(accounts, Has.Count.EqualTo(2));

@@ -69,11 +69,11 @@ public class PromptBudgetEnforcementTests
 
         var materialized = PromptBudgetMaterializer.Materialize(section, allocation);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(materialized, Is.EqualTo("abc "));
             Assert.That(materialized!.Length, Is.LessThanOrEqualTo(14));
-        });
+        }
     }
 
     // Covers RF-002 edge: truncamento de cauda prefere boundary de linha.
@@ -98,13 +98,13 @@ public class PromptBudgetEnforcementTests
 
         var materialized = PromptBudgetMaterializer.Materialize(section, allocation);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(materialized, Does.StartWith("012"));
             Assert.That(materialized, Does.EndWith("xyz"));
             Assert.That(materialized, Does.Contain("…"));
             Assert.That(materialized!.Length, Is.LessThanOrEqualTo(21));
-        });
+        }
     }
 
     // Covers RF-002 edge: truncamento nunca produz surrogate UTF-16 partido.
@@ -127,13 +127,13 @@ public class PromptBudgetEnforcementTests
 
         var result = PromptBudgeter.Allocate([section], 40);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Sections.Single().Decision,
                 Is.EqualTo(PromptAllocationDecision.Included));
             Assert.That(PromptBudgetMaterializer.Materialize(
                 section, result.Sections.Single()), Is.EqualTo(section.Content));
-        });
+        }
     }
 
     // Covers RF-003: fallback maior que o espaço disponível não vaza acima do
@@ -153,14 +153,14 @@ public class PromptBudgetEnforcementTests
         var result = PromptBudgeter.Allocate([mandatory, degradable], 40);
 
         var degraded = result.Sections.Single(s => s.ContributorId == degradable.ContributorId);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(degraded.Decision, Is.EqualTo(PromptAllocationDecision.Omitted));
             Assert.That(degraded.Reason,
                 Is.EqualTo(PromptAllocationReason.SemanticFallbackUnavailable));
             Assert.That(result.Sections.Sum(s => s.AllocatedChars),
                 Is.LessThanOrEqualTo(40));
-        });
+        }
     }
 
     // Covers RF-003: fallback de catálogo entra no orçamento quando o corpo
@@ -180,7 +180,7 @@ public class PromptBudgetEnforcementTests
         var result = PromptBudgeter.Allocate([mandatory, degradable], 40);
 
         var degraded = result.Sections.Single(s => s.ContributorId == degradable.ContributorId);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(PromptBudgetStatus.Ok));
             Assert.That(degraded.Decision,
@@ -188,7 +188,7 @@ public class PromptBudgetEnforcementTests
             Assert.That(degraded.AllocatedChars, Is.EqualTo(20));
             Assert.That(degraded.Reason,
                 Is.EqualTo(PromptAllocationReason.CatalogFallback));
-        });
+        }
     }
 
     // Covers RF-002/AC-03: instrução de usuário é preservada antes de
@@ -213,12 +213,12 @@ public class PromptBudgetEnforcementTests
             CancellationToken.None);
 
         var system = effective.Messages.Single(m => m.Role == "system").Content;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(system, Does.Contain(userInstruction));
             Assert.That(system, Does.Not.Contain(optional));
             Assert.That(system.Length, Is.LessThanOrEqualTo(6_400));
-        });
+        }
     }
 
     // Covers SPEC-20261226-project-instruction-budget-sections RF-003/AC-06:
@@ -248,7 +248,7 @@ public class PromptBudgetEnforcementTests
             var adequateSecond = await ChatPipeline.EnrichRequestAsync(
                 request, Usuario, deps, CancellationToken.None);
             var adequateSystem = adequateFirst.Messages.Single(m => m.Role == "system").Content;
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(adequateSystem, Is.EqualTo(
                     adequateSecond.Messages.Single(m => m.Role == "system").Content));
@@ -256,7 +256,7 @@ public class PromptBudgetEnforcementTests
                     Is.LessThan(adequateSystem.IndexOf("source=\"AGENTS.md\"", StringComparison.Ordinal)));
                 Assert.That(adequateSystem.IndexOf("source=\"AGENTS.md\"", StringComparison.Ordinal),
                     Is.LessThan(adequateSystem.IndexOf("source=\"CLAUDE.md\"", StringComparison.Ordinal)));
-            });
+            }
 
             await _config.SetAsync("context_window:fake:1:tokens", 32_000L);
             await _config.SetAsync("prompt_budget:max_share_percent", 5);
@@ -272,7 +272,7 @@ public class PromptBudgetEnforcementTests
                 .OrderBy(s => s.SectionIndex)
                 .ToList();
             var system = effective.Messages.Single(m => m.Role == "system").Content;
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(repoSections, Has.Count.EqualTo(3));
                 Assert.That(repoSections[0].Decision, Is.EqualTo(PromptAllocationDecision.Included));
@@ -282,7 +282,7 @@ public class PromptBudgetEnforcementTests
                 Assert.That(system, Does.Not.Contain("<project_instructions source=\"CLAUDE.md\">"));
                 Assert.That(System.Text.Json.JsonSerializer.Serialize(repoSections),
                     Does.Not.Contain("AGENTS.md").And.Not.Contain("CLAUDE.md"));
-            });
+            }
         }
         finally
         {
@@ -352,12 +352,12 @@ public class PromptBudgetEnforcementTests
             CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(systems, Has.Count.EqualTo(2));
             Assert.That(systems[0].Content, Is.EqualTo("STATIC"));
             Assert.That(systems[1].Content, Is.EqualTo("DYNAMIC"));
-        });
+        }
     }
 
     // Covers RF-001 edge: modelo sem override usa a janela conservadora do
@@ -373,12 +373,12 @@ public class PromptBudgetEnforcementTests
             request, Usuario, Deps(), CancellationToken.None,
             compositionDiagnostics: d => diagnostics = d);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diagnostics!.BudgetChars, Is.EqualTo(128_000));
             Assert.That(diagnostics.BudgetContextWindowTokens, Is.EqualTo(128_000));
             Assert.That(diagnostics.BudgetModelWindowKnown, Is.False);
-        });
+        }
     }
 
     // Covers RF-001/RF-002/AC-05: enforcement usa a janela configurada do
@@ -399,12 +399,12 @@ public class PromptBudgetEnforcementTests
             CancellationToken.None);
 
         var system = effective.Messages.Single(m => m.Role == "system");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(system.Content, Is.Not.EqualTo(content));
             Assert.That(system.Content.Length, Is.LessThanOrEqualTo(6_400));
             Assert.That(content.StartsWith(system.Content, StringComparison.Ordinal), Is.True);
-        });
+        }
     }
 
     // Covers RF-003/AC-06: na pipeline, corpo degradável que não cabe é
@@ -431,12 +431,12 @@ public class PromptBudgetEnforcementTests
             CancellationToken.None);
 
         var system = effective.Messages.Single(m => m.Role == "system");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(system.Content, Does.Contain(catalog));
             Assert.That(system.Content, Does.Not.Contain(full));
             Assert.That(system.Content.Length, Is.LessThanOrEqualTo(6_400));
-        });
+        }
     }
 
     // Covers RF-004/AC-07: system do request participa do budget e não é
@@ -460,12 +460,12 @@ public class PromptBudgetEnforcementTests
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
         var dynamic = systems[^1].Content;
         var total = systems.Sum(s => s.Content.Length);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(dynamic, Is.Not.EqualTo(requestSystem));
             Assert.That(dynamic.Length, Is.LessThan(requestSystem.Length));
             Assert.That(total, Is.LessThanOrEqualTo(6_400));
-        });
+        }
     }
 
     // Covers RF-004 edge: apenas o primeiro system do request é budgeted;
@@ -489,11 +489,11 @@ public class PromptBudgetEnforcementTests
             request, Usuario, Deps(), CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(systems.Select(m => m.Content), Does.Contain(secondSystem));
             Assert.That(systems.Select(m => m.Content), Does.Not.Contain(firstSystem));
-        });
+        }
     }
 
     // Covers RF-003: skills anexadas ao modelo degradam para nome/descrição
@@ -530,14 +530,14 @@ public class PromptBudgetEnforcementTests
         var full = await contributor.ContributeAsync(ctx);
         var fallback = await contributor.ContributeCatalogAsync(ctx);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(full, Has.Count.EqualTo(1));
             Assert.That(fallback, Has.Count.EqualTo(1));
             Assert.That(fallback[0], Does.Contain("reviewer"));
             Assert.That(fallback[0], Does.Contain("revisa código"));
             Assert.That(fallback[0], Does.Not.Contain("CORPO-COMPLETO-DA-SKILL"));
-        });
+        }
     }
 
     // Covers RF-001/AC-02: reserva explícita de mídia reduz o budget efetivo.
@@ -560,7 +560,7 @@ public class PromptBudgetEnforcementTests
 
         var total = effective.Messages.Where(m => m.Role == "system")
             .Sum(m => m.Content.Length);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diagnostics!.BudgetChars, Is.EqualTo(4_608));
             Assert.That(diagnostics.AllocatedChars, Is.EqualTo(4_608));
@@ -570,7 +570,7 @@ public class PromptBudgetEnforcementTests
             Assert.That(diagnostics.BudgetMediaTokens, Is.EqualTo(16_000));
             Assert.That(diagnostics.BudgetConversationReserveTokens, Is.EqualTo(4_096));
             Assert.That(total, Is.EqualTo(4_608));
-        });
+        }
     }
 
     // Covers SPEC-20261226-media-aware-prompt-reserve RF-003/AC-03:
@@ -594,12 +594,12 @@ public class PromptBudgetEnforcementTests
             request, Usuario, Deps(), CancellationToken.None,
             compositionDiagnostics: d => diagnostics = d);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(32_000));
             Assert.That(System.Text.Json.JsonSerializer.Serialize(diagnostics),
                 Does.Not.Contain("large-file").And.Not.Contain("nome-secreto-do-anexo.bin"));
-        });
+        }
     }
 
     // Covers SPEC-20261226-media-aware-prompt-reserve RF-003/AC-01:
@@ -739,12 +739,12 @@ public class PromptBudgetEnforcementTests
             request, Usuario, Deps(), CancellationToken.None,
             compositionDiagnostics: d => diagnostics = d);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diagnostics!.BudgetMediaTokens, Is.EqualTo(20_000));
             Assert.That(effective.Messages.Count(m =>
                 m is { Role: "user", Content: "" }), Is.Zero);
-        });
+        }
     }
 
     // Covers SPEC-20261226-media-aware-prompt-reserve RF-003/AC-08:
@@ -770,13 +770,13 @@ public class PromptBudgetEnforcementTests
             request, Usuario, Deps(), CancellationToken.None,
             compositionDiagnostics: d => secondDiagnostics = d);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(firstDiagnostics!.BudgetMediaTokens, Is.EqualTo(20_000));
             Assert.That(secondDiagnostics!.BudgetMediaTokens, Is.EqualTo(20_000));
             Assert.That(first.Messages.Select(m => $"{m.Role}:{m.Content}").ToArray(),
                 Is.EqualTo(second.Messages.Select(m => $"{m.Role}:{m.Content}").ToArray()));
-        });
+        }
     }
 
     // Covers RF-001/AC-02: schema de tools reservado reduz o budget efetivo.
@@ -844,13 +844,13 @@ public class PromptBudgetEnforcementTests
         var wide = await ChatPipeline.EnrichRequestAsync(
             request, Usuario, Deps(contributor), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tight.Messages.Where(m => m.Role == "system")
                 .Sum(m => m.Content.Length), Is.EqualTo(6_400));
             Assert.That(wide.Messages.Where(m => m.Role == "system")
                 .Select(m => m.Content), Does.Contain(content));
-        });
+        }
     }
 
     // Covers RF-008/AC-08: rollback por config restaura composição não-enforced.
@@ -871,14 +871,14 @@ public class PromptBudgetEnforcementTests
             request, Usuario, Deps(contributor), CancellationToken.None,
             compositionDiagnostics: d => diagnostics = d);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(effective.Messages
                 .Where(m => m.Role == "system")
                 .Select(m => m.Content), Does.Contain(content));
             Assert.That(diagnostics!.BudgetEnforced, Is.False);
             Assert.That(diagnostics.BudgetStatus, Is.Not.Null);
-        });
+        }
     }
 
     // Covers RF-002/AC-09: quando tudo cabe, conteúdo materializado é
@@ -905,7 +905,7 @@ public class PromptBudgetEnforcementTests
         var rollback = await ChatPipeline.EnrichRequestAsync(
             request, Usuario, Deps(contributor), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Messages.Where(m => m.Role == "system")
                 .Select(m => m.Content), Does.Contain(content));
@@ -919,7 +919,7 @@ public class PromptBudgetEnforcementTests
                 Is.EqualTo(secondDiagnostics.DynamicSuffixHash));
             Assert.That(firstDiagnostics.Sections.Select(s => s.Decision).ToArray(),
                 Is.EqualTo(secondDiagnostics.Sections.Select(s => s.Decision).ToArray()));
-        });
+        }
     }
 
     // Covers RF-007/AC-10: contributor dinâmico de baixa prioridade adicionado
@@ -946,14 +946,14 @@ public class PromptBudgetEnforcementTests
                     tier: PromptCacheTier.Dynamic)),
             CancellationToken.None, compositionDiagnostics: d => after = d);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(after!.StablePrefixHash, Is.EqualTo(before!.StablePrefixHash));
             Assert.That(after.Sections.First(s => s.CacheTier == PromptCacheTier.Static)
                 .ContentHash,
                 Is.EqualTo(before.Sections.First(
                     s => s.CacheTier == PromptCacheTier.Static).ContentHash));
-        });
+        }
     }
 
     // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002/AC-07/AC-08:
@@ -981,7 +981,7 @@ public class PromptBudgetEnforcementTests
         var system = effective.Messages.Single(m => m.Role == "system").Content;
         var loser = diagnostics!.Sections.Single(s => s.ContributorId == "test-10");
         var survivor = diagnostics.Sections.Single(s => s.ContributorId == "test-20");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(system.Split(duplicate).Length - 1,
                 Is.EqualTo(1));
@@ -993,7 +993,7 @@ public class PromptBudgetEnforcementTests
             Assert.That(loser.Reason, Is.EqualTo(PromptAllocationReason.DuplicateContext));
             Assert.That(System.Text.Json.JsonSerializer.Serialize(diagnostics.Sections),
                 Does.Not.Contain(duplicate).And.Not.Contain("UNIQUE-FOLLOWING-CONTEXT"));
-        });
+        }
     }
 
     // Covers RF-005 edge: metadata inválida de contributor mantém fallback
@@ -1055,12 +1055,12 @@ public class PromptBudgetEnforcementTests
         var ex = await Assert.ThrowsAsync<PromptBudgetException>(() =>
             ChatPipeline.EnrichRequestAsync(request, Usuario, Deps(contributor), CancellationToken.None));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Code, Is.EqualTo("prompt_budget_mandatory_overflow"));
             Assert.That(ex.MandatorySections, Is.GreaterThanOrEqualTo(1));
             Assert.That(ex.Message, Does.Not.Contain("MMMM"));
-        });
+        }
     }
 
     [Test]
@@ -1080,12 +1080,12 @@ public class PromptBudgetEnforcementTests
             ex.MandatorySections,
         });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(serialized, Does.Not.Contain(secretLike));
             Assert.That(ex.Code, Is.EqualTo("prompt_budget_mandatory_overflow"));
             Assert.That(ex.MandatorySections, Is.EqualTo(1));
-        });
+        }
     }
 
     private static readonly User Usuario = new() { Id = "u1", Name = "U", Email = "u@x" };

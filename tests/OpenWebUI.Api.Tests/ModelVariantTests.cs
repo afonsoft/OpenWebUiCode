@@ -55,11 +55,11 @@ public class ModelVariantTests
     public void Split_ModelComVariant_Separa()
     {
         var (baseRef, variant) = ModelVariantService.Split("claude-3#high");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(baseRef, Is.EqualTo("claude-3"));
             Assert.That(variant, Is.EqualTo("high"));
-        });
+        }
     }
 
     [Test]
@@ -90,7 +90,7 @@ public class ModelVariantTests
         var high = ModelVariantService.Resolve(meta, "high");
         var low = ModelVariantService.Resolve(meta, "low");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(high, Is.Not.Null);
             Assert.That(high!.Settings?["reasoning_effort"]?.GetValue<string>(),
@@ -101,7 +101,7 @@ public class ModelVariantTests
             Assert.That(low!.Settings?["reasoning_effort"]?.GetValue<string>(),
                 Is.EqualTo("low"));
             Assert.That(low.Headers, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -196,7 +196,7 @@ public class ModelVariantTests
     public void Aliases_MatchEListagem()
     {
         const string meta = """{"aliases":["gpt5","flagship"]}""";
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ModelVariantService.MatchesAlias(meta, "gpt5"), Is.True);
             Assert.That(ModelVariantService.MatchesAlias(meta, "GPT5"), Is.True);
@@ -204,7 +204,7 @@ public class ModelVariantTests
             Assert.That(ModelVariantService.ListAliases(meta),
                 Is.EqualTo(new[] { "gpt5", "flagship" }));
             Assert.That(ModelVariantService.ListAliases("{}"), Is.Empty);
-        });
+        }
     }
 
     // ---------- DeepMerge ----------
@@ -217,14 +217,14 @@ public class ModelVariantTests
 
         ModelVariantService.DeepMerge(target, overlay);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(target["a"]!["x"]!.GetValue<int>(), Is.EqualTo(1));
             Assert.That(target["a"]!["y"]!.GetValue<int>(), Is.EqualTo(9));
             Assert.That(target["a"]!["z"]!.GetValue<int>(), Is.EqualTo(3));
             Assert.That(target["b"]!.GetValue<int>(), Is.EqualTo(1));
             Assert.That(target["c"]!.GetValue<int>(), Is.EqualTo(4));
-        });
+        }
     }
 
     // ---------- Contributor: resolução end-to-end ----------
@@ -263,12 +263,12 @@ public class ModelVariantTests
 
         await c.ContributeAsync(ctx);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ctx.Parameters!["reasoning_effort"].ToString(), Is.EqualTo("high"));
             // Variant vence params do modelo (TryAdd posterior perde).
             Assert.That(ctx.Parameters["temperature"].ToString(), Is.EqualTo("0.9"));
-        });
+        }
     }
 
     [Test]
@@ -348,11 +348,11 @@ public class ModelVariantTests
 
         await c.ContributeAsync(ctx);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ctx.CustomModel?.Id, Is.EqualTo("m1"));
             Assert.That(ctx.Model, Is.EqualTo("m1"));
-        });
+        }
     }
 
     // Covers RF-004/policy preservation: uma duplicata pública restritiva
@@ -388,12 +388,12 @@ public class ModelVariantTests
 
         await new CustomModelContributor(db).ContributeAsync(ctx);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ctx.CustomModel?.Id, Is.EqualTo("capable"));
             Assert.That(ctx.Model, Is.EqualTo("base-real"));
             Assert.That(ctx.Parameters!["reasoning_effort"].ToString(), Is.EqualTo("high"));
-        });
+        }
     }
 
     // Covers RF-002/policy preservation: a precedência executável é
@@ -427,11 +427,11 @@ public class ModelVariantTests
         var ex = await Assert.ThrowsAsync<ModelVariantException>(
             () => new CustomModelContributor(db).ContributeAsync(ctx));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ctx.CustomModel?.Id, Is.EqualTo("direct"));
             Assert.That(ex!.Message, Does.Contain("unknown variant"));
-        });
+        }
     }
 
     [Test]
@@ -448,12 +448,12 @@ public class ModelVariantTests
 
         await c.ContributeAsync(ctx);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ctx.ExtraHeaders?["x-team"], Is.EqualTo("a"));
             Assert.That(ctx.ExtraBody?["top_k"]?.GetValue<int>(), Is.EqualTo(5));
             Assert.That(ctx.CacheFormat, Is.EqualTo("anthropic"));
-        });
+        }
     }
 
     // ---------- Provider: overlays + cache format ----------
@@ -527,7 +527,7 @@ public class ModelVariantTests
         await svc.CompleteAsync(Req("gpt", "openai"), ct: CancellationToken.None);
 
         var body = JsonNode.Parse(h.LastBody!)!.AsObject();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(h.Last!.Headers.GetValues("x-team"), Is.EqualTo(new[] { "a" }));
             Assert.That(h.Last.Headers.Authorization?.Parameter, Is.EqualTo("key"),
@@ -536,7 +536,7 @@ public class ModelVariantTests
             Assert.That(body["nested"]!["p"]!.GetValue<int>(), Is.EqualTo(1));
             Assert.That(body["temperature"]!.GetValue<double>(), Is.EqualTo(0.1));
             Assert.That(body["max_tokens"]!.GetValue<int>(), Is.EqualTo(7));
-        });
+        }
     }
 
     [Test]
@@ -574,11 +574,11 @@ public class ModelVariantTests
             }, ct: CancellationToken.None);
 
         var body = JsonNode.Parse(h.LastBody!)!.AsObject();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["nested"]!["p"]!.GetValue<int>(), Is.EqualTo(1));
             Assert.That(body["nested"]!["q"]!.GetValue<int>(), Is.EqualTo(9));
-        });
+        }
     }
 
     // ---------- RF-003: cacheFormat anthropic ----------
@@ -615,7 +615,7 @@ public class ModelVariantTests
         var tools = body["tools"]!.AsArray();
         var users = body["messages"]!.AsArray()
             .Where(m => m!["role"]!.GetValue<string>() == "user").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(
                 system[0]!["cache_control"]!["type"]!.GetValue<string>(),
@@ -632,7 +632,7 @@ public class ModelVariantTests
                 Is.EqualTo("ephemeral"));
             // Mensagens user anteriores não recebem marcador.
             Assert.That(users[0]!["content"]!.GetValue<string>(), Is.EqualTo("o1"));
-        });
+        }
     }
 
 
@@ -680,11 +680,11 @@ public class ModelVariantTests
             ct: CancellationToken.None);
 
         var body = JsonNode.Parse(h.LastBody!)!.AsObject();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["system"]![0]!["cache_control"], Is.Null);
             Assert.That(h.LastBody, Does.Not.Contain("cache_control"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-provider-cache-profiles RF-004 AC-06: lookup de
@@ -717,11 +717,11 @@ public class ModelVariantTests
         void AssertAnthropicRequest()
         {
             expectedRequests++;
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(h.Requests, Is.EqualTo(expectedRequests));
                 Assert.That(h.LastBody, Does.Not.Contain("cache_control"));
-            });
+            }
         }
 
         await svc.CompleteAsync(request, ct: CancellationToken.None);
@@ -754,12 +754,12 @@ public class ModelVariantTests
 
         var body = JsonNode.Parse(h.LastBody!)!.AsObject();
         var system = body["system"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(system[0]!["text"]!.GetValue<string>(), Is.EqualTo("sys"));
             Assert.That(system[0]!["cache_control"], Is.Null,
                 "nenhum cache_control quando OmniRoute gerencia o cache");
-        });
+        }
     }
 }
 

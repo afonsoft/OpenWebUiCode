@@ -49,11 +49,11 @@ public sealed class HookConfigLoaderTests
         WriteFile(_home, ".config/openwebui/hooks.json", HookJson());
         var hooks = HookConfigLoader.Load(null, NullLogger.Instance, _home);
         Assert.That(hooks, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hooks[0].Event, Is.EqualTo("PreToolUse"));
             Assert.That(hooks[0].Command, Is.EqualTo("echo hi"));
-        });
+        }
     }
 
     [Test]
@@ -131,11 +131,11 @@ public sealed class HookConfigLoaderTests
             """{"PreToolUse":[{"type":"command","command":"echo direto","matcher":"bash"}]}""");
         var hooks = HookConfigLoader.Load(_dir, NullLogger.Instance, _home);
         Assert.That(hooks, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hooks[0].Command, Is.EqualTo("echo direto"));
             Assert.That(hooks[0].Matcher, Is.EqualTo("bash"));
-        });
+        }
     }
 
     [Test]
@@ -173,13 +173,13 @@ public sealed class HookConfigLoaderTests
             """{"PreToolUse":[{"hooks":[{"command":"echo a","timeout":0},{"command":"echo b","timeout":999},{"command":"echo c","timeout":"abc"},{"command":"echo d","timeout":45}]}]}""");
         var hooks = HookConfigLoader.Load(_dir, NullLogger.Instance, _home);
         Assert.That(hooks, Has.Count.EqualTo(4));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hooks[0].TimeoutSeconds, Is.EqualTo(1));
             Assert.That(hooks[1].TimeoutSeconds, Is.EqualTo(300));
             Assert.That(hooks[2].TimeoutSeconds, Is.EqualTo(60));
             Assert.That(hooks[3].TimeoutSeconds, Is.EqualTo(45));
-        });
+        }
     }
 
     [Test]
@@ -191,11 +191,11 @@ public sealed class HookConfigLoaderTests
             """{"PreToolUse":[{"hooks":[{"command":"echo user"}]}]}""");
         var hooks = HookConfigLoader.Load(_dir, NullLogger.Instance, _home);
         Assert.That(hooks, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hooks[0].Command, Is.EqualTo("echo repo"));
             Assert.That(hooks[1].Command, Is.EqualTo("echo user"));
-        });
+        }
     }
 
     [Test]

@@ -13,7 +13,7 @@ public sealed class SlashConversationCommandsTests
     [Test]
     public void Registry_ExpoeAskEBtwComoConversation()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SlashConversationCommands.Items.Select(i => i.Command),
                 Is.EqualTo((string[])["ask", "btw"]));
@@ -24,7 +24,7 @@ public sealed class SlashConversationCommandsTests
             Assert.That(SlashConversationCommands.ParseCommand("/asked não"), Is.Null);
             Assert.That(SlashConversationCommands.ParseCommand("ask sem barra"), Is.Null);
             Assert.That(SlashConversationCommands.ParseCommand("  /ask indentado"), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -39,7 +39,7 @@ public sealed class SlashConversationCommandsTests
         var request = SlashConversationCommands.BuildRequest(
             "ask", "gpt-test", "qual é o resumo?", history);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(request.Model, Is.EqualTo("gpt-test"));
             Assert.That(request.Stream, Is.True);
@@ -56,7 +56,7 @@ public sealed class SlashConversationCommandsTests
                 "mensagem mais recente entra");
             Assert.That(request.Messages.Any(m => m.Content.StartsWith("m1-")), Is.False,
                 "mensagens antigas saem pelo budget");
-        });
+        }
     }
 
     [Test]
@@ -72,13 +72,13 @@ public sealed class SlashConversationCommandsTests
         var request = SlashConversationCommands.BuildRequest(
             "ask", "gpt-test", "pergunta", history);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(request.Messages.Count(m => m.Role == "system"), Is.EqualTo(1),
                 "apenas o system guardrail do /ask");
             Assert.That(request.Messages.Any(m => m.Content == "contexto"), Is.True);
             Assert.That(request.Messages.Any(m => m.Content == string.Empty), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -93,7 +93,7 @@ public sealed class SlashConversationCommandsTests
         var request = SlashConversationCommands.BuildRequest(
             "btw", "gpt-test", "pergunta lateral", history);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(request.ToolIds, Is.Null);
             Assert.That(request.Messages, Has.Count.EqualTo(2));
@@ -101,6 +101,6 @@ public sealed class SlashConversationCommandsTests
             Assert.That(request.Messages[1].Role, Is.EqualTo("user"));
             Assert.That(request.Messages[1].Content, Is.EqualTo("pergunta lateral"));
             Assert.That(request.Messages.Any(m => m.Content.Contains("segredo")), Is.False);
-        });
+        }
     }
 }

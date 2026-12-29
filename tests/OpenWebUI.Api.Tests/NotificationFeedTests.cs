@@ -114,14 +114,14 @@ public sealed class NotificationFeedTests
 
         var page1 = await _client.GetFromJsonAsync<NotificationPageResponse>(
             "/api/v1/notifications?page=1&pageSize=20");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(page1!.Items, Has.Count.EqualTo(20));
             Assert.That(page1.Total, Is.GreaterThanOrEqualTo(25));
             Assert.That(page1.Page, Is.EqualTo(1));
             // Mais recente primeiro.
             Assert.That(page1.Items[0].Title, Is.EqualTo("n24"));
-        });
+        }
 
         var page2 = await _client.GetFromJsonAsync<NotificationPageResponse>(
             "/api/v1/notifications?page=2&pageSize=20");
@@ -141,12 +141,12 @@ public sealed class NotificationFeedTests
 
         var page = await _client.GetFromJsonAsync<NotificationPageResponse>(
             "/api/v1/notifications?unread=true");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(page!.Items, Has.Count.EqualTo(2), "só não-lidas");
             Assert.That(page.Items.All(i => i.ReadAt is null), Is.True);
             Assert.That(page.Unread, Is.EqualTo(2), "badge = não-lidas do usuário");
-        });
+        }
     }
 
     [Test]

@@ -100,7 +100,7 @@ public class AgentPromptCacheTests
             default, log: logger);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(systems, Has.Count.EqualTo(1));
             Assert.That(systems[0].Content, Is.EqualTo(content));
@@ -108,7 +108,7 @@ public class AgentPromptCacheTests
                 m.Contains("prompt_budget_shadow", StringComparison.Ordinal)), Is.True);
             Assert.That(logger.Messages.Any(m => m.Contains(content, StringComparison.Ordinal)),
                 Is.False);
-        });
+        }
     }
 
 
@@ -126,11 +126,11 @@ public class AgentPromptCacheTests
             default, log: new ListLogger());
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(systems, Has.Count.EqualTo(1));
             Assert.That(systems[0].Content, Is.EqualTo("BODY"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-prompt-manifest-telemetry AC-01/AC-02/AC-03:
@@ -153,7 +153,7 @@ public class AgentPromptCacheTests
             default, compositionDiagnostics: d => repeatedDiagnostics = d);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(systems, Has.Count.EqualTo(2));
             Assert.That(systems[0].Content, Is.EqualTo("STATIC"));
@@ -170,15 +170,15 @@ public class AgentPromptCacheTests
             Assert.That(diagnostics.StablePrefixHash, Is.EqualTo(Sha256Hex("STATIC")));
             Assert.That(diagnostics.DynamicSuffixHash, Is.EqualTo(Sha256Hex("DYNAMIC")));
             Assert.That(diagnostics.Sections, Has.Count.EqualTo(2));
-        });
+        }
         var serialized = System.Text.Json.JsonSerializer.Serialize(diagnostics);
         var repeatedSerialized = System.Text.Json.JsonSerializer.Serialize(repeatedDiagnostics);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(repeatedSerialized, Is.EqualTo(serialized));
             Assert.That(serialized, Does.Not.Contain("STATIC"));
             Assert.That(serialized, Does.Not.Contain("DYNAMIC"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-prompt-manifest-telemetry AC-07: metadata inválida
@@ -196,7 +196,7 @@ public class AgentPromptCacheTests
             default, compositionDiagnostics: d => diagnostics = d);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(systems, Has.Count.EqualTo(1));
             Assert.That(systems[0].Content, Is.EqualTo("BODY"));
@@ -205,7 +205,7 @@ public class AgentPromptCacheTests
             Assert.That(diagnostics.OriginalChars, Is.Null);
             Assert.That(diagnostics.AllocatedChars, Is.Null);
             Assert.That(diagnostics.Sections, Is.Empty);
-        });
+        }
     }
 
     // Covers SPEC-20261225-prompt-manifest-telemetry edge cases: sem
@@ -226,7 +226,7 @@ public class AgentPromptCacheTests
             Deps(new StubContributor(1, "DYN", PromptCacheTier.Dynamic)),
             default, compositionDiagnostics: d => diagnostics = d);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diagnostics, Is.Not.Null);
             Assert.That(diagnostics!.StableChars, Is.Zero);
@@ -234,7 +234,7 @@ public class AgentPromptCacheTests
             Assert.That(diagnostics.DynamicChars, Is.EqualTo(8));
             Assert.That(diagnostics.DynamicSuffixHash,
                 Is.EqualTo(Sha256Hex("DYN\n\nREQ")));
-        });
+        }
     }
 
     // Covers SPEC-20261225-prompt-manifest-telemetry edge case: sem blocos
@@ -250,7 +250,7 @@ public class AgentPromptCacheTests
             request, Usuario, Deps(new EmptyContributor()), default,
             compositionDiagnostics: d => diagnostics = d);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(diagnostics, Is.Not.Null);
             Assert.That(diagnostics!.StableChars, Is.Zero);
@@ -259,7 +259,7 @@ public class AgentPromptCacheTests
             Assert.That(diagnostics.EstimatedSystemPromptTokens, Is.Zero);
             Assert.That(diagnostics.StablePrefixHash, Is.Null);
             Assert.That(diagnostics.DynamicSuffixHash, Is.Null);
-        });
+        }
     }
 
     private static string Sha256Hex(string content) =>
@@ -294,12 +294,12 @@ public class AgentPromptCacheTests
             CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(systems, Has.Count.EqualTo(2));
             Assert.That(systems[0].Content, Is.EqualTo("STATIC"));
             Assert.That(systems[1].Content, Is.EqualTo("DYNAMIC"));
-        });
+        }
     }
 
     // Covers RF-001: system do request vai ao bloco dinâmico (não invalida o prefixo).
@@ -317,13 +317,13 @@ public class AgentPromptCacheTests
             CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(systems, Has.Count.EqualTo(2));
             Assert.That(systems[0].Content, Is.EqualTo("STATIC"));
             Assert.That(systems[1].Content, Does.Contain("REQ-SYS")
                 .And.Contain("DYNAMIC"));
-        });
+        }
     }
 
     // Covers RF-003: o bloco estático é prefixo determinístico entre builds.
@@ -343,11 +343,11 @@ public class AgentPromptCacheTests
 
         var sa = a.Messages.First(m => m.Role == "system").Content;
         var sb = b.Messages.First(m => m.Role == "system").Content;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sa, Is.EqualTo(sb));
             Assert.That(sa, Does.Contain("STATIC-A").And.Contain("STATIC-B"));
-        });
+        }
     }
 
     // Covers RF-006: contribuidor dinâmico (ex.: <context_usage>) fica fora do estático.
@@ -364,11 +364,11 @@ public class AgentPromptCacheTests
             CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(systems[0].Content, Does.Not.Contain("context_usage"));
             Assert.That(systems[^1].Content, Does.Contain("context_usage"));
-        });
+        }
     }
 
     // Covers RF-005: prompt_cache:enabled=false zera o CacheFormat.
@@ -395,11 +395,11 @@ public class AgentPromptCacheTests
             request, Usuario, Deps(), CancellationToken.None);
 
         var systems = effective.Messages.Where(m => m.Role == "system").ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(systems, Has.Count.EqualTo(1));
             Assert.That(systems[0].Content, Is.Not.Null.And.Not.Empty);
-        });
+        }
     }
 
     // Covers RF-001: os contributors por-request reais declaram tier
@@ -471,7 +471,7 @@ public class AgentPromptCacheTests
             ct: CancellationToken.None);
 
         var system = JsonNode.Parse(h.LastBody!)!["system"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(system, Has.Count.EqualTo(2));
             Assert.That(system[0]!["cache_control"]!["type"]!.GetValue<string>(),
@@ -479,7 +479,7 @@ public class AgentPromptCacheTests
             Assert.That(system[0]!["text"]!.GetValue<string>(), Is.EqualTo("STATIC"));
             Assert.That(system[1]!["text"]!.GetValue<string>(), Is.EqualTo("DYNAMIC"));
             Assert.That(system[1]!["cache_control"], Is.Null);
-        });
+        }
     }
 
     // Covers RF-002 (regressão): um único bloco system → marcado como antes.

@@ -210,13 +210,13 @@ public class ReferenceEndpointsTests
                 null, null, "  main  ", "  nova desc  ", null));
         Assert.That(valued.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var valuedView = await valued.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(valuedView.GetProperty("branch").GetString(),
                 Is.EqualTo("main"));
             Assert.That(valuedView.GetProperty("description").GetString(),
                 Is.EqualTo("nova desc"));
-        });
+        }
 
         // source + branch + description atualizam e zeram LastFetchedAt
         var dir2 = Path.Join(_dir, "sub"); Directory.CreateDirectory(dir2);
@@ -226,7 +226,7 @@ public class ReferenceEndpointsTests
         Assert.That(patched.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await patched.Content.ReadAsStringAsync());
         var view = await patched.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(view.GetProperty("source").GetString(), Is.EqualTo(dir2));
             Assert.That(view.GetProperty("branch").ValueKind,
@@ -234,7 +234,7 @@ public class ReferenceEndpointsTests
             Assert.That(view.GetProperty("description").ValueKind,
                 Is.EqualTo(JsonValueKind.Null));
             Assert.That(view.GetProperty("lastFetchedAt").GetInt64(), Is.Zero);
-        });
+        }
     }
 
     [Test]

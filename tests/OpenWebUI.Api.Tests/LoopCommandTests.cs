@@ -110,7 +110,7 @@ public class LoopCommandTests
         Assert.That(outcome.Kind, Is.EqualTo("created"));
         Assert.That(outcome.IntervalMinutes, Is.EqualTo(5));
         var loop = await db.Automations.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(loop.IsSessionLoop, Is.True);
             Assert.That(loop.ActionKind, Is.EqualTo("run"));
@@ -118,7 +118,7 @@ public class LoopCommandTests
             Assert.That(loop.ScheduleKind, Is.EqualTo("interval"));
             Assert.That(loop.Enabled, Is.True);
             Assert.That(loop.NextRunAt, Is.Not.Null);
-        });
+        }
         // RF-008: confirmação persistida como mensagem de sistema no chat.
         var sys = await db.ChatMessages.SingleAsync(m => m.ChatId == "c1");
         Assert.That(sys.Role, Is.EqualTo("system"));

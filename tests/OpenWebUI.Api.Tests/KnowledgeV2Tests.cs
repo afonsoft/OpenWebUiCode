@@ -202,11 +202,11 @@ public class KnowledgeV2Tests
         var reindex = await _client.PostAsync($"/api/v1/knowledge/{collection.Id}/reindex", null);
         Assert.That(reindex.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using var body = JsonDocument.Parse(await reindex.Content.ReadAsStringAsync());
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body.RootElement.GetProperty("indexed").GetInt32(), Is.EqualTo(1));
             Assert.That(body.RootElement.GetProperty("failed").GetInt32(), Is.Zero);
-        });
+        }
     }
 
     [Test]

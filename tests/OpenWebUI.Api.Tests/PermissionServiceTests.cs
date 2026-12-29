@@ -92,11 +92,11 @@ public class PermissionServiceTests
         var membro = new GroupMember { GroupId = "g1", UserId = "u-admin", Role = "member" };
         await SeedAsync(admin, grupo, membro);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await HasAsync(admin, PermissionService.WorkspaceModels), Is.True);
             Assert.That(await HasAsync(admin, PermissionService.ChatControls), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -127,11 +127,11 @@ public class PermissionServiceTests
         var membro = new GroupMember { GroupId = "g1", UserId = "u1" };
         await SeedAsync(usuario, grupo, membro);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await HasAsync(usuario, PermissionService.WorkspaceKnowledge), Is.True);
             Assert.That(await HasAsync(usuario, PermissionService.SharingPublicChats), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -200,11 +200,11 @@ public class PermissionServiceTests
             new GroupMember { GroupId = "g1", UserId = "u1" },
             new GroupMember { GroupId = "g2", UserId = "u1" });
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await HasAsync(usuario, PermissionService.WorkspaceTools), Is.False);
             Assert.That(await HasAsync(usuario, PermissionService.WorkspaceFiles), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -245,12 +245,12 @@ public class PermissionServiceTests
         var membro = new GroupMember { GroupId = "g1", UserId = "u1" };
         await SeedAsync(usuario, grupo, membro);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await HasAsync(usuario, PermissionService.WorkspaceModels), Is.True);
             Assert.That(await HasAsync(usuario, PermissionService.SharingPublicChats), Is.True);
             Assert.That(await HasAsync(usuario, PermissionService.ChatControls), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -264,12 +264,12 @@ public class PermissionServiceTests
         var membro = new GroupMember { GroupId = "g1", UserId = "u1" };
         await SeedAsync(usuario, grupo, membro);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await HasAsync(usuario, PermissionService.WorkspaceModels), Is.False);
             Assert.That(await HasAsync(usuario, PermissionService.SharingPublicChats), Is.True);
             Assert.That(await HasAsync(usuario, PermissionService.ChatControls), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -305,11 +305,11 @@ public class PermissionServiceTests
         var membro = new GroupMember { GroupId = "g1", UserId = "u1" };
         await SeedAsync(usuario, grupo, membro);
 
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await HasAsync(usuario, "secao.inexistente"), Is.True);
             Assert.That(await HasAsync(usuario, ""), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -361,11 +361,11 @@ public class PermissionServiceTests
         var vinculo = new GroupMember { GroupId = "g1", UserId = "u1" };
 
         await SeedAsync(usuario, grupo, vinculo);
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await HasAsync(usuario, PermissionService.WorkspaceTools), Is.False);
             Assert.That(await HasAsync(usuario, PermissionService.WorkspaceModels), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -380,10 +380,10 @@ public class PermissionServiceTests
         var m2 = new GroupMember { GroupId = "g1", UserId = "u2" };
 
         await SeedAsync(u1, u2, grupo, m1, m2);
-        Assert.Multiple(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await HasAsync(u1, PermissionService.WorkspaceModels), Is.False);
             Assert.That(await HasAsync(u2, PermissionService.WorkspaceModels), Is.True);
-        });
+        }
     }
 }

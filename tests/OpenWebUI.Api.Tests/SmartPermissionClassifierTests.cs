@@ -13,7 +13,7 @@ public class SmartPermissionClassifierTests
     [Test]
     public void AlwaysAsk_CobremCategoriasCriticas()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SmartPermissionClassifier.IsAlwaysAsk(
                 "shell_exec", """{"command":"npm install x"}"""), Is.True);
@@ -29,13 +29,13 @@ public class SmartPermissionClassifierTests
                 "file_write", """{"path":".env"}"""), Is.True);
             Assert.That(SmartPermissionClassifier.IsAlwaysAsk(
                 "file_read", """{"path":"/home/u/.ssh/id_rsa"}"""), Is.True);
-        });
+        }
     }
 
     [Test]
     public void AlwaysAsk_NaoPegaComandosSeguros()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SmartPermissionClassifier.IsAlwaysAsk(
                 "shell_exec", """{"command":"dotnet build"}"""), Is.False);
@@ -45,7 +45,7 @@ public class SmartPermissionClassifierTests
                 "file_glob", """{"pattern":"*.cs"}"""), Is.False);
             Assert.That(SmartPermissionClassifier.IsAlwaysAsk(
                 "shell_exec", """{"command":"git status"}"""), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -61,7 +61,7 @@ public class SmartPermissionClassifierTests
         // Diferença estrutural (não-whitespace) → hash diferente
         var d = SmartPermissionClassifier.FingerprintOf(
             "shell_exec", "{ \"command\": \"dotnet build\" }");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(a, Is.EqualTo(b),
                 "whitespace runs colapsados = mesmo hash");
@@ -69,13 +69,13 @@ public class SmartPermissionClassifierTests
                 "ação diferente = hash diferente");
             Assert.That(a, Is.Not.EqualTo(d),
                 "diferença estrutural = hash diferente");
-        });
+        }
     }
 
     [Test]
     public void Parse_JsonEstrito_VariantesEDesvios()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(SmartPermissionClassifier.Parse(
                 """{"decision":"allow","reason":"safe"}""",
@@ -97,7 +97,7 @@ public class SmartPermissionClassifierTests
             Assert.That(SmartPermissionClassifier.Parse(
                 """verdict: {"decision":"allow","reason":"ok"} done""",
                 "fp", "m", 1).Decision, Is.EqualTo("allow"));
-        });
+        }
     }
 
     [Test]

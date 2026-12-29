@@ -107,7 +107,7 @@ public class ChatLifecycleTests
         {
             var meta = await db.ChatArchiveMetas
                 .FirstOrDefaultAsync(m => m.ChatId == chatId);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(meta, Is.Not.Null);
                 Assert.That(meta!.Status, Is.EqualTo("archived"));
@@ -116,7 +116,7 @@ public class ChatLifecycleTests
                 Assert.That(
                     db.ChatMessages.Count(m => m.ChatId == chatId),
                     Is.Zero, "histórico pesado deve ser purgado");
-            });
+            }
         }
 
         var unarchive = await _client.PostAsync(
@@ -125,7 +125,7 @@ public class ChatLifecycleTests
         var body = JsonDocument.Parse(
             await unarchive.Content.ReadAsStringAsync()).RootElement;
         var messages = body.GetProperty("messages").EnumerateArray().ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body.GetProperty("archived").GetBoolean(), Is.False);
             Assert.That(messages, Has.Count.EqualTo(1));
@@ -133,7 +133,7 @@ public class ChatLifecycleTests
                 Is.EqualTo("compaction"));
             Assert.That(messages[0].GetProperty("content").GetString(),
                 Is.Not.Null.And.Not.Empty);
-        });
+        }
     }
 
     // Covers RF-004+RF-005: delete grava meta deleted (mantém métricas);
@@ -164,7 +164,7 @@ public class ChatLifecycleTests
 
         await using (var db = CreateDb())
         {
-            Assert.Multiple(async () =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(await db.Chats.AnyAsync(c => c.Id == chatId),
                     Is.False);
@@ -177,7 +177,7 @@ public class ChatLifecycleTests
                 Assert.That(await db.RunUsageRecords
                         .CountAsync(r => r.ChatId == chatId),
                     Is.EqualTo(1), "métricas devem ser preservadas");
-            });
+            }
         }
 
         UseToken(_admin.Token);
@@ -188,13 +188,13 @@ public class ChatLifecycleTests
         var row = topChats.FirstOrDefault(c =>
             c.GetProperty("chatId").GetString() == chatId);
         Assert.That(row.ValueKind, Is.Not.EqualTo(JsonValueKind.Undefined));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(row.GetProperty("status").GetString(),
                 Is.EqualTo("deleted"));
             Assert.That(row.GetProperty("title").GetString(),
                 Is.EqualTo("Chat para deletar"));
-        });
+        }
 
         var lifecycle = await _client.GetAsync(
             $"/api/v1/admin/chats/{chatId}/lifecycle");
@@ -202,7 +202,7 @@ public class ChatLifecycleTests
             await lifecycle.Content.ReadAsStringAsync());
         var lc = JsonDocument.Parse(await lifecycle.Content
             .ReadAsStringAsync()).RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lc.GetProperty("status").GetString(),
                 Is.EqualTo("deleted"));
@@ -211,7 +211,7 @@ public class ChatLifecycleTests
             Assert.That(lc.GetProperty("runs").GetInt32(), Is.EqualTo(1));
             Assert.That(lc.GetProperty("costUsd").GetDouble(),
                 Is.EqualTo(0.42).Within(1e-6));
-        });
+        }
     }
 
     // Covers AC: chat vivo segue com status active e o endpoint de
@@ -228,7 +228,7 @@ public class ChatLifecycleTests
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var lc = JsonDocument.Parse(await res.Content
             .ReadAsStringAsync()).RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(lc.GetProperty("status").GetString(),
                 Is.EqualTo("active"));
@@ -236,7 +236,7 @@ public class ChatLifecycleTests
                 Is.EqualTo("Chat ativo"));
             Assert.That(lc.GetProperty("summary").ValueKind,
                 Is.EqualTo(JsonValueKind.Null));
-        });
+        }
 
         UseToken(_user.Token);
         var forbidden = await _client.GetAsync(

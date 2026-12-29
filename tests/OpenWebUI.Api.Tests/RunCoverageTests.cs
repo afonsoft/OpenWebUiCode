@@ -414,13 +414,13 @@ public class RunCoverageTests
             .Where(m => m.ChatId == chat.Id && m.Role == "assistant")
             .ToListAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
             Assert.That(assistant, Has.Count.EqualTo(1));
             Assert.That(assistant[0].Content, Does.Contain("⚠️"));
             Assert.That(assistant[0].Content, Does.Contain(run.Error!));
-        });
+        }
     }
 
     [Test]
@@ -451,12 +451,12 @@ public class RunCoverageTests
             _chatFailBody = null;
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed));
             Assert.That(run.Error, Does.Contain("400"));
             Assert.That(run.Error, Does.Contain("cheaperinference 400 quota"));
-        });
+        }
     }
 
     // Covers SPEC-20261225-prompt-budget-enforcement RF-006/AC-05:
@@ -489,14 +489,14 @@ public class RunCoverageTests
         using var response = await _client.GetAsync(
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/stream?lastSeq=0");
         var body = await response.Content.ReadAsStringAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo("failed"));
             Assert.That(run.Error, Does.Not.Contain("oi"));
             Assert.That(body, Does.Contain(
                 "\"errorCode\":\"prompt_budget_mandatory_overflow\""));
             Assert.That(body, Does.Contain("\"errorRetryable\":false"));
-        });
+        }
     }
 
     [Test]
@@ -514,7 +514,7 @@ public class RunCoverageTests
     [Test]
     public void IsProviderFailure_ContextOverflow_ElegivelParaFallback()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(OpenWebUI.Api.Runs.ChatRunExecutor.IsProviderFailure(
                 new InvalidOperationException(
@@ -523,7 +523,7 @@ public class RunCoverageTests
             Assert.That(OpenWebUI.Api.Runs.ChatRunExecutor.IsProviderFailure(
                 new InvalidOperationException("bug interno qualquer")),
                 Is.False);
-        });
+        }
     }
 
     [Test]
@@ -533,11 +533,11 @@ public class RunCoverageTests
             new ProviderHttpException(
                 HttpStatusCode.BadGateway, null, null));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(detail, Does.Contain("502"));
             Assert.That(detail, Does.Not.Contain("—"));
-        });
+        }
     }
 
     [Test]
@@ -548,11 +548,11 @@ public class RunCoverageTests
                 HttpStatusCode.BadRequest, null,
                 "{\"error\":{\"message\":\"combo exhausted: cheaperinference 400\"}}"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(detail, Does.Contain("400"));
             Assert.That(detail, Does.Contain("combo exhausted: cheaperinference 400"));
-        });
+        }
     }
 
     [Test]
@@ -574,11 +574,11 @@ public class RunCoverageTests
                 HttpStatusCode.InternalServerError, null,
                 "upstream\n\tfora   do ar"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(detail, Does.Contain("500"));
             Assert.That(detail, Does.Contain("upstream fora do ar"));
-        });
+        }
     }
 
     [Test]
@@ -726,11 +726,11 @@ public class RunCoverageTests
                 $"chat:{chat.Id}:compaction:pending", null, CancellationToken.None);
             var state = await cfg.GetAsync<JsonElement?>(
                 $"chat:{chat.Id}:compaction", null, CancellationToken.None);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(pend, Is.Null);
                 Assert.That(state, Is.Not.Null);
-            });
+            }
         }
         finally
         {
@@ -1142,7 +1142,7 @@ public class RunCoverageTests
 
         var toolNames = _completionToolNames.FirstOrDefault(names => names.Length > 0);
         Assert.That(toolNames, Is.Not.Null, "completion inicial não anunciou tools");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(toolNames, Does.Contain("builtin_delegate_task"));
             Assert.That(toolNames, Does.Contain("builtin_review_context"));
@@ -1151,7 +1151,7 @@ public class RunCoverageTests
             Assert.That(toolNames, Does.Not.Contain("builtin_team_status"));
             Assert.That(toolNames, Does.Not.Contain("builtin_agent_catalog"));
             Assert.That(toolNames, Does.Not.Contain("builtin_todo_write"));
-        });
+        }
     }
 
     // Toda a cadeia falha → a run termina failed com erro de provedor.
@@ -1240,13 +1240,13 @@ public class RunCoverageTests
             var run = await ExecutarDiretoAsync(
                 chat.Id, auth.User.Id, requestJson,
                 runModel: model, inheritedMaxTier: 0);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Failed), model);
                 Assert.That(run.Error, Does.Contain("no_model_in_tier"), model);
                 Assert.That(run.Error, Does.Contain("gpt-mock-2"), model);
                 Assert.That(CompletionRequestCount(), Is.EqualTo(completionsBefore), model);
-            });
+            }
         }
     }
 
@@ -1359,11 +1359,11 @@ public class RunCoverageTests
         var bodies = _completionBodies.ToArray()
             .Where(body => TryReadModel(body) is "gpt-mock-bad" or "gpt-mock-2")
             .TakeLast(2).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.Status, Is.EqualTo(ChatRunStatus.Completed), run.Error);
             Assert.That(bodies, Has.Length.EqualTo(2));
-        });
+        }
         using var first = JsonDocument.Parse(bodies[0]);
         using var second = JsonDocument.Parse(bodies[1]);
         var firstReasoning = first.RootElement.GetProperty("reasoning_effort").GetString();
@@ -1371,7 +1371,7 @@ public class RunCoverageTests
         var secondReasoning = second.RootElement.GetProperty("reasoning_effort").GetString();
         var secondResponseFormat = second.RootElement.GetProperty("response_format")
             .GetProperty("type").GetString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(TryReadModel(bodies[0]), Is.EqualTo("gpt-mock-bad"));
             Assert.That(firstReasoning, Is.EqualTo("low"));
@@ -1379,7 +1379,7 @@ public class RunCoverageTests
             Assert.That(TryReadModel(bodies[1]), Is.EqualTo("gpt-mock-2"));
             Assert.That(secondReasoning, Is.EqualTo("high"));
             Assert.That(secondResponseFormat, Is.EqualTo("json_schema"));
-        });
+        }
     }
 
     // Covers RF-003/AC-001: HTTP 400 é permanente e não queima o próximo
@@ -1653,12 +1653,12 @@ public class RunCoverageTests
         broadcaster.Publish("r", "data: b");
 
         var (primeira, aberta1) = broadcaster.GetEventsSince("r", 0);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(primeira.Select(e => e.Payload),
                 Is.EqualTo(["data: a", "data: b"]));
             Assert.That(aberta1, Is.False);
-        });
+        }
 
         var (resto, _) = broadcaster.GetEventsSince("r", primeira[^1].Seq);
         Assert.That(resto, Is.Empty);
@@ -1669,11 +1669,11 @@ public class RunCoverageTests
 
         // Run sem stream (nenhum publish / backlog descartado): vazio+aberto.
         var (vazio, closedVazio) = broadcaster.GetEventsSince("outra", 0);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(vazio, Is.Empty);
             Assert.That(closedVazio, Is.False);
-        });
+        }
     }
 
     private async Task<string> DbChatRunIdAsync(string chatId)

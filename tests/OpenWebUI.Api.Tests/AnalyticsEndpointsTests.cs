@@ -84,14 +84,14 @@ public class AnalyticsEndpointsTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var analytics = (await response.Content.ReadFromJsonAsync<AnalyticsResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(analytics.Users.Total, Is.GreaterThanOrEqualTo(2));
             Assert.That(analytics.Series.Messages, Has.Count.EqualTo(30));
             Assert.That(analytics.Series.Chats, Has.Count.EqualTo(30));
             Assert.That(analytics.Series.Messages.Sum(d => d.Count), Is.GreaterThanOrEqualTo(2));
             Assert.That(analytics.Models.Any(m => m.Model == "m1"), Is.True);
-        });
+        }
     }
 
     [Test]

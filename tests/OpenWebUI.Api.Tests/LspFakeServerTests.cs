@@ -317,7 +317,7 @@ public class LspFakeServerTests
         var response = await _client.PostAsJsonAsync("/api/v1/workspace/lsp/completion",
             new LspPosRequest("app.py", 0, 3));
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
             var items = json.GetProperty("items");
@@ -328,7 +328,7 @@ public class LspFakeServerTests
             // from vem do textEdit.range.start (0,0).
             Assert.That(json.GetProperty("from").GetProperty("line").GetInt32(), Is.Zero);
             Assert.That(json.GetProperty("from").GetProperty("col").GetInt32(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -338,11 +338,11 @@ public class LspFakeServerTests
         var response = await _client.PostAsJsonAsync("/api/v1/workspace/lsp/completion",
             new LspPosRequest("app.py", 0, 3));
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.False);
             Assert.That(json.GetProperty("items").GetArrayLength(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -364,14 +364,14 @@ public class LspFakeServerTests
         var response = await _client.GetAsync(
             "/api/v1/workspace/lsp/definition?path=app.py&line=0&col=3");
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
             var locs = json.GetProperty("locations");
             Assert.That(locs.GetArrayLength(), Is.EqualTo(1));
             Assert.That(locs[0].GetProperty("path").GetString(), Is.EqualTo("defs.py"));
             Assert.That(locs[0].GetProperty("range").GetProperty("line").GetInt32(), Is.EqualTo(4));
-        });
+        }
     }
 
     [Test]
@@ -382,13 +382,13 @@ public class LspFakeServerTests
         var response = await _client.GetAsync(
             "/api/v1/workspace/lsp/references?path=app.py&line=0&col=3");
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
             var locs = json.GetProperty("locations");
             // file:///etc/passwd é descartado pelo RelPath (fora do jail).
             Assert.That(locs.GetArrayLength(), Is.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -411,7 +411,7 @@ public class LspFakeServerTests
         var response = await _client.PostAsJsonAsync("/api/v1/workspace/lsp/rename",
             new LspRenameRequest("app.py", 0, 1, "beta", "app.py"));
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
             var edits = json.GetProperty("clientEdits");
@@ -420,7 +420,7 @@ public class LspFakeServerTests
             Assert.That(edits[0].GetProperty("edits")[0]
                 .GetProperty("newText").GetString(), Is.EqualTo("beta"));
             Assert.That(json.GetProperty("filesUpdated")[0].GetString(), Is.EqualTo("other.py"));
-        });
+        }
         // other.py (não-ativo) foi reescrito no disco pelo endpoint.
         var disk = await File.ReadAllTextAsync(Path.Join(WorkdirOf(uid), "other.py"));
         Assert.That(disk, Is.EqualTo("beta\n"));
@@ -434,11 +434,11 @@ public class LspFakeServerTests
         var response = await _client.PostAsJsonAsync("/api/v1/workspace/lsp/rename",
             new LspRenameRequest("app.py", 0, 1, "  ", "app.py"));
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.False);
             Assert.That(json.GetProperty("error").GetString(), Is.EqualTo("Nome vazio."));
-        });
+        }
     }
 
     // ---------- format / symbols / hover / diagnostics ----------
@@ -451,12 +451,12 @@ public class LspFakeServerTests
         var response = await _client.PostAsJsonAsync("/api/v1/workspace/lsp/format",
             new LspFormatRequest("app.py"));
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
             Assert.That(json.GetProperty("changed").GetBoolean(), Is.True);
             Assert.That(json.GetProperty("text").GetString(), Is.EqualTo("# formatted\n"));
-        });
+        }
     }
 
     [Test]
@@ -466,7 +466,7 @@ public class LspFakeServerTests
         await OpenDocAsync();
         var response = await _client.GetAsync("/api/v1/workspace/lsp/symbols?path=app.py");
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
             var items = json.GetProperty("symbols");
@@ -475,7 +475,7 @@ public class LspFakeServerTests
             Assert.That(items[0].GetProperty("depth").GetInt32(), Is.Zero);
             Assert.That(items[1].GetProperty("name").GetString(), Is.EqualTo("inner"));
             Assert.That(items[1].GetProperty("depth").GetInt32(), Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -497,12 +497,12 @@ public class LspFakeServerTests
         await Task.Delay(400);
         var response = await _client.GetAsync("/api/v1/workspace/lsp/diagnostics?path=app.py");
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var items = json.GetProperty("diagnostics");
             Assert.That(items.GetArrayLength(), Is.GreaterThanOrEqualTo(1));
             Assert.That(items[0].GetProperty("message").GetString(), Is.EqualTo("fake warning"));
-        });
+        }
     }
 
     // ---------- ramos extras (degrade/validação) ----------
@@ -563,12 +563,12 @@ public class LspFakeServerTests
         var response = await _client.PostAsJsonAsync("/api/v1/workspace/lsp/rename",
             new LspRenameRequest("app.py", 0, 1, "beta", null));
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
             Assert.That(json.GetProperty("clientEdits").GetArrayLength(), Is.Zero);
             Assert.That(json.GetProperty("filesUpdated").GetArrayLength(), Is.EqualTo(2));
-        });
+        }
         var disk = await File.ReadAllTextAsync(Path.Join(WorkdirOf(uid), "other.py"));
         Assert.That(disk, Is.EqualTo("beta\n"));
     }
@@ -624,7 +624,7 @@ public class LspFakeServerTests
         var items = json.GetProperty("items").EnumerateArray().ToArray();
         Assert.That(items.Length, Is.EqualTo(25));
         var tipos = items.Select(i => i.GetProperty("type").GetString()).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tipos[0], Is.Null);              // kind 1 → default null
             Assert.That(tipos[2], Is.EqualTo("function")); // kind 3
@@ -634,7 +634,7 @@ public class LspFakeServerTests
             Assert.That(tipos[14], Is.EqualTo("text"));    // kind 15
             Assert.That(tipos[23], Is.EqualTo("type"));    // kind 24
             Assert.That(tipos[24], Is.EqualTo("keyword")); // kind 25
-        });
+        }
     }
 
     [Test]
@@ -646,12 +646,12 @@ public class LspFakeServerTests
             new LspPosRequest("app.py", 5, 5));
         var json = await ReadJsonAsync(response);
         var from = json.GetProperty("from");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(from.GetProperty("line").GetInt32(), Is.EqualTo(5));
             Assert.That(from.GetProperty("col").GetInt32(), Is.EqualTo(4));
             Assert.That(json.GetProperty("items").GetArrayLength(), Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -663,12 +663,12 @@ public class LspFakeServerTests
             "/api/v1/workspace/lsp/definition?path=app.py&line=0&col=999");
         var json = await ReadJsonAsync(response);
         var loc = json.GetProperty("locations").EnumerateArray().ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
             Assert.That(loc.Length, Is.EqualTo(1));
             Assert.That(loc[0].GetProperty("path").GetString(), Is.EqualTo("defs.py"));
-        });
+        }
     }
 
     [Test]
@@ -679,11 +679,11 @@ public class LspFakeServerTests
         var response = await _client.PostAsJsonAsync("/api/v1/workspace/lsp/rename",
             new LspRenameRequest("app.py", 0, 1, "docchanges", "app.py"));
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
             Assert.That(json.GetProperty("filesUpdated").GetArrayLength(), Is.EqualTo(1));
-        });
+        }
         var disk = await File.ReadAllTextAsync(Path.Join(WorkdirOf(uid), "other.py"));
         Assert.That(disk, Is.EqualTo("beta\n"));
     }
@@ -696,11 +696,11 @@ public class LspFakeServerTests
         var response = await _client.PostAsJsonAsync("/api/v1/workspace/lsp/rename",
             new LspRenameRequest("app.py", 0, 1, "docchanges+ops", "app.py"));
         var json = await ReadJsonAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
             Assert.That(json.GetProperty("filesUpdated").GetArrayLength(), Is.EqualTo(1));
-        });
+        }
         var disk = await File.ReadAllTextAsync(Path.Join(WorkdirOf(uid), "other.py"));
         Assert.That(disk, Is.EqualTo("beta\n"));
         Assert.That(File.Exists(Path.Join(WorkdirOf(uid), "created.py")), Is.False);
@@ -715,12 +715,12 @@ public class LspFakeServerTests
         var response = await _client.GetAsync("/api/v1/workspace/lsp/symbols?path=syminfo.py");
         var json = await ReadJsonAsync(response);
         var symbols = json.GetProperty("symbols").EnumerateArray().ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(json.GetProperty("available").GetBoolean(), Is.True);
             Assert.That(symbols.Length, Is.EqualTo(2));
             Assert.That(symbols[0].GetProperty("name").GetString(), Is.EqualTo("flat1"));
-        });
+        }
     }
 
     [Test]

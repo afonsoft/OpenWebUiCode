@@ -20,11 +20,11 @@ public class ChatMessageFileModelDocTests
     public void DocKind_Markdown_PorExtensaoOuMime(string name, string? contentType)
     {
         var f = File(name, contentType);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(f.DocKind, Is.EqualTo("markdown"));
             Assert.That(f.IsDoc, Is.True);
-        });
+        }
     }
 
     [TestCase("app.log", null)]
@@ -37,11 +37,11 @@ public class ChatMessageFileModelDocTests
     public void DocKind_Text_PorExtensaoOuMimeTexto(string name, string? contentType)
     {
         var f = File(name, contentType);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(f.DocKind, Is.EqualTo("text"));
             Assert.That(f.IsDoc, Is.True);
-        });
+        }
     }
 
     [TestCase("foto.png", "image/png")]
@@ -52,11 +52,11 @@ public class ChatMessageFileModelDocTests
     public void DocKind_Null_ParaBinariosENaoTexto(string name, string? contentType)
     {
         var f = File(name, contentType);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(f.DocKind, Is.Null);
             Assert.That(f.IsDoc, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -65,10 +65,10 @@ public class ChatMessageFileModelDocTests
         // image/video resolvem pelo pipeline de mídia — nunca viram doc.
         var img = new ChatMessageFileModel("f2", "x.md", "image/png", 1, "image");
         var vid = new ChatMessageFileModel("f3", "x.txt", "video/mp4", 1, "video");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(img.IsDoc, Is.False);
             Assert.That(vid.IsDoc, Is.False);
-        });
+        }
     }
 }

@@ -187,13 +187,13 @@ public class ChatRunEndpointsTests
             "/api/v1/chats/runs");
         Assert.That(runs, Is.Not.Null);
         var mine = runs!.Where(r => r.Id == r1.Id || r.Id == r2.Id).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(mine, Has.Count.EqualTo(2), "faltou run na lista consolidada");
             Assert.That(mine.All(r => r.ChatTitle == "Chat runs"), Is.True);
             Assert.That(mine.Any(r => r.ChatId == c1.Id && r.Id == r1.Id), Is.True);
             Assert.That(mine.Any(r => r.ChatId == c2.Id && r.Id == r2.Id), Is.True);
-        });
+        }
 
         // Isolamento: outro usuário não vê as runs do primeiro.
         var outro = await SignUpAsync("RC2", "rc2@runs.local");
@@ -222,22 +222,22 @@ public class ChatRunEndpointsTests
                 OutputSchema: schemaDoc.RootElement.Clone(),
                 SchemaMode: "strict"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        });
+        }
         var body = await response.Content.ReadAsStringAsync();
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var messageCount = await db.ChatMessages.CountAsync(m => m.ChatId == chat.Id);
         var runCount = await db.ChatRuns.CountAsync(r => r.ChatId == chat.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body, Does.Contain("output_schema_invalid"));
             Assert.That(body, Does.Not.Contain("example.invalid"));
             Assert.That(messageCount, Is.Zero);
             Assert.That(runCount, Is.Zero);
-        });
+        }
     }
 
 
@@ -265,13 +265,13 @@ public class ChatRunEndpointsTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var messageCount = await db.ChatMessages.CountAsync(m => m.ChatId == chat.Id);
         var runCount = await db.ChatRuns.CountAsync(r => r.ChatId == chat.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(withoutSchema.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(invalidMode.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(messageCount, Is.Zero);
             Assert.That(runCount, Is.Zero);
-        });
+        }
     }
 
     // Covers SPEC-20261225-run-structured-output RF-001: contrato válido é
@@ -300,13 +300,13 @@ public class ChatRunEndpointsTests
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var message = await db.ChatMessages.SingleAsync(m => m.ChatId == chat.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(contract.GetProperty("mode").GetString(), Is.EqualTo("strict"));
             Assert.That(contract.GetProperty("schema").GetProperty("type").GetString(), Is.EqualTo("object"));
             Assert.That(message.Content, Is.EqualTo("resuma"));
             Assert.That(message.Content, Does.Not.Contain("Structured output contract"));
-        });
+        }
     }
 
     [Test]
@@ -318,11 +318,11 @@ public class ChatRunEndpointsTests
 
         var run = await EnfileirarAsync(chat.Id, "olá");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(run.ChatId, Is.EqualTo(chat.Id));
             Assert.That(run.Status, Is.AnyOf("queued", "running", "failed"));
-        });
+        }
 
         // A mensagem do usuário foi persistida no servidor no enqueue.
         var detalhe = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{chat.Id}");
@@ -378,13 +378,13 @@ public class ChatRunEndpointsTests
         var stream = await _client.GetAsync($"/api/v1/chats/{chat.Id}/runs/{run.Id}/stream");
         var stop = await _client.PostAsync($"/api/v1/chats/{chat.Id}/runs/{run.Id}/stop", null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(list, Is.Empty);
             Assert.That(stream.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(stop.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]
@@ -431,11 +431,11 @@ public class ChatRunEndpointsTests
             Is.EqualTo("text/event-stream"));
 
         var body = await response.Content.ReadAsStringAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body, Does.Contain("id: "));
             Assert.That(body, Does.Contain("data: [DONE]"));
-        });
+        }
     }
 
     [Test]
@@ -488,7 +488,7 @@ public class ChatRunEndpointsTests
         var resp = await _client.GetFromJsonAsync<RunEventsResponse>(
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/events?lastSeq=0");
         Assert.That(resp, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resp!.Status, Is.EqualTo("failed"));
             Assert.That(resp.Error, Is.Not.Null.And.Not.Empty);
@@ -497,11 +497,11 @@ public class ChatRunEndpointsTests
             // Seq estritamente crescente — o cliente resume por lastSeq.
             Assert.That(resp.Events.Select(e => e.Seq),
                 Is.Ordered.Ascending.And.Unique);
-        });
+        }
 
         // lastSeq no fim do backlog → resposta vazia, sem duplicar.
         var vazio = await _client.GetFromJsonAsync<RunEventsResponse>(
-            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/events?lastSeq={resp!.LastSeq}");
+            $"/api/v1/chats/{chat.Id}/runs/{run.Id}/events?lastSeq={resp.LastSeq}");
         Assert.That(vazio!.Events, Is.Empty);
     }
 
@@ -519,11 +519,11 @@ public class ChatRunEndpointsTests
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/events");
         var inexistente = await _client.GetAsync(
             $"/api/v1/chats/{chat.Id}/runs/run-que-nao-existe/events");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(alheio.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(inexistente.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]
@@ -727,7 +727,7 @@ public class ChatRunEndpointsTests
 
         using var check = _factory.Services.CreateScope();
         var checkConfig = check.ServiceProvider.GetRequiredService<ConfigService>();
-        await Assert.MultipleAsync(async () =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(await checkConfig.GetAsync<bool?>(
                 $"r:{childId}:agent.stricttools", null, CancellationToken.None), Is.True);
@@ -742,7 +742,7 @@ public class ChatRunEndpointsTests
                 $"r:{childId}:agent.fork", null, CancellationToken.None), Is.True);
             Assert.That(await checkConfig.GetAsync<int?>(
                 $"r:{childId}:agent.maxtier", null, CancellationToken.None), Is.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -885,11 +885,11 @@ public class ChatRunEndpointsTests
             $"/api/v1/chats/{chat.Id}/runs/nope/pause", null);
         var resume404 = await _client.PostAsync(
             $"/api/v1/chats/{chat.Id}/runs/nope/resume", null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pause404.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(resume404.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
 
         // Run finalizada → pausar/resumir conflitam.
         var done = await SeedRunAsync(chat.Id, auth.User.Id, ChatRunStatus.Completed);
@@ -897,13 +897,13 @@ public class ChatRunEndpointsTests
             $"/api/v1/chats/{chat.Id}/runs/{done}/pause", null);
         var resumeDone = await _client.PostAsync(
             $"/api/v1/chats/{chat.Id}/runs/{done}/resume", null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pauseDone.StatusCode,
                 Is.AnyOf(HttpStatusCode.Conflict, HttpStatusCode.BadRequest));
             Assert.That(resumeDone.StatusCode,
                 Is.AnyOf(HttpStatusCode.Conflict, HttpStatusCode.BadRequest));
-        });
+        }
 
         // Run queued → pause 200; paused (nunca iniciou) → resume volta a queued.
         var queued = await SeedRunAsync(chat.Id, auth.User.Id, ChatRunStatus.Queued);
@@ -946,7 +946,7 @@ public class ChatRunEndpointsTests
         var resumeActor = resumeEvent.RootElement.GetProperty("actor").GetString();
         var resumeReason = resumeEvent.RootElement.GetProperty("reason").GetString();
         var resumeCorrelation = resumeEvent.RootElement.GetProperty("correlationId").GetString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pauseFrom, Is.EqualTo("queued"));
             Assert.That(pauseTo, Is.EqualTo("paused"));
@@ -960,7 +960,7 @@ public class ChatRunEndpointsTests
             Assert.That(resumeCorrelation, Is.EqualTo(queued));
             Assert.That(losingTransitions,
                 Is.Zero, "pause/resume perdedores não podem fabricar transição");
-        });
+        }
     }
 
     [Test]
@@ -1229,13 +1229,13 @@ public class ChatRunEndpointsTests
             using var json = JsonDocument.Parse(stored);
             List<string?> toolIds = [.. json.RootElement.GetProperty("toolIds")
                 .EnumerateArray().Select(e => e.GetString())];
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(toolIds, Does.Contain("builtin:file_read"));
                 Assert.That(toolIds, Does.Contain("builtin:review_context"));
                 Assert.That(toolIds, Does.Not.Contain("file_read"));
                 Assert.That(toolIds, Does.Not.Contain("review_context"));
-            });
+            }
         }
         finally
         {
@@ -1281,11 +1281,11 @@ public class ChatRunEndpointsTests
             using var json = JsonDocument.Parse(stored);
             List<string?> toolIds = [.. json.RootElement.GetProperty("toolIds")
                 .EnumerateArray().Select(e => e.GetString())];
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(toolIds, Does.Contain("builtin:file_write"));
                 Assert.That(toolIds, Does.Not.Contain("builtin:file_read"));
-            });
+            }
         }
         finally
         {
@@ -1320,14 +1320,14 @@ public class ChatRunEndpointsTests
             .SingleAsync();
         var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(request.ToolIds, Does.Contain("builtin:review_context"));
             Assert.That(request.ToolIds, Does.Contain("builtin:delegate_task"));
             Assert.That(request.ToolIds, Does.Not.Contain("builtin:file_write"));
             Assert.That(request.ToolIds, Does.Not.Contain("builtin:file_edit"));
             Assert.That(request.ToolIds, Does.Not.Contain("builtin:shell_exec"));
-        });
+        }
     }
 
     [Test]
@@ -1355,7 +1355,7 @@ public class ChatRunEndpointsTests
             .SingleAsync();
         var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(request.ToolIds, Does.Contain("builtin:review_context"));
             Assert.That(request.ToolIds, Does.Contain("builtin:delegate_task"));
@@ -1363,7 +1363,7 @@ public class ChatRunEndpointsTests
             Assert.That(request.ToolIds, Does.Not.Contain("builtin:file_edit"));
             Assert.That(request.ToolIds, Does.Not.Contain("builtin:shell_exec"));
             Assert.That(request.ToolIds, Does.Not.Contain("builtin:apply_patch"));
-        });
+        }
     }
 
     [Test]
@@ -1391,7 +1391,7 @@ public class ChatRunEndpointsTests
             .SingleAsync();
         var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(request.ToolIds, Does.Contain("builtin:eval_harness"));
             Assert.That(request.ToolIds, Does.Contain("builtin:ask_user"));
@@ -1401,7 +1401,7 @@ public class ChatRunEndpointsTests
             Assert.That(request.ToolIds, Does.Not.Contain("builtin:apply_patch"));
             Assert.That(request.ToolIds, Does.Not.Contain("builtin:shell_exec"));
             Assert.That(request.ToolIds, Does.Not.Contain("builtin:delegate_task"));
-        });
+        }
     }
 
 
@@ -1430,12 +1430,12 @@ public class ChatRunEndpointsTests
             .SingleAsync();
         var request = JsonSerializer.Deserialize<ChatCompletionRequest>(stored,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(request.ToolIds, Does.Contain("builtin:goal"));
             Assert.That(request.ToolIds, Does.Contain("builtin:shell_exec"),
                 "required-tools do command é aditivo — não pode virar uma allowlist restritiva.");
-        });
+        }
     }
 
     [Test]
@@ -1477,7 +1477,7 @@ public class ChatRunEndpointsTests
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!);
 
         var ship = requests[shipRun.Id];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ship.ToolIds, Does.Contain("builtin:delivery_scm"));
             Assert.That(ship.ToolIds, Does.Contain("builtin:delivery_validate"));
@@ -1487,10 +1487,10 @@ public class ChatRunEndpointsTests
             Assert.That(ship.ToolIds, Does.Not.Contain("builtin:file_edit"));
             Assert.That(ship.ToolIds, Does.Not.Contain("builtin:apply_patch"));
             Assert.That(ship.ToolIds, Does.Not.Contain("builtin:delegate_task"));
-        });
+        }
 
         var steward = requests[stewardRun.Id];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(steward.ToolIds, Does.Contain("builtin:delivery_scm"));
             Assert.That(steward.ToolIds, Does.Contain("builtin:delivery_validate"));
@@ -1500,7 +1500,7 @@ public class ChatRunEndpointsTests
             Assert.That(steward.ToolIds, Does.Contain("builtin:gh_comment"));
             Assert.That(steward.ToolIds, Does.Not.Contain("builtin:shell_exec"));
             Assert.That(steward.ToolIds, Does.Not.Contain("builtin:delegate_task"));
-        });
+        }
     }
 
     [Test]

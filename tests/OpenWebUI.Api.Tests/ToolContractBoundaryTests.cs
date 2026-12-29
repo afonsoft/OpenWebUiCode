@@ -64,7 +64,7 @@ public sealed class ToolContractBoundaryTests
             }}}
             """;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ToolSchemaValidator.TryValidateArguments(
                 "{\"mode\":1}", spec, out var typeError), Is.False);
@@ -75,7 +75,7 @@ public sealed class ToolContractBoundaryTests
             Assert.That(ToolSchemaValidator.TryValidateArguments(
                 "{\"mode\":\"fast\"}", spec, out var validError), Is.True);
             Assert.That(validError, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -87,7 +87,7 @@ public sealed class ToolContractBoundaryTests
             {"type":"function","function":{"parameters":
             """;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(TryClassifyInventorySchema(malformed, out var error), Is.False);
             Assert.That(error, Does.Contain("malformado"));
@@ -95,7 +95,7 @@ public sealed class ToolContractBoundaryTests
                 """{"type":"function","function":{"parameters":{"type":"object"}}}""",
                 out var validError), Is.True);
             Assert.That(validError, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -111,17 +111,17 @@ public sealed class ToolContractBoundaryTests
         var outcome = await executor.ExecuteAsync(
             tools, "builtin_contract_output", "{}", Context(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.OutputTruncated, Is.True);
             Assert.That(outcome.OriginalOutputChars, Is.EqualTo(large.Length));
             Assert.That(outcome.Text, Does.Contain("output completo: tool-output://"));
             Assert.That(outcome.Text.Length, Is.LessThan(large.Length));
             Assert.That(outcome.Result, Is.Not.Null);
-        });
+        }
         var result = outcome.Result!.Value;
         var handle = result.GetProperty("outputHandle").GetString()!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(handle, Does.StartWith("tool-output://"));
             Assert.That(handle, Does.Not.Contain(_root));
@@ -129,7 +129,7 @@ public sealed class ToolContractBoundaryTests
             Assert.That(result.GetProperty("totalBytes").GetInt32(),
                 Is.EqualTo(Encoding.UTF8.GetByteCount(large)));
             Assert.That(result.GetProperty("truncated").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -149,15 +149,15 @@ public sealed class ToolContractBoundaryTests
             tools, "builtin_contract_error", "{\"input\":\"valor sensível\"}",
             Context(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Is.EqualTo(secretLike));
             Assert.That(outcome.OutputTruncated, Is.False);
             Assert.That(outcome.Result, Is.Not.Null);
-        });
+        }
         var metadata = outcome.Result!.Value;
         var names = metadata.EnumerateObject().Select(p => p.Name).ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(names, Is.EquivalentTo(ErrorMetadataNames));
             Assert.That(metadata.GetProperty("errorCode").GetString(),
@@ -166,7 +166,7 @@ public sealed class ToolContractBoundaryTests
             Assert.That(metadata.GetRawText(), Does.Not.Contain(secretLike));
             Assert.That(metadata.GetRawText(), Does.Not.Contain("valor sensível"));
             Assert.That(metadata.GetRawText(), Does.Not.Contain(_root));
-        });
+        }
     }
 
     private static bool TryClassifyInventorySchema(string specJson, out string? error)

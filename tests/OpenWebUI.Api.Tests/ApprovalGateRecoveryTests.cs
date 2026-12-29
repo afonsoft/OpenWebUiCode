@@ -59,13 +59,13 @@ public class ApprovalGateRecoveryTests
         var gate = ApprovalGateRecovery.PendingGate(events, "c1");
 
         Assert.That(gate, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(gate!.Gate, Is.EqualTo("tool"));
             Assert.That(gate.ToolName, Is.EqualTo("shell"));
             Assert.That(gate.ArgPattern, Is.EqualTo("*"));
             Assert.That(gate.CanRemember, Is.True);
-        });
+        }
         var payload = ApprovalGateRecovery.AskedPayload(gate);
         Assert.That(payload, Is.TypeOf<RunApprovalAskedEvent>());
         Assert.That(((RunApprovalAskedEvent)payload!).ToolName, Is.EqualTo("shell"));
@@ -204,14 +204,14 @@ public class ApprovalGateRecoveryTests
                 new { callId = "c1", approved = false, message = "nova" }),
         };
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ChatRunExecutor.DurableApprovalDecisionDetails(
                 events, "c1", afterSeq: 4)?.Approved, Is.False);
             Assert.That(ChatRunExecutor.DurableApprovalDecisionDetails(
                 events.Take(1), "c1", afterSeq: 4), Is.Null,
                 "decisão anterior ao gate não pode ser consumida");
-        });
+        }
     }
 
     /// <summary>Covers cleanup de projeção: pendência detached reidratada
@@ -289,7 +289,7 @@ public class ApprovalGateRecoveryTests
             PayloadJson = "{ inválido",
         };
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ApprovalGateRecovery.PendingGates(
                 [valido, corrompidoMesmaCall]), Is.Empty,
@@ -297,7 +297,7 @@ public class ApprovalGateRecoveryTests
             Assert.That(ApprovalGateRecovery.PendingGates(
                 [valido, corrompidoInatribuivel]), Is.Empty,
                 "payload inatribuível torna a varredura ambígua");
-        });
+        }
     }
 
     /// <summary>Covers RF-003: na presença de um gate durável íntegro,
@@ -325,7 +325,7 @@ public class ApprovalGateRecoveryTests
         var gateType = RunEventWriter.Types.ApprovalGateOpened;
         var decisionType = PermissionPromptSuggestionService.ApprovalDecisionType;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ChatRunExecutor.RecoveredToolApprovalDecision(
                 [Ev(1, decisionType, Decision("c1", true)),
@@ -344,7 +344,7 @@ public class ApprovalGateRecoveryTests
                  Ev(2, decisionType, Decision("c1", true))],
                 "c1", "shell", "*"), Is.Null,
                 "gate de outra tool não autoriza metadata ambígua");
-        });
+        }
     }
 
     /// <summary>Covers segurança de corrida em decisões duplicadas: uma
@@ -384,12 +384,12 @@ public class ApprovalGateRecoveryTests
             await Task.Delay(15);
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approvals.IsPending("r1", "c-expira"), Is.False,
                 "pendência detached não expirou");
             Assert.That(approvals.PendingAsked("r1"), Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers exact-once na corrida restart/polling: decisão em
@@ -411,13 +411,13 @@ public class ApprovalGateRecoveryTests
             "r1", "chat1", "c1", "shell", CancellationToken.None,
             "*", ApprovalAsked("c1"), canRemember: true);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(attached.Approved, Is.True,
                 "worker não consumiu a decisão já resolvida");
             Assert.That(approvals.IsPending("r1", "c1"), Is.False,
                 "pendência consumida não foi limpa");
-        });
+        }
     }
 
     /// <summary>Covers edge bounded question payload: payload durável da
@@ -435,7 +435,7 @@ public class ApprovalGateRecoveryTests
 
         var durable = ChatRunExecutor.SanitizeDurableQuestionPayload(asked);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(durable.Question.Length, Is.LessThanOrEqualTo(512));
             Assert.That(durable.Options, Has.Length.EqualTo(20));
@@ -448,7 +448,7 @@ public class ApprovalGateRecoveryTests
                 Is.LessThanOrEqualTo(512));
             Assert.That(asked.Question, Has.Length.EqualTo(900),
                 "payload vivo não pode ser mutado");
-        });
+        }
     }
 
     /// <summary>Covers RF-002/AC-04: worker recuperado anexa na pendência reidratada em vez de conflito.</summary>
@@ -467,12 +467,12 @@ public class ApprovalGateRecoveryTests
             approved: true, remember: false), Is.True);
         var result = await wait;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Approved, Is.True);
             Assert.That(result.DenialReason, Is.EqualTo(
                 ChatRunApprovals.ApprovalDenialReason.None));
-        });
+        }
     }
 
     /// <summary>Covers RF-002/AC-05: metadata divergente continua fail-closed como conflito.</summary>
@@ -487,11 +487,11 @@ public class ApprovalGateRecoveryTests
         var result = await approvals.WaitAsync("r1", "chat1", "c1", "write",
             CancellationToken.None, "*", ApprovalAsked("c1"), canRemember: true);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Approved, Is.False);
             Assert.That(result.DenialReason, Is.EqualTo(
                 ChatRunApprovals.ApprovalDenialReason.Conflict));
-        });
+        }
     }
 }

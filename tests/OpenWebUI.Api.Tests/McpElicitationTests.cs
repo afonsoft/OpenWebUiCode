@@ -163,14 +163,14 @@ public class McpElicitationTests
         var result = ElicitResult(capture);
         Assert.That(result.GetProperty("action").GetString(), Is.EqualTo("accept"));
         var content = result.GetProperty("content");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(content.GetProperty("name").ValueKind, Is.EqualTo(JsonValueKind.String));
             Assert.That(content.GetProperty("name").GetString(), Is.EqualTo("afonso"));
             Assert.That(content.GetProperty("count").ValueKind, Is.EqualTo(JsonValueKind.Number));
             Assert.That(content.GetProperty("count").GetInt32(), Is.EqualTo(3));
             Assert.That(content.GetProperty("color").GetString(), Is.EqualTo("red"));
-        });
+        }
         Assert.That(bridge.Invocations, Is.EqualTo(1));
         Assert.That(bridge.LastForm!.Fields, Has.Count.EqualTo(3));
     }
@@ -211,11 +211,11 @@ public class McpElicitationTests
             server, "echo_elicit", "{}", true, CancellationToken.None,
             elicitationBridge: bridge);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Text, Does.Contain("action=decline"), outcome.Text);
             Assert.That(bridge.Invocations, Is.Zero, $"{behavior} não pode abrir interação");
-        });
+        }
     }
 
     // RF-003/AC5: respostas que violam o schema não voltam ao server —
@@ -240,13 +240,13 @@ public class McpElicitationTests
             elicitationBridge: bridge);
 
         var result = ElicitResult(capture);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.GetProperty("action").GetString(), Is.EqualTo("decline"), cenario);
             Assert.That(result.TryGetProperty("content", out var content)
                 && content.ValueKind == JsonValueKind.Object && content.EnumerateObject().Any(),
                 Is.False, $"content não pode ir ao server quando inválido ({cenario})");
-        });
+        }
     }
 
     // RF-002/003: campo opcional em branco é omitido do content — nunca null.
@@ -264,12 +264,12 @@ public class McpElicitationTests
             elicitationBridge: bridge);
 
         var content = ElicitResult(capture).GetProperty("content");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(content.GetProperty("name").GetString(), Is.EqualTo("afonso"));
             Assert.That(content.TryGetProperty("count", out _), Is.False);
             Assert.That(content.TryGetProperty("color", out _), Is.False);
-        });
+        }
     }
 
     // RF-004: recusa do dono vira decline sem content.

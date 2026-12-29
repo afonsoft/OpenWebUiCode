@@ -55,14 +55,14 @@ public class GlobalAgentsScopeTests
         var scan = _svc.Scan(_dir, home: _home);
 
         var global = scan.Skills.Single(s => s.Name == "minha-skill");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(global.Scope, Is.EqualTo("global"));
             Assert.That(global.Body, Is.EqualTo("corpo global"));
             Assert.That(global.Path, Does.EndWith("SKILL.md"));
             Assert.That(scan.Skills.Single(s => s.Name == "proj-skill").Scope,
                 Is.EqualTo("project"));
-        });
+        }
     }
 
     [Test]
@@ -75,11 +75,11 @@ public class GlobalAgentsScopeTests
         var scan = _svc.Scan(_dir, home: _home);
 
         var foo = scan.Skills.Single(s => s.Name == "foo");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(foo.Scope, Is.EqualTo("project"));
             Assert.That(foo.Body, Is.EqualTo("PROJETO"));
-        });
+        }
     }
 
     [Test]
@@ -104,13 +104,13 @@ public class GlobalAgentsScopeTests
 
         var scan = _svc.Scan(_dir, home: _home);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scan.Commands.Single(c => c.Name == "deploy").Scope,
                 Is.EqualTo("global"));
             Assert.That(scan.Commands.Single(c => c.Name == "local").Scope,
                 Is.EqualTo("project"));
-        });
+        }
     }
 
     [Test]
@@ -122,11 +122,11 @@ public class GlobalAgentsScopeTests
 
         var scan = _svc.Scan(workdir: null, home: _home);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(scan.Skills.Select(s => s.Name), Is.EqualTo(new[] { "g" }));
             Assert.That(scan.Skills[0].Scope, Is.EqualTo("global"));
-        });
+        }
     }
 
     [Test]
@@ -168,7 +168,7 @@ public class GlobalAgentsScopeTests
 
         var config = SkillDiscoveryService.LoadMcpServers(_dir, _home);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(config.Warnings, Is.Empty);
             Assert.That(config.Servers.Select(s => s.Id),
@@ -183,7 +183,7 @@ public class GlobalAgentsScopeTests
             // projeto sobrescreve global por id
             Assert.That(config.Servers.Single(s => s.Id == "dup").Transport,
                 Is.EqualTo("http"));
-        });
+        }
     }
 
     [Test]
@@ -196,11 +196,11 @@ public class GlobalAgentsScopeTests
 
         var config = SkillDiscoveryService.LoadMcpServers(_dir, _home);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(config.Warnings, Has.Count.EqualTo(1));
             Assert.That(config.Servers.Select(s => s.Id), Is.EqualTo(new[] { "ok" }));
-        });
+        }
     }
 
     [Test]
@@ -212,11 +212,11 @@ public class GlobalAgentsScopeTests
 
         var config = SkillDiscoveryService.LoadMcpServers(null, _home);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(config.Servers, Is.Empty);
             Assert.That(config.Warnings, Has.Count.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -226,7 +226,7 @@ public class GlobalAgentsScopeTests
         Environment.SetEnvironmentVariable("SCOPE_TEST_VAR", "resolvido");
         try
         {
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(McpClientService.ResolveEnvRef("${SCOPE_TEST_VAR}"),
                     Is.EqualTo("resolvido"));
@@ -238,7 +238,7 @@ public class GlobalAgentsScopeTests
                     Is.EqualTo("literal"));
                 Assert.That(McpClientService.ResolveEnvRef("${SCOPE_VAR_AUSENTE}"),
                     Is.Null);
-            });
+            }
         }
         finally
         {

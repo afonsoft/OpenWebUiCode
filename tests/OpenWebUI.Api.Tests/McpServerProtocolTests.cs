@@ -26,7 +26,7 @@ public class McpServerProtocolTests
             """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}""");
 
         var result = doc.RootElement.GetProperty("result");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(doc.RootElement.GetProperty("id").GetInt32(), Is.EqualTo(1));
             Assert.That(result.GetProperty("protocolVersion").GetString(),
@@ -35,7 +35,7 @@ public class McpServerProtocolTests
                 Is.EqualTo("openwebui-mcp"));
             Assert.That(result.GetProperty("capabilities").TryGetProperty("tools", out _),
                 Is.True);
-        });
+        }
     }
 
     [Test]
@@ -44,11 +44,11 @@ public class McpServerProtocolTests
         using var doc = await HandleAsync(
             """{"jsonrpc":"2.0","id":"p1","method":"ping"}""");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(doc.RootElement.GetProperty("id").GetString(), Is.EqualTo("p1"));
             Assert.That(doc.RootElement.GetProperty("result").EnumerateObject().Any(), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -61,13 +61,13 @@ public class McpServerProtocolTests
             .EnumerateArray()
             .Select(tool => tool.GetProperty("name").GetString())
             .ToArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(names, Does.Contain("chats.list"));
             Assert.That(names, Does.Contain("chats.create"));
             Assert.That(names, Does.Contain("runs.start"));
             Assert.That(names, Does.Contain("runs.status"));
-        });
+        }
     }
 
     [Test]
@@ -87,12 +87,12 @@ public class McpServerProtocolTests
             """{"jsonrpc":"2.0","id":3,"method":"nao.existe"}""");
 
         var error = doc.RootElement.GetProperty("error");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error.GetProperty("code").GetInt32(), Is.EqualTo(-32601));
             Assert.That(error.GetProperty("message").GetString(),
                 Is.EqualTo("Method not found: nao.existe"));
-        });
+        }
     }
 
     [Test]
@@ -101,10 +101,10 @@ public class McpServerProtocolTests
         using var doc = await HandleAsync("{json inválido");
 
         var error = doc.RootElement.GetProperty("error");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(error.GetProperty("code").GetInt32(), Is.EqualTo(-32700));
             Assert.That(error.GetProperty("message").GetString(), Is.EqualTo("Parse error"));
-        });
+        }
     }
 }

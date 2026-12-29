@@ -67,14 +67,14 @@ public class EvalHarnessBuiltinToolTests
             }
             """), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("datasetId"));
             Assert.That(result.Text, Does.Contain("cases=2"));
             Assert.That(_db.EvalDatasets.Count(d => d.UserId == "u1"), Is.EqualTo(1));
             Assert.That(_db.EvalCases.Count(), Is.EqualTo(2));
             Assert.That(_db.EvalDatasets.Single().TagsJson, Does.Contain("security"));
-        });
+        }
     }
 
     [Test]
@@ -91,13 +91,13 @@ public class EvalHarnessBuiltinToolTests
             }
             """), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("case 2"));
             Assert.That(result.Text, Does.Contain("prompt"));
             Assert.That(_db.EvalDatasets.Count(), Is.Zero);
             Assert.That(_db.EvalCases.Count(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -112,13 +112,13 @@ public class EvalHarnessBuiltinToolTests
             {"op":"create_dataset","name":"caps","description":"{{new string('x', 1001)}}","cases":[{"prompt":"p"}]}
             """), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(oversizedExpected.Text, Does.Contain("expected excede"));
             Assert.That(oversizedDescription.Text, Does.Contain("description excede"));
             Assert.That(_db.EvalDatasets.Count(), Is.Zero);
             Assert.That(_db.EvalCases.Count(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -137,11 +137,11 @@ public class EvalHarnessBuiltinToolTests
             {"op":"create_run","datasetId":"{{ds.Id}}","modelId":"gpt-mock","k":3}
             """), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("MaxK"));
             Assert.That(_db.EvalRuns.Count(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -168,7 +168,7 @@ public class EvalHarnessBuiltinToolTests
             """), Ctx(), CancellationToken.None);
         var run = await _db.EvalRuns.SingleAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("runId"));
             Assert.That(run.UserId, Is.EqualTo("u1"));
@@ -176,7 +176,7 @@ public class EvalHarnessBuiltinToolTests
             Assert.That(run.TotalJobs, Is.EqualTo(2));
             Assert.That(run.AgentName, Is.EqualTo("review-orchestrator"));
             Assert.That(run.ToolsetJson, Does.Contain("review_context"));
-        });
+        }
     }
 
     [Test]
@@ -199,12 +199,12 @@ public class EvalHarnessBuiltinToolTests
             {"op":"results","runId":"{{run.Id}}"}
             """), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.Text, Does.Contain("not found"));
             Assert.That(results.Text, Does.Contain("not found"));
             Assert.That(status.Text, Does.Not.Contain("secret"));
-        });
+        }
     }
 
     [Test]
@@ -237,13 +237,13 @@ public class EvalHarnessBuiltinToolTests
             {"op":"compare","runId":"{{current.Id}}","baseline":"{{baseline.Id}}"}
             """), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain($"caseId={case2.Id} status=regressed"));
             Assert.That(result.Text, Does.Contain($"caseId={case1.Id} status=improved"));
             Assert.That(result.Text.IndexOf("status=regressed", StringComparison.Ordinal),
                 Is.LessThan(result.Text.IndexOf("status=improved", StringComparison.Ordinal)));
-        });
+        }
     }
 
     [Test]
@@ -266,13 +266,13 @@ public class EvalHarnessBuiltinToolTests
         var runs = await _tool.ExecuteAsync(Args("""{"op":"list_runs"}"""),
             Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(datasets.Text, Does.Contain("mine"));
             Assert.That(datasets.Text, Does.Not.Contain("other"));
             Assert.That(runs.Text, Does.Contain("modelId=m"));
             Assert.That(runs.Text, Does.Contain("status=pending"));
-        });
+        }
     }
 
     [Test]
@@ -287,13 +287,13 @@ public class EvalHarnessBuiltinToolTests
         var invalidOp = await _tool.ExecuteAsync(Args("""{"op":"delete_everything"}"""),
             Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(missingDataset.Text, Does.Contain("dataset not found"));
             Assert.That(missingModel.Text, Does.Contain("modelId"));
             Assert.That(invalidOp.Text, Does.Contain("op deve ser"));
             Assert.That(_db.EvalRuns.Count(), Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -332,13 +332,13 @@ public class EvalHarnessBuiltinToolTests
             {"op":"results","runId":"{{run.Id}}"}
             """), Ctx(), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(status.Text, Does.Contain("passAtK=1"));
             Assert.That(status.Text, Does.Contain("done"));
             Assert.That(results.Text, Does.Contain(case1.Id));
             Assert.That(results.Text, Does.Contain("chat1"));
             Assert.That(results.Text, Does.Contain("pass=True"));
-        });
+        }
     }
 }

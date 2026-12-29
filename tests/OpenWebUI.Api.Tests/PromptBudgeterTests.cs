@@ -24,7 +24,7 @@ public class PromptBudgeterTests
         var first = PromptBudgeter.Allocate(sections, budgetChars: 20);
         var second = PromptBudgeter.Allocate(sections, budgetChars: 20);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Status, Is.EqualTo(PromptBudgetStatus.Ok));
             Assert.That(second.Status, Is.EqualTo(PromptBudgetStatus.Ok));
@@ -43,7 +43,7 @@ public class PromptBudgeterTests
             Assert.That(alpha.Trust, Is.EqualTo(PromptTrustLevel.System));
             Assert.That(alpha.CacheTier, Is.EqualTo(PromptCacheTier.Static));
             Assert.That(alpha.OriginalChars, Is.EqualTo(3));
-        });
+        }
     }
 
 
@@ -59,7 +59,7 @@ public class PromptBudgeterTests
             ],
             budgetChars: 5);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(PromptBudgetStatus.MandatoryOverflow));
             Assert.That(result.Sections.Single(s => s.ContributorId == "safety").Decision,
@@ -67,7 +67,7 @@ public class PromptBudgeterTests
             Assert.That(result.Sections.Single(s => s.ContributorId == "optional").Decision,
                 Is.EqualTo(PromptAllocationDecision.Omitted));
             Assert.That(result.AllocatedChars, Is.Zero);
-        });
+        }
     }
 
     // Covers AC-03/RF-002: truncamento respeita máximo e mínimo.
@@ -83,11 +83,11 @@ public class PromptBudgeterTests
             budgetChars: 10);
 
         var section = result.Sections.Single();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(section.Decision, Is.EqualTo(PromptAllocationDecision.TruncatedTail));
             Assert.That(section.AllocatedChars, Is.EqualTo(5));
-        });
+        }
     }
 
     // Covers edge case: espaço abaixo do mínimo omite em vez de truncar demais.
@@ -103,11 +103,11 @@ public class PromptBudgeterTests
             budgetChars: 2);
 
         var section = result.Sections.Single();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(section.Decision, Is.EqualTo(PromptAllocationDecision.Omitted));
             Assert.That(section.AllocatedChars, Is.Zero);
-        });
+        }
     }
 
     // Covers AC-03/RF-002: política de seção inteira não vira truncamento parcial.
@@ -122,12 +122,12 @@ public class PromptBudgeterTests
             budgetChars: 5);
 
         var section = result.Sections.Single();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(section.Decision, Is.EqualTo(PromptAllocationDecision.Omitted));
             Assert.That(section.Reason, Is.EqualTo(PromptAllocationReason.BudgetExhausted));
             Assert.That(section.AllocatedChars, Is.Zero);
-        });
+        }
     }
 
     // Covers AC-03/RF-002: mínimos de prioridade menor são reservados antes
@@ -146,7 +146,7 @@ public class PromptBudgeterTests
             ],
             budgetChars: 10);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Sections.Single(s => s.ContributorId == "small").AllocatedChars,
                 Is.EqualTo(4));
@@ -154,7 +154,7 @@ public class PromptBudgeterTests
                 Is.EqualTo(PromptAllocationDecision.Included));
             Assert.That(result.Sections.Single(s => s.ContributorId == "large").AllocatedChars,
                 Is.EqualTo(6));
-        });
+        }
     }
 
     // Covers AC-04/RF-003: resultado não carrega o conteúdo sensível da seção.
@@ -167,12 +167,12 @@ public class PromptBudgeterTests
             budgetChars: 100);
 
         var serialized = System.Text.Json.JsonSerializer.Serialize(result);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(serialized, Does.Not.Contain(sentinel));
             Assert.That(result.Sections.Single().ContentHash,
                 Is.EqualTo("39237827424411a63b11f929ab87077f2b11764fd2d777865847fa2cfe8006d5"));
-        });
+        }
     }
 
     // Covers edge cases: budget inválido falha antes da alocação.
@@ -188,12 +188,12 @@ public class PromptBudgeterTests
     public void Allocate_SemSecoes_ResultadoVazioOk()
     {
         var result = PromptBudgeter.Allocate([], budgetChars: 10);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(PromptBudgetStatus.Ok));
             Assert.That(result.Sections, Is.Empty);
             Assert.That(result.AllocatedChars, Is.Zero);
-        });
+        }
     }
 
 
@@ -206,11 +206,11 @@ public class PromptBudgeterTests
             budgetChars: 5);
 
         var section = result.Sections.Single();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(section.Decision, Is.EqualTo(PromptAllocationDecision.Included));
             Assert.That(section.AllocatedChars, Is.EqualTo(5));
-        });
+        }
     }
 
     // Covers SPEC-20261226-project-instruction-budget-sections RF-001/AC-01:
@@ -229,13 +229,13 @@ public class PromptBudgeterTests
             ],
             budgetChars: 15);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Sections.Single(s => s.ContributorId == "workspace-later")
                 .AllocatedChars, Is.EqualTo(10));
             Assert.That(result.Sections.Single(s => s.ContributorId == "external-first")
                 .AllocatedChars, Is.EqualTo(5));
-        });
+        }
     }
 
     // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002/AC-01:
@@ -252,7 +252,7 @@ public class PromptBudgeterTests
             ],
             budgetChars: 100);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var survivor = result.Sections.Single(s => s.ContributorId == "memory");
             var loser = result.Sections.Single(s => s.ContributorId == "orientation");
@@ -262,7 +262,7 @@ public class PromptBudgeterTests
             Assert.That(loser.Reason, Is.EqualTo(PromptAllocationReason.DuplicateContext));
             Assert.That(loser.AllocatedChars, Is.Zero);
             Assert.That(result.AllocatedChars, Is.EqualTo("same context".Length));
-        });
+        }
     }
 
     // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-001/AC-02:
@@ -287,7 +287,7 @@ public class PromptBudgeterTests
             ],
             budgetChars: 100);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Sections.Single(s => s.ContributorId == "canonical-b").Reason,
                 Is.EqualTo(PromptAllocationReason.DuplicateContext));
@@ -297,7 +297,7 @@ public class PromptBudgeterTests
                 Is.EqualTo(PromptAllocationDecision.Included));
             Assert.That(result.Sections.Single(s => s.ContributorId == "internal-space").Decision,
                 Is.EqualTo(PromptAllocationDecision.Included));
-        });
+        }
     }
 
     // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002/AC-03/AC-04:
@@ -318,7 +318,7 @@ public class PromptBudgeterTests
             ],
             budgetChars: 100);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Sections.Single(s => s.ContributorId == "mandatory").Decision,
                 Is.EqualTo(PromptAllocationDecision.Included));
@@ -327,7 +327,7 @@ public class PromptBudgeterTests
             Assert.That(result.Sections.Single(s => s.ContributorId == "optional").Reason,
                 Is.EqualTo(PromptAllocationReason.DuplicateContext));
             Assert.That(result.AllocatedChars, Is.EqualTo("contract".Length * 2));
-        });
+        }
     }
 
     // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-001/AC-05:
@@ -342,12 +342,12 @@ public class PromptBudgeterTests
             ],
             budgetChars: 100);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Sections.Select(s => s.Decision),
                 Is.All.EqualTo(PromptAllocationDecision.Included));
             Assert.That(result.AllocatedChars, Is.EqualTo("same".Length * 2));
-        });
+        }
     }
 
     // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002 edge:
@@ -368,7 +368,7 @@ public class PromptBudgeterTests
             ],
             budgetChars: 100);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Sections.Single(s => s.ContributorId == "loser")
                 .AllocatedChars, Is.Zero);
@@ -379,7 +379,7 @@ public class PromptBudgeterTests
             Assert.That(result.Sections.Single(s => s.ContributorId == "catalog-loser")
                 .Reason, Is.EqualTo(PromptAllocationReason.DuplicateContext));
             Assert.That(result.AllocatedChars, Is.EqualTo("same".Length));
-        });
+        }
     }
 
     // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-001 edge:
@@ -396,13 +396,13 @@ public class PromptBudgeterTests
             ],
             budgetChars: 100);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Sections.Select(s => s.Decision),
                 Is.All.EqualTo(PromptAllocationDecision.Included));
             Assert.That(result.Sections.Select(s => s.Reason),
                 Is.All.Not.EqualTo(PromptAllocationReason.DuplicateContext));
-        });
+        }
     }
 
     // Covers SPEC-20261226-dynamic-context-exact-dedupe edge:
@@ -421,13 +421,13 @@ public class PromptBudgeterTests
             ],
             budgetChars: 8);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(PromptBudgetStatus.Ok));
             Assert.That(result.Sections.Select(s => s.Decision).Count(
                 d => d == PromptAllocationDecision.Included), Is.EqualTo(2));
             Assert.That(result.AllocatedChars, Is.EqualTo(8));
-        });
+        }
     }
 
     // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002/RF-003 edge:
@@ -447,12 +447,12 @@ public class PromptBudgeterTests
             budgetChars: 5);
 
         var loser = result.Sections.Single(s => s.ContributorId == "loser");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(PromptBudgetStatus.MandatoryOverflow));
             Assert.That(loser.Reason, Is.EqualTo(PromptAllocationReason.DuplicateContext));
             Assert.That(loser.AllocatedChars, Is.Zero);
-        });
+        }
     }
 
     // Covers SPEC-20261226-dynamic-context-exact-dedupe RF-002:
@@ -486,7 +486,7 @@ public class PromptBudgeterTests
         var secondIndex = firstIndex with { SectionIndex = 1 };
         var byIndex = PromptBudgeter.Allocate([secondIndex, firstIndex], 100);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(byTrust.Sections.Single(s => s.ContributorId == "system-second")
                 .Decision, Is.EqualTo(PromptAllocationDecision.Included));
@@ -498,7 +498,7 @@ public class PromptBudgeterTests
                 Is.EqualTo(PromptAllocationDecision.Included));
             Assert.That(byIndex.Sections.Single(s => s.SectionIndex == 1).Reason,
                 Is.EqualTo(PromptAllocationReason.DuplicateContext));
-        });
+        }
     }
 
     // Covers edge case: ids duplicados continuam determinísticos por índice.
@@ -514,20 +514,20 @@ public class PromptBudgeterTests
         var first = PromptBudgeter.Allocate(sections, budgetChars: 10);
         var second = PromptBudgeter.Allocate(sections, budgetChars: 10);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Sections.Select(s => s.SectionIndex), Is.EqualTo([0, 1]));
             Assert.That(second.Sections.Select(s => s.SectionIndex), Is.EqualTo([0, 1]));
             Assert.That(first.Sections.Select(s => s.ContentHash),
                 Is.EqualTo(second.Sections.Select(s => s.ContentHash)));
-        });
+        }
     }
 
     // Covers edge cases: metadata estrutural inconsistente falha fechado.
     [Test]
     public void Allocate_MetadataInvalida_LancaValidacao()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.Throws<ArgumentException>(() => PromptBudgeter.Allocate(
                 [Section("", 0, PromptPriority.ProjectContext, "abc")], budgetChars: 10));
@@ -537,7 +537,7 @@ public class PromptBudgeterTests
             Assert.Throws<ArgumentException>(() => PromptBudgeter.Allocate(
                 [Section("inverted", 0, PromptPriority.ProjectContext, "abc",
                     minChars: 2, maxChars: 1)], budgetChars: 10));
-        });
+        }
     }
 
     // Covers edge case: mínimo acima do conteúdo disponível é omissão tipada.
@@ -553,12 +553,12 @@ public class PromptBudgeterTests
             budgetChars: 10);
 
         var section = result.Sections.Single();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(section.Decision, Is.EqualTo(PromptAllocationDecision.Omitted));
             Assert.That(section.Reason,
                 Is.EqualTo(PromptAllocationReason.MinimumAboveMaximum));
-        });
+        }
     }
 
     // Covers edge case: truncável sem budget restante não recebe alocação zero válida.
@@ -575,11 +575,11 @@ public class PromptBudgeterTests
             budgetChars: 5);
 
         var section = result.Sections.Single(s => s.ContributorId == "tail");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(section.Decision, Is.EqualTo(PromptAllocationDecision.Omitted));
             Assert.That(section.Reason, Is.EqualTo(PromptAllocationReason.BudgetExhausted));
-        });
+        }
     }
 
     // Covers AC-03/RF-002: seção inteira acima do máximo nunca vira truncamento.
@@ -595,14 +595,14 @@ public class PromptBudgeterTests
             ],
             budgetChars: 20);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Sections.Single(s => s.ContributorId == "whole").Reason,
                 Is.EqualTo(PromptAllocationReason.WholeSectionRequired));
             Assert.That(result.Sections.Single(s => s.ContributorId == "catalog").Reason,
                 Is.EqualTo(PromptAllocationReason.SemanticFallbackUnavailable));
             Assert.That(result.Sections.Select(s => s.AllocatedChars), Is.All.Zero);
-        });
+        }
     }
 
     // Covers RF-002: fallback de catálogo é tipado sem reescrever conteúdo.
@@ -617,12 +617,12 @@ public class PromptBudgeterTests
             budgetChars: 5);
 
         var section = result.Sections.Single();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(section.Decision,
                 Is.EqualTo(PromptAllocationDecision.Omitted));
             Assert.That(section.AllocatedChars, Is.Zero);
-        });
+        }
     }
 
     private static PromptBudgetSection Section(

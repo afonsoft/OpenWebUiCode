@@ -48,14 +48,14 @@ public class RepoWikiTests
         var duplicate = await svc.CreateSuggestionAsync(
             "owner/repo", Request(), "u1", "agent", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Error, Is.EqualTo(RepoWikiError.None));
             Assert.That(first.Suggestion, Is.Not.Null);
             Assert.That(first.Suggestion!.RepoSlug, Is.EqualTo("owner/repo"));
             Assert.That(first.Suggestion.Status, Is.EqualTo("pending"));
             Assert.That(duplicate.Error, Is.EqualTo(RepoWikiError.DuplicatePending));
-        });
+        }
         Assert.That(await _db.RepoWikiSuggestions.CountAsync(), Is.EqualTo(1));
     }
 
@@ -74,12 +74,12 @@ public class RepoWikiTests
         var badKind = await svc.CreateSuggestionAsync(
             "owner/repo", Request() with { Kind = "invalid" }, "u1", "agent", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(invalid.Error, Is.EqualTo(RepoWikiError.InvalidInput));
             Assert.That(huge.Error, Is.EqualTo(RepoWikiError.InvalidInput));
             Assert.That(badKind.Error, Is.EqualTo(RepoWikiError.InvalidInput));
-        });
+        }
         Assert.That(await _db.RepoWikiSuggestions.CountAsync(), Is.Zero);
     }
 
@@ -93,21 +93,21 @@ public class RepoWikiTests
         var approved = await svc.ApproveAsync(
             created.Suggestion!.Id, "admin1", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approved.Error, Is.EqualTo(RepoWikiError.None));
             Assert.That(approved.Page, Is.Not.Null);
             Assert.That(approved.Page!.RepoSlug, Is.EqualTo("owner/repo"));
             Assert.That(approved.Page.ApprovedByUserId, Is.EqualTo("admin1"));
             Assert.That(approved.Page.ContentHash, Has.Length.EqualTo(64));
-        });
+        }
         var suggestion = await _db.RepoWikiSuggestions.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(suggestion.Status, Is.EqualTo("approved"));
             Assert.That(suggestion.ReviewedByUserId, Is.EqualTo("admin1"));
             Assert.That(suggestion.PageId, Is.EqualTo(approved.Page!.Id));
-        });
+        }
     }
 
     [Test]
@@ -124,13 +124,13 @@ public class RepoWikiTests
 
         Assert.That(rejected, Is.EqualTo(RepoWikiError.None));
         var suggestion = await _db.RepoWikiSuggestions.SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(suggestion.Status, Is.EqualTo("rejected"));
             Assert.That(suggestion.ReviewedByUserId, Is.EqualTo("admin1"));
             Assert.That(suggestion.ReviewNote, Is.EqualTo("fora de escopo"));
             Assert.That(suggestion.ReviewedAt, Is.Not.Null);
-        });
+        }
         Assert.That(await _db.RepoWikiPages.CountAsync(), Is.Zero);
     }
 
@@ -155,12 +155,12 @@ public class RepoWikiTests
         var approved = await svc.ApproveAsync(
             created.Suggestion!.Id, "admin1", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(approved.Error, Is.EqualTo(RepoWikiError.None));
             Assert.That(approved.Page!.PublishedAt, Is.EqualTo(10));
             Assert.That(approved.Page.UpdatedAt, Is.GreaterThan(10));
-        });
+        }
     }
 
     [Test]
@@ -199,13 +199,13 @@ public class RepoWikiTests
             System.Text.Json.JsonDocument.Parse("""{"action":"suggest","slug":"runbook","title":"Runbook","kind":"runbook","summary":"s","content":"c","rationale":"r"}""").RootElement,
             ctx, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(search.Text, Does.Contain("deploy"));
             Assert.That(search.Text, Does.Not.Contain("não pode sair"));
             Assert.That(read.Text, Does.Contain("conteúdo deploy"));
             Assert.That(suggest.Text, Does.Contain("pendente"));
-        });
+        }
         Assert.That(await _db.RepoWikiSuggestions.CountAsync(
             s => s.RepoSlug == "owner/a" && s.Status == "pending"), Is.EqualTo(1));
         Assert.That(await _db.RepoWikiPages.CountAsync(
@@ -235,12 +235,12 @@ public class RepoWikiTests
             b => b.RepoSlug == "owner/a" && b.Status == "queued");
         var pages = await _db.RepoWikiPages.CountAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("enfileirado"));
             Assert.That(markers, Is.EqualTo(1));
             Assert.That(pages, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -263,13 +263,13 @@ public class RepoWikiTests
         var invalidSuggestion = await tool.ExecuteAsync(
             System.Text.Json.JsonDocument.Parse("""{"action":"suggest","slug":"x"}""").RootElement, ctx, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(invalidAction.Text, Does.Contain("Action inválida"));
             Assert.That(missingSlug.Text, Does.Contain("obrigatório"));
             Assert.That(emptySearch.Text, Does.Contain("Nenhuma página"));
             Assert.That(invalidSuggestion.Text, Does.Contain("Sugestão inválida"));
-        });
+        }
         Assert.That(await _db.RepoWikiSuggestions.CountAsync(), Is.Zero);
     }
 
@@ -292,11 +292,11 @@ public class RepoWikiTests
         var invalidRepo = await access.CanAccessAsync(user, "repo-invalido", default);
         var corruptedConfig = await access.CanAccessAsync(user, "owner/a", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(invalidRepo, Is.False);
             Assert.That(corruptedConfig, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -374,11 +374,11 @@ public class RepoWikiTests
             System.Text.Json.JsonDocument.Parse("""{"action":"search","query":"deploy"}""").RootElement,
             new BuiltinToolContext("u1", "c1", null, "/tmp", "/tmp"), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Text, Does.Contain("não verificado"));
             Assert.That(result.Text, Does.Not.Contain("CONTEUDO-ORG-PRIVADO"));
-        });
+        }
     }
 
     [Test]
@@ -447,14 +447,14 @@ public class RepoWikiTests
         var results = await svc.SearchAsync(
             "owner/a", "como fazer deploy em production", 3, 1800, default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(results, Has.Count.LessThanOrEqualTo(3));
             Assert.That(results.Select(r => r.RepoSlug).Distinct().Single(),
                 Is.EqualTo("owner/a"));
             Assert.That(results.Sum(r => r.Snippet.Length), Is.LessThanOrEqualTo(1800));
             Assert.That(results.Select(r => r.Slug), Does.Not.Contain("deploy-b"));
-        });
+        }
     }
 
     private sealed class StubEnvLocal(string contentRoot) : IHostEnvironment

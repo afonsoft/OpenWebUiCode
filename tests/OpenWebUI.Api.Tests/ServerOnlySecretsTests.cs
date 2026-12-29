@@ -66,14 +66,14 @@ public class ServerOnlySecretsTests
     public void ServerOnly_AllowsSurface_FalhaFechadoInclusiveSemSurface()
     {
         var secret = new StoredSecret("token", 1, 1, ["server"]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(UserSecretsService.AllowsSurface(secret, UserSecretsService.ShellScope), Is.False);
             Assert.That(UserSecretsService.AllowsSurface(secret, UserSecretsService.EvalScope), Is.False);
             Assert.That(UserSecretsService.AllowsSurface(secret, UserSecretsService.TerminalScope), Is.False);
             Assert.That(UserSecretsService.AllowsSurface(secret, UserSecretsService.ScmScope), Is.False);
             Assert.That(UserSecretsService.AllowsSurface(secret, null), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -88,11 +88,11 @@ public class ServerOnlySecretsTests
 
         Assert.That(error, Is.Null);
         var stored = (await secrets.GetUserSecretsAsync("u1", CancellationToken.None))["GATEWAY_BOT_TESTE"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stored.Value, Is.EqualTo(plaintext));
             Assert.That(stored.Scopes, Is.EqualTo(ExpectedServerScope));
-        });
+        }
 
         var raw = await db.ConfigEntries.AsNoTracking()
             .Where(e => e.Key == "u:u1:secrets")
@@ -116,13 +116,13 @@ public class ServerOnlySecretsTests
             "u1", "SERVER_LOCKED", "rotated-server-value-123", CancellationToken.None);
 
         var stored = (await secrets.GetUserSecretsAsync("u1", CancellationToken.None))["SERVER_LOCKED"];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(conversionError, Is.Not.Null);
             Assert.That(valueOnlyError, Is.Null);
             Assert.That(stored.Value, Is.EqualTo("rotated-server-value-123"));
             Assert.That(stored.Scopes, Is.EqualTo(ExpectedServerScope));
-        });
+        }
     }
 
     [Test]
@@ -144,11 +144,11 @@ public class ServerOnlySecretsTests
             audit);
         var env = await envService.BuildAsync("u1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(env.Vars.ContainsKey("SERVER_ONLY"), Is.False);
             Assert.That(env.Vars["LEGACY_ALL"], Is.EqualTo("legacy-value-123"));
-        });
+        }
         var events = await db.SecretAccessAudits.AsNoTracking()
             .Where(a => a.UserId == "u1")
             .ToListAsync();
@@ -177,17 +177,17 @@ public class ServerOnlySecretsTests
         var missing = await resolver.ResolveAsync(
             ServerSecretConsumers.Gateway, "u1", "MISSING", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resolved, Is.EqualTo(plaintext));
             Assert.That(wrongScope, Is.Null);
             Assert.That(missing, Is.Null);
-        });
+        }
         var events = await db.SecretAccessAudits.AsNoTracking()
             .Where(a => a.Action == "server-resolve")
             .ToListAsync();
         Assert.That(events, Has.Count.EqualTo(3));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(events.Any(e => e is
             {
@@ -208,7 +208,7 @@ public class ServerOnlySecretsTests
             Assert.That(string.Join('|', events.Select(e =>
                 $"{e.Consumer}{e.SecretRef}{e.Result}{e.Level}{e.Surface}")),
                 Does.Not.Contain(plaintext));
-        });
+        }
     }
 
     [Test]
@@ -228,12 +228,12 @@ public class ServerOnlySecretsTests
         Assert.That(resolved, Is.Null);
         var auditEvent = await db.SecretAccessAudits.AsNoTracking()
             .SingleAsync(a => a.Action == "server-resolve");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(auditEvent.Consumer, Is.EqualTo("model-payload"));
             Assert.That(auditEvent.SecretRef, Is.EqualTo("GATEWAY_BOT_DENIED"));
             Assert.That(auditEvent.Result, Is.EqualTo("denied"));
-        });
+        }
     }
 
     [Test]
@@ -262,7 +262,7 @@ public class ServerOnlySecretsTests
         var second = await backfill.RunAsync(CancellationToken.None);
 
         var entries = await secrets.GetUserSecretsAsync("u1", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.GatewayMarked, Is.EqualTo(2));
             Assert.That(second.GatewayMarked, Is.Zero);
@@ -271,7 +271,7 @@ public class ServerOnlySecretsTests
             Assert.That(entries["GATEWAY_BOT_ABC12345"].Scopes, Is.EqualTo(ExpectedServerScope));
             Assert.That(entries["GATEWAY_SIGN_ABC12345"].Value, Is.EqualTo(signValue));
             Assert.That(entries["GATEWAY_SIGN_ABC12345"].Scopes, Is.EqualTo(ExpectedServerScope));
-        });
+        }
         var auditRows = await db.SecretAccessAudits.AsNoTracking()
             .Where(a => a.Action == "server-backfill").ToListAsync();
         Assert.That(auditRows, Is.Not.Empty);
@@ -298,11 +298,11 @@ public class ServerOnlySecretsTests
         Assert.That(resolved, Is.Null);
         var audit = await db.SecretAccessAudits.AsNoTracking()
             .SingleAsync(a => a.Action == "server-resolve");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(audit.SecretRef, Is.EqualTo("GATEWAY_BOT_CORRUPT"));
             Assert.That(audit.Result, Is.EqualTo("error"));
-        });
+        }
     }
 
     [Test]
@@ -330,12 +330,12 @@ public class ServerOnlySecretsTests
         var result = await backfill.RunAsync(CancellationToken.None);
 
         var channelCount = await db.GatewayChannels.CountAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Failed, Is.EqualTo(1));
             Assert.That(result.Missing, Is.EqualTo(1));
             Assert.That(channelCount, Is.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -372,7 +372,7 @@ public class ServerOnlySecretsTests
         var second = await backfill.RunAsync(CancellationToken.None);
         var hookAfterSecond = await db.AutomationHooks.AsNoTracking().SingleAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.HooksMigrated, Is.EqualTo(1));
             Assert.That(second.HooksMigrated, Is.Zero);
@@ -380,13 +380,13 @@ public class ServerOnlySecretsTests
             Assert.That(hookAfterSecond.SecretRef, Is.EqualTo(firstRef));
             Assert.That(hookAfterFirst.Secret, Is.Null);
             Assert.That(hookAfterSecond.Secret, Is.Null);
-        });
+        }
         var entries = await secrets.GetUserSecretsAsync("u1", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(entries[firstRef!].Value, Is.EqualTo(plaintext));
             Assert.That(entries[firstRef!].Scopes, Is.EqualTo(ExpectedServerScope));
-        });
+        }
     }
 
     [Test]
@@ -423,13 +423,13 @@ public class ServerOnlySecretsTests
             .Where(e => e.Key == "u:u1:secrets")
             .Select(e => e.ValueJson)
             .SingleAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Failed, Is.EqualTo(1));
             Assert.That(hook.Secret, Is.EqualTo(plaintext));
             Assert.That(hook.SecretRef, Is.Null);
             Assert.That(rawVault, Is.EqualTo("not-json"));
-        });
+        }
     }
 
     private sealed class NullHttpFactory : IHttpClientFactory

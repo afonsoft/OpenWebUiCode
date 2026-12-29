@@ -53,7 +53,7 @@ public class RepoOrientationTests
 
         var snapshot = service.GetSnapshot(_workspace, budgetChars: 1200);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(snapshot.Map, Does.Contain("<repo_orientation>"));
             Assert.That(snapshot.Map, Does.Contain("src/Program.cs"));
@@ -61,7 +61,7 @@ public class RepoOrientationTests
             Assert.That(snapshot.Map.Length, Is.LessThanOrEqualTo(1250));
             Assert.That(snapshot.EstimatedTokens, Is.GreaterThan(0));
             Assert.That(snapshot.Mode, Is.EqualTo("heuristic"));
-        });
+        }
     }
 
     [Test]
@@ -71,11 +71,11 @@ public class RepoOrientationTests
 
         var snapshot = service.GetSnapshot(_workspace);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(snapshot.Map, Does.Not.Contain(".env"));
             Assert.That(snapshot.Map, Does.Not.Contain("TOKEN=secret"));
-        });
+        }
     }
 
     [Test]
@@ -96,12 +96,12 @@ public class RepoOrientationTests
         {
             var snapshot = new RepoOrientationService().GetSnapshot(_workspace);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(snapshot.Map, Does.Not.Contain("OutsideSecret"));
                 Assert.That(snapshot.Map, Does.Not.Contain("linked-secret.cs"));
                 Assert.That(snapshot.Map, Does.Not.Contain("linked-dir"));
-            });
+            }
         }
         finally
         {
@@ -141,12 +141,12 @@ public class RepoOrientationTests
         var first = service.GetSnapshot(_workspace);
         var second = service.GetSnapshot(_workspace);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Cache, Is.EqualTo("miss"));
             Assert.That(second.Cache, Is.EqualTo("hit"));
             Assert.That(second.Map, Is.EqualTo(first.Map));
-        });
+        }
     }
 
     [Test]
@@ -164,13 +164,13 @@ public class RepoOrientationTests
 
         var second = service.GetSnapshot(_workspace);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(second.Cache, Is.EqualTo("miss"));
             Assert.That(second.Map, Is.Not.EqualTo(first.Map));
             Assert.That(second.Map, Does.Contain("NewService.cs"));
             Assert.That(second.FilesExtracted, Is.EqualTo(1), "apenas o arquivo novo deveria ser reextraído");
-        });
+        }
     }
 
 
@@ -186,11 +186,11 @@ public class RepoOrientationTests
 
         var snapshot = new RepoOrientationService().GetSnapshot(_workspace);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(snapshot.Map, Does.Contain("src/Program.cs"));
             Assert.That(snapshot.Map, Does.Not.Contain("node_modules"));
-        });
+        }
     }
 
     [Test]
@@ -204,7 +204,7 @@ public class RepoOrientationTests
         var stats = await tool.ExecuteAsync(Args(new { op = "stats" }), context, CancellationToken.None);
         var refresh = await tool.ExecuteAsync(Args(new { op = "refresh" }), context, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(show.Text, Does.Contain("<repo_orientation>"));
             Assert.That(stats.Text, Does.Contain("cache="));
@@ -212,7 +212,7 @@ public class RepoOrientationTests
             Assert.That(refresh.Text, Does.Contain("src/Program.cs"));
             Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Read));
             Assert.That(tool.SafeInParallel, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -235,13 +235,13 @@ public class RepoOrientationTests
 
         var blocks = await contributor.ContributeAsync(ctx);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(blocks, Has.Count.EqualTo(1));
             Assert.That(blocks[0], Does.Contain("<repo_orientation>"));
             Assert.That(blocks[0], Does.Contain("src/Program.cs"));
             Assert.That(contributor.CacheTier, Is.EqualTo(PromptCacheTier.Dynamic));
-        });
+        }
     }
 
     [Test]

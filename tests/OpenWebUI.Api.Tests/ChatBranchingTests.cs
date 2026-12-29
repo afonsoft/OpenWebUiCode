@@ -680,13 +680,13 @@ public class ChatBranchingE2ETests
 
         Assert.That(branches, Is.Not.Null);
         Assert.That(branches!, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(branches.Count(b => b.IsActive), Is.EqualTo(1));
             Assert.That(branches.All(b => b.Preview.Length > 0), Is.True);
             Assert.That(branches.All(b => b.MessageCount >= 1), Is.True);
             Assert.That(branches.All(b => b.UpdatedAt > 0), Is.True);
-        });
+        }
     }
 
     [Test]

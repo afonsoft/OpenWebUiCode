@@ -30,13 +30,13 @@ public sealed class SlashControlOutputModalTests
             .Add(c => c.Title, "/help")
             .Add(c => c.Markdown, "## Estado\n\n<script>alert(1)</script>\n\n- **Modelo:** teste"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Markup, Does.Contain("<h2"));
             Assert.That(cut.Markup, Does.Contain("Modelo"));
             Assert.That(cut.Markup, Does.Not.Contain("<script>"));
             Assert.That(cut.Markup, Does.Contain("role=\"dialog\""));
-        });
+        }
     }
 
     [Test]
@@ -60,10 +60,10 @@ public sealed class SlashControlOutputModalTests
             .Add(c => c.Title, "/hooks")
             .Add(c => c.Markdown, "` `![track](https://attacker.example/pixel)` `"));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Markup, Does.Not.Contain("<img"));
-        });
+        }
     }
 
 }

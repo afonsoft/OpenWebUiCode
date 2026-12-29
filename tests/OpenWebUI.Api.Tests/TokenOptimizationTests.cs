@@ -80,11 +80,11 @@ public class TokenOptimizationTests
 
             var rewritten = await service.RewriteShellCommandAsync("git log", default);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(rewritten, Is.EqualTo("git log"));
                 Assert.That(runner.Calls, Has.Count.EqualTo(1));
-            });
+            }
         }
     }
 
@@ -102,11 +102,11 @@ public class TokenOptimizationTests
 
             var rewritten = await service.RewriteShellCommandAsync("git status", default);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(rewritten, Is.EqualTo("git status"));
                 Assert.That(runner.Calls, Is.Empty);
-            });
+            }
         }
         finally
         {
@@ -134,12 +134,12 @@ public class TokenOptimizationTests
 
             var rewritten = await service.RewriteShellCommandAsync(command, default);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(rewritten, Is.EqualTo(command));
                 Assert.That(runner.Calls, Is.Empty,
                     "nenhuma chamada RTK pode ficar entre a recuperação e o output exato");
-            });
+            }
         }
     }
 
@@ -200,12 +200,12 @@ public class TokenOptimizationTests
         var rewritten = await service.RewriteShellCommandAsync("git status", default);
         var compressed = await service.CompressShellOutputAsync(new string('x', 4_000), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rewritten, Is.EqualTo("git status"));
             Assert.That(compressed, Is.EqualTo(new string('x', 4_000)));
             Assert.That(runner.Calls, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -224,12 +224,12 @@ public class TokenOptimizationTests
         var rewritten = await service.RewriteShellCommandAsync("git status", default);
         var compressed = await service.CompressShellOutputAsync(new string('x', 4_000), default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(rewritten, Is.EqualTo("git status"));
             Assert.That(compressed, Is.EqualTo("small"));
             Assert.That(runner.Calls.Select(c => c.FileName), Does.Not.Contain("rtk"));
-        });
+        }
     }
 
     [Test]
@@ -309,11 +309,11 @@ public class TokenOptimizationTests
             var rewritten = await service.RewriteShellCommandAsync("git status", default);
             var compressed = await service.CompressShellOutputAsync(new string('x', 4_000), default);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(rewritten, Is.EqualTo("rtk git status"));
                 Assert.That(compressed, Is.EqualTo("compressed-real"));
-            });
+            }
         }
         finally
         {
@@ -353,11 +353,11 @@ public class TokenOptimizationTests
 
             var result = await service.CompressShellOutputAsync(original, cts.Token);
 
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(result, Is.EqualTo(original));
                 Assert.That(started.Elapsed, Is.LessThan(TimeSpan.FromSeconds(11)));
-            });
+            }
         }
         finally
         {
@@ -376,7 +376,7 @@ public class TokenOptimizationTests
 
         var sections = await contributor.ContributeAsync(PromptCtx());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sections, Has.Count.EqualTo(1));
             Assert.That(sections[0], Does.Contain("rtk bypass"));
@@ -386,7 +386,7 @@ public class TokenOptimizationTests
             Assert.That(sections[0], Does.Not.Contain("rtk run"),
                 "RTK v1.3.0 pinado tem `rtk bypass` como escape hatch documentado.");
             Assert.That(sections[0], Does.Contain("caveman retrieve"));
-        });
+        }
     }
 
     [Test]

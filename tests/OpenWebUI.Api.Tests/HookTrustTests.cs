@@ -59,14 +59,14 @@ public class HookTrustTests
         var second = Hook() with { Source = ".claude/settings.json" };
         var changed = Hook("echo outro") with { Source = first.Source };
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(HookTrustService.HashOf(first),
                 Is.EqualTo(HookTrustService.HashOf(second)));
             Assert.That(HookTrustService.HashOf(changed),
                 Is.Not.EqualTo(HookTrustService.HashOf(first)));
             Assert.That(HookTrustService.HashOf(first), Has.Length.EqualTo(64));
-        });
+        }
     }
 
     [Test]
@@ -82,12 +82,12 @@ public class HookTrustTests
         var sameUser = await _trust.IsTrustedAsync("u1", scope, hash, CancellationToken.None);
         var otherUser = await _trust.IsTrustedAsync("u2", scope, hash, CancellationToken.None);
         var otherScope = await _trust.IsTrustedAsync("u1", "path:/tmp/outro", hash, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(sameUser, Is.True);
             Assert.That(otherUser, Is.False);
             Assert.That(otherScope, Is.False);
-        });
+        }
 
         Assert.That(await _trust.RevokeAsync("u1", scope, hash, CancellationToken.None), Is.True);
         Assert.That(await _trust.IsTrustedAsync("u1", scope, hash, CancellationToken.None), Is.False);
@@ -134,11 +134,11 @@ public class HookTrustTests
         var outcome = await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
             Assert.That(File.Exists(Path.Combine(_dir, "untrusted-ran")), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -231,11 +231,11 @@ public class HookTrustTests
         await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(File.Exists(Path.Combine(_dir, "first-ran")), Is.False);
             Assert.That(File.Exists(Path.Combine(_dir, "changed-ran")), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -250,12 +250,12 @@ public class HookTrustTests
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
         var evt = _db.ChatRunEvents.Single(e => e.RunId == "r" && e.Type == "hook.decision");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(evt.PayloadJson, Does.Contain("\"decision\":\"untrusted\""));
             Assert.That(evt.PayloadJson, Does.Contain("\"trustHash\""));
             Assert.That(evt.PayloadJson, Does.Contain("\"trustScope\""));
-        });
+        }
     }
 
     [Test]
@@ -269,11 +269,11 @@ public class HookTrustTests
         var outcome = await svc.RunAsync(
             "PreToolUse", _dir, run, "shell_exec", null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
             Assert.That(File.Exists(Path.Combine(_dir, "failclosed-ran")), Is.False);
-        });
+        }
     }
 
     private async Task WriteRepoHook(string command)

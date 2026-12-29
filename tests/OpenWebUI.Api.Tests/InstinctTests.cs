@@ -586,7 +586,7 @@ public class InstinctTests
         var full = await contributor.ContributeAsync(Ctx());
         var fallback = await contributor.ContributeCatalogAsync(Ctx());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(full, Has.Count.EqualTo(1));
             Assert.That(fallback, Has.Count.EqualTo(1));
@@ -594,7 +594,7 @@ public class InstinctTests
             Assert.That(fallback[0], Does.Contain("when reviewing"));
             Assert.That(fallback[0], Does.Not.Contain("check coverage"));
             Assert.That(fallback[0]!.Length, Is.LessThan(full[0].Length));
-        });
+        }
     }
 
     [Test]

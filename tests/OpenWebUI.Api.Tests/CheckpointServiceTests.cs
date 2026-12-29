@@ -88,13 +88,13 @@ public class CheckpointServiceTests
             // Revert do pré-run: volta a.txt e remove b.txt — só o que o
             // snapshot cobre (patch do opencode).
             var result = await svc.RevertAsync(dir, c0!.Hash, force: false, CancellationToken.None);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.Reverted, Does.Contain("a.txt").And.Contain("b.txt"));
                 Assert.That(result.Conflicts, Is.Empty);
-                Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
+                Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
                 Assert.That(File.Exists(Path.Join(dir, "b.txt")), Is.False);
-            });
+            }
         }
         finally
         {
@@ -122,20 +122,20 @@ public class CheckpointServiceTests
             // checkpoint — current ≠ tip → conflito, não sobrescreve.
             File.WriteAllText(Path.Join(dir, "a.txt"), "v3-drift\n");
             var result = await svc.RevertAsync(dir, c0!.Hash, force: false, CancellationToken.None);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.Conflicts, Does.Contain("a.txt"));
                 Assert.That(result.Reverted, Does.Not.Contain("a.txt"));
-                Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")),
+                Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "a.txt")),
                     Is.EqualTo("v3-drift\n"));
-            });
+            }
 
             var forced = await svc.RevertAsync(dir, c0.Hash, force: true, CancellationToken.None);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(forced.Reverted, Does.Contain("a.txt"));
-                Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
-            });
+                Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
+            }
         }
         finally
         {
@@ -304,12 +304,12 @@ public class CheckpointServiceTests
             Assert.That(c1, Is.Not.Null);
 
             var result = await svc.RevertAsync(dir, c0!.Hash, force: false, CancellationToken.None);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(result.Reverted, Does.Contain("a.txt").And.Contain("b.txt"));
-                Assert.That(File.ReadAllText(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
+                Assert.That(await File.ReadAllTextAsync(Path.Join(dir, "a.txt")), Is.EqualTo("v1\n"));
                 Assert.That(File.Exists(Path.Join(dir, "b.txt")), Is.False);
-            });
+            }
             // Artefatos ficam fora do workdir (data/checkpoints/files/...).
             Assert.That(
                 Directory.EnumerateDirectories(
@@ -384,7 +384,7 @@ public class CheckpointServiceTests
             .ReadFromJsonAsync<WorkspaceCheckpointRevertResponse>();
         Assert.That(result, Is.Not.Null);
         Assert.That(result!.Reverted, Does.Contain("readme.md"));
-        Assert.That(File.ReadAllText(Path.Join(workdir, "readme.md")), Is.EqualTo("oi\n"));
+        Assert.That(await File.ReadAllTextAsync(Path.Join(workdir, "readme.md")), Is.EqualTo("oi\n"));
     }
 
     [Test]
@@ -403,12 +403,12 @@ public class CheckpointServiceTests
         var detail = await _client.GetFromJsonAsync<WorkspaceCheckpointDetailResponse>(
             $"/api/v1/workspace/repo/checkpoints/{c0.Hash}");
         Assert.That(detail, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(detail!.Hash, Is.EqualTo(c0.Hash));
             Assert.That(detail.Files, Does.Contain("readme.md"));
             Assert.That(detail.Diff, Is.Not.Null.And.Contains("mudou"));
-        });
+        }
     }
 
     [Test]
@@ -726,7 +726,7 @@ public class CheckpointServiceTests
             var svc = Service(root: cpRoot);
             var c0 = await svc.SnapshotAsync(dir, "r1", 0, CancellationToken.None);
             Assert.That(c0, Is.Not.Null);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(c0!.Files, Does.Contain("a.txt"));
                 Assert.That(c0.Files, Does.Not.Contain("node_modules/pkg/x.js"));
@@ -734,7 +734,7 @@ public class CheckpointServiceTests
                     "o dir alvo é real e é andado — só o link é pulado");
                 Assert.That(c0.Files, Does.Not.Contain("link/dentro.txt"));
                 Assert.That(c0.Files, Does.Not.Contain("locked/s.txt"));
-            });
+            }
         }
         finally
         {

@@ -151,11 +151,11 @@ public class EvalEndpointsTests
             using var doc = JsonDocument.Parse(line);
             var prompt = doc.RootElement.GetProperty("prompt").GetString();
             var grader = doc.RootElement.GetProperty("grader").GetString();
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(prompt, Has.Length.GreaterThan(100));
                 Assert.That(grader, Is.AnyOf("rubric", "trajectory", "regex", "contains", "exact"));
-            });
+            }
         }
 
         var dsId = await SeedDatasetAsync(0);
@@ -169,11 +169,11 @@ public class EvalEndpointsTests
         using var body = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
         var imported = body.RootElement.GetProperty("imported").GetInt32();
         var errorCount = body.RootElement.GetProperty("errors").GetArrayLength();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(imported, Is.EqualTo(lines.Length));
             Assert.That(errorCount, Is.Zero);
-        });
+        }
     }
 
     private static string FindRepoFile(string relative)

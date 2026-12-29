@@ -64,19 +64,19 @@ public class ConfigLayersTests
 
         await config.SetAsync("github.org", "acme", default);
         var global = await overlay.GetAsync<string>("u1", "github.org", ct: default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(global.Source, Is.EqualTo(ConfigSource.Global));
             Assert.That(global.Value, Is.EqualTo("acme"));
-        });
+        }
 
         await overlay.SetUserAsync("u1", "github.org", "minha-org", default);
         var user = await overlay.GetAsync<string>("u1", "github.org", ct: default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(user.Source, Is.EqualTo(ConfigSource.User));
             Assert.That(user.Value, Is.EqualTo("minha-org"));
-        });
+        }
 
         // Reset do override → volta a herdar o global.
         await overlay.SetUserAsync<string>("u1", "github.org", null, default);
@@ -100,7 +100,7 @@ public class ConfigLayersTests
         var a = await overlay.EffectiveMcpServersAsync("u1", default);
         var b = await overlay.EffectiveMcpServersAsync("u2", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(a.Select(e => e.Server.Name),
                 Is.EquivalentTo(new[] { "global-a", "do-a" }));
@@ -110,7 +110,7 @@ public class ConfigLayersTests
                 Is.EqualTo(ConfigSource.Global));
             Assert.That(a.Single(e => e.Server.Name == "do-a").Source,
                 Is.EqualTo(ConfigSource.User));
-        });
+        }
     }
 
     [Test]
@@ -129,13 +129,13 @@ public class ConfigLayersTests
         var b = await overlay.EffectiveMcpServersAsync("u2", default);
         var hiddenA = await overlay.HiddenMcpServerIdsAsync("u1", default);
         var hiddenB = await overlay.HiddenMcpServerIdsAsync("u2", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(a.Single(e => e.Server.Name == "corp").EnabledForMe, Is.False);
             Assert.That(b.Single(e => e.Server.Name == "corp").EnabledForMe, Is.True);
             Assert.That(hiddenA, Does.Contain(global.Id));
             Assert.That(hiddenB, Does.Not.Contain(global.Id));
-        });
+        }
     }
 
     [Test]
@@ -152,7 +152,7 @@ public class ConfigLayersTests
         var a = await overlay.EffectiveMcpServersAsync("u1", default);
         var hidden = await overlay.HiddenMcpServerIdsAsync("u1", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // O servidor próprio "corp" sombreia o global homônimo;
             // o desligado pelo admin some do catálogo.
@@ -160,7 +160,7 @@ public class ConfigLayersTests
             Assert.That(a[0].Server.UserId, Is.EqualTo("u1"));
             Assert.That(hidden, Does.Contain(global.Id));
             Assert.That(hidden, Does.Contain(adminOff.Id));
-        });
+        }
     }
 
     // ---------------- RF-003: GitHub user → global ----------------
@@ -176,21 +176,21 @@ public class ConfigLayersTests
         Assert.That((await github.GetTokenAsync("u1", default)), Is.Null);
 
         await config.SetAsync(GitHubService.GlobalTokenKey, "pat-global", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(github.GetTokenAsync("u1", default).Result, Is.EqualTo("pat-global"));
             Assert.That(github.GetStatusAsync("u1", default).Result.Source,
                 Is.EqualTo("global"));
             Assert.That(github.GetTokenAsync("u2", default).Result, Is.EqualTo("pat-global"));
-        });
+        }
 
         await config.SetAsync("u:u1:github.token", "pat-u1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(github.GetTokenAsync("u1", default).Result, Is.EqualTo("pat-u1"));
             Assert.That(github.GetStatusAsync("u1", default).Result.Source, Is.EqualTo("user"));
             Assert.That(github.GetTokenAsync("u2", default).Result, Is.EqualTo("pat-global"));
-        });
+        }
     }
 
     /// <summary>Factory stub — os testes de resolução nunca chegam ao HTTP.</summary>
@@ -279,7 +279,7 @@ public class ConfigLayersTests
             ]);
         var eff = await providers.ApplyUserKeysAsync(connections, "u1", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eff.OpenAiApiKeys[0], Is.EqualTo("sk-user"));
             Assert.That(eff.ProvidersOrEmpty.Single(p => p.Type == "anthropic").ApiKey,
@@ -287,7 +287,7 @@ public class ConfigLayersTests
             // Sem chave do usuário para google → permanece a global.
             Assert.That(eff.ProvidersOrEmpty.Single(p => p.Type == "google").ApiKey,
                 Is.EqualTo("sk-goog-global"));
-        });
+        }
 
         // Outro usuário sem chaves recebe a config global intacta.
         var outro = await providers.ApplyUserKeysAsync(connections, "u2", default);
@@ -313,20 +313,20 @@ public class ConfigLayersTests
         await overlay.SetSkillDisabledAsync("u1", "minha-off", disabled: true, default);
 
         var hidden = await overlay.HiddenSkillNamesAsync("u1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hidden, Does.Contain("perigosa"));
             Assert.That(hidden, Does.Contain("minha-off"));
-        });
+        }
 
         // Toggle do usuário não afeta o deny global nem outro usuário.
         await overlay.SetSkillDisabledAsync("u1", "minha-off", disabled: false, default);
         var depois = await overlay.HiddenSkillNamesAsync("u1", default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(depois, Does.Not.Contain("minha-off"));
             Assert.That(depois, Does.Contain("perigosa"));
-        });
+        }
         Assert.That(await overlay.HiddenSkillNamesAsync("u2", default),
             Is.EquivalentTo(new[] { "perigosa" }));
     }
@@ -427,11 +427,11 @@ public class ConfigLayersE2ETests
         // DeepWiki MCP do DeepWikiMcpSeeder) — o contrato testado é: o
         // server do usuário NÃO vaza para o admin, e o global criado existe.
         var adminNames = adminList!.Select(e => e.GetProperty("name").GetString()).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(adminNames, Does.Contain("corp-mcp"));
             Assert.That(adminNames, Does.Not.Contain("meu-mcp"));
-        });
+        }
 
         // Desligar o global só para o usuário.
         UseToken(user.Token);
@@ -538,13 +538,13 @@ public class ConfigLayersE2ETests
 
         var get = await _client.GetAsync("/api/v1/configs/user/provider-keys");
         var body = await get.Content.ReadAsStringAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(get.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(body, Does.Contain("openai"));
             // O valor da chave nunca sai na resposta.
             Assert.That(body, Does.Not.Contain("sk-user-secret"));
-        });
+        }
 
         // Usuário comum não escreve o flag global.
         UseToken(user.Token);
@@ -600,13 +600,13 @@ public class ConfigLayersE2ETests
         UseToken(user.Token);
         var initial = await _client.GetFromJsonAsync<JsonElementDict>(
             "/api/v1/configs/user/memory-sync");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(initial!.GetProperty("enabled").GetBoolean(), Is.True);
             Assert.That(initial.GetProperty("intervalHours").GetInt32(), Is.EqualTo(6));
             Assert.That(initial.GetProperty("maxAgeDays").GetInt32(), Is.EqualTo(30));
             Assert.That(initial.GetProperty("adminDisabled").GetBoolean(), Is.False);
-        });
+        }
 
         // Override do usuário persiste.
         var put = await _client.PutAsJsonAsync("/api/v1/configs/user/memory-sync",
@@ -614,11 +614,11 @@ public class ConfigLayersE2ETests
         Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var after = await _client.GetFromJsonAsync<JsonElementDict>(
             "/api/v1/configs/user/memory-sync");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(after!.GetProperty("enabled").GetBoolean(), Is.False);
             Assert.That(after.GetProperty("intervalHours").GetInt32(), Is.EqualTo(12));
-        });
+        }
 
         // Faixa inválida rejeitada.
         var bad = await _client.PutAsJsonAsync("/api/v1/configs/user/memory-sync",
@@ -634,11 +634,11 @@ public class ConfigLayersE2ETests
         UseToken(user.Token);
         var locked = await _client.GetFromJsonAsync<JsonElementDict>(
             "/api/v1/configs/user/memory-sync");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(locked!.GetProperty("enabled").GetBoolean(), Is.False);
             Assert.That(locked.GetProperty("adminDisabled").GetBoolean(), Is.True);
-        });
+        }
         var reoptin = await _client.PutAsJsonAsync("/api/v1/configs/user/memory-sync",
             new { enabled = true });
         Assert.That(reoptin.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -865,13 +865,13 @@ public class ConfigLayersE2ETests
             $"/api/v1/channels/{channelId}/messages",
             new { content = "alheio", parentId = (string?)null });
         var outsiderGet = await _client.GetAsync($"/api/v1/channels/{channelId}/messages");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outsiderPost.StatusCode,
                 Is.AnyOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound));
             Assert.That(outsiderGet.StatusCode,
                 Is.AnyOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound));
-        });
+        }
 
         // Dono adiciona B; B posta e reage.
         UseToken(a.Token);
@@ -939,11 +939,11 @@ public class ConfigLayersE2ETests
         var revokeAlien = await _client.DeleteAsync(
             $"/api/v1/users/{vId}/oauth/sessions/nope");
         var delAlien = await _client.DeleteAsync($"/api/v1/users/{vId}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(revokeAlien.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That(delAlien.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-        });
+        }
 
         // Admin: permissões do usuário (get inválido/put/get) e delete.
         UseToken(_adminToken);

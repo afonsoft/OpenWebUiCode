@@ -54,12 +54,12 @@ public class MigrationsTests
         await DatabaseMigrator.MigrateAsync(db);
 
         var tables = Tables(db);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tables, Does.Contain("Users"));
             Assert.That(tables, Does.Contain("Chats"));
             Assert.That(tables, Does.Contain("__EFMigrationsHistory"));
-        });
+        }
     }
 
     [Test]
@@ -80,12 +80,12 @@ public class MigrationsTests
         var pending = await db.Database.GetPendingMigrationsAsync();
         var hasSecretRef = await ColumnExistsAsync(db, "AutomationHooks", "SecretRef");
         var hasConsumer = await ColumnExistsAsync(db, "SecretAccessAudits", "Consumer");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pending, Is.Empty);
             Assert.That(hasSecretRef, Is.True);
             Assert.That(hasConsumer, Is.True);
-        });
+        }
     }
 
     private static async Task<bool> ColumnExistsAsync(
@@ -146,11 +146,11 @@ public class MigrationsTests
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT \"Secret\" FROM \"AutomationHooks\" LIMIT 1";
         var secret = await command.ExecuteScalarAsync() as string;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(secret, Is.Not.Null);
             Assert.That(secret!.Length, Is.GreaterThanOrEqualTo(32));
-        });
+        }
     }
 
     [Test]
@@ -174,11 +174,11 @@ public class MigrationsTests
         var tables = Tables(db);
         var userCount = await db.Users.CountAsync();
         var pending = await db.Database.GetPendingMigrationsAsync();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tables, Does.Contain("__EFMigrationsHistory"));
             Assert.That(userCount, Is.EqualTo(1));
             Assert.That(pending, Is.Empty);
-        });
+        }
     }
 }

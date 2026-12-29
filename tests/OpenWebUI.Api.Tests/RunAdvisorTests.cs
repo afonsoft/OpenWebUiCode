@@ -98,7 +98,7 @@ public class RunAdvisorTests
     [Test]
     public void IsAdvisorTool_SomenteLeitura()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(RunAdvisorService.IsAdvisorTool("file_read"), Is.True);
             Assert.That(RunAdvisorService.IsAdvisorTool("file_grep"), Is.True);
@@ -111,13 +111,13 @@ public class RunAdvisorTests
             Assert.That(RunAdvisorService.IsAdvisorTool("file_write"), Is.False);
             Assert.That(RunAdvisorService.IsAdvisorTool("shell_exec"), Is.False);
             Assert.That(RunAdvisorService.IsAdvisorTool("file_list"), Is.False);
-        });
+        }
     }
 
     [Test]
     public void BareName_StripPrefixos()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(RunAdvisorService.BareName("builtin_file_read"),
                 Is.EqualTo("file_read"));
@@ -125,7 +125,7 @@ public class RunAdvisorTests
                 Is.EqualTo("file_grep"));
             Assert.That(RunAdvisorService.BareName("file_glob"),
                 Is.EqualTo("file_glob"));
-        });
+        }
     }
 
     // ---- conselho normalizado (RF-003) ----
@@ -133,13 +133,13 @@ public class RunAdvisorTests
     [Test]
     public void ParseAdvice_OkOuVazioViraNull()
     {
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(RunAdvisorService.ParseAdvice("OK"), Is.Null);
             Assert.That(RunAdvisorService.ParseAdvice("  ok  "), Is.Null);
             Assert.That(RunAdvisorService.ParseAdvice("   "), Is.Null);
             Assert.That(RunAdvisorService.ParseAdvice(null), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -156,11 +156,11 @@ public class RunAdvisorTests
     {
         var advice = RunAdvisorService.ParseAdvice(
             "severity: blocker\nPare: vai mutar arquivos fora do escopo.");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(advice!.Severity, Is.EqualTo("blocker"));
             Assert.That(advice.Text, Is.EqualTo("Pare: vai mutar arquivos fora do escopo."));
-        });
+        }
     }
 
     [Test]
@@ -168,25 +168,25 @@ public class RunAdvisorTests
     {
         var nit = RunAdvisorService.ParseAdvice("SEVERITY: NIT.\ndica barata");
         var invalida = RunAdvisorService.ParseAdvice("severity: fatal\ntexto do conselho");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(nit!.Severity, Is.EqualTo("nit"));
             Assert.That(nit.Text, Is.EqualTo("dica barata"));
             // severidade fora do conjunto → conselho inteiro preservado, sem nível
             Assert.That(invalida!.Severity, Is.Null);
             Assert.That(invalida.Text, Does.Contain("severity: fatal"));
-        });
+        }
     }
 
     [Test]
     public void ParseAdvice_SemHeader_SeverityNull()
     {
         var advice = RunAdvisorService.ParseAdvice("troque grep antes de abrir arquivos");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(advice, Is.Not.Null);
             Assert.That(advice!.Severity, Is.Null);
-        });
+        }
     }
 
     // ---- gates de flag (RF-005) ----
@@ -231,11 +231,11 @@ public class RunAdvisorTests
                 called = true;
                 return Task.FromResult(new ProviderCompletion("dica", [], "[]"));
             }).AdviseAsync(RunFor(chat), "user_message", [], null, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(advice, Is.Null);
             Assert.That(called, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -323,11 +323,11 @@ public class RunAdvisorTests
             },
             new StubTool("file_read"), new StubTool("file_write"))
             .AdviseAsync(RunFor(chat), "pause", [], bctx, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(executou, Is.False, "tool mutável não pode executar");
             Assert.That(advice!.Text, Is.EqualTo("pare o loop"));
-        });
+        }
     }
 
     [Test]
@@ -355,10 +355,10 @@ public class RunAdvisorTests
             },
             new StubTool("file_grep"))
             .AdviseAsync(RunFor(chat), "tool_burst", [], bctx, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(chamadas, Is.EqualTo(new[] { "builtin_file_grep" }));
             Assert.That(advice!.Text, Is.EqualTo("nada de errado"));
-        });
+        }
     }
 }

@@ -143,13 +143,13 @@ public sealed class UserConnectionsTests
 
         cut.WaitForAssertion(() =>
             Assert.That(cut.Markup, Does.Contain("user-ollama")));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cut.Markup, Does.Contain("meu-openai.example"));
             // A config global do admin nunca é lida nem exibida.
             Assert.That(cut.Markup, Does.Not.Contain("ADMIN-NAO-DEVE-VAZAR"));
             Assert.That(adminHits, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -165,11 +165,11 @@ public sealed class UserConnectionsTests
         cut.WaitForAssertion(() => Assert.That(posts, Has.Count.EqualTo(1)));
 
         using var doc = JsonDocument.Parse(posts[0]);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(doc.RootElement.GetProperty("ollamaBaseUrls")[0].GetString(),
                 Is.EqualTo("http://user-ollama:11434"));
             Assert.That(adminHits, Is.Empty);
-        });
+        }
     }
 }

@@ -129,11 +129,11 @@ public class ChatEndpointsTests
 
         var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var chats = doc.RootElement.GetProperty("chats");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(chats.GetArrayLength(), Is.EqualTo(2));
             Assert.That(doc.RootElement.GetProperty("exportedAt").GetInt64(), Is.GreaterThan(0));
-        });
+        }
         var primeiro = chats.EnumerateArray()
             .First(c => c.GetProperty("title").GetString() == "Chat A");
         Assert.That(primeiro.GetProperty("messages").GetArrayLength(), Is.EqualTo(2));
@@ -154,14 +154,14 @@ public class ChatEndpointsTests
         Assert.That(cloned.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var clone = (await cloned.Content.ReadFromJsonAsync<ChatResponse>())!;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(clone.Id, Is.Not.EqualTo(original.Id));
             Assert.That(clone.Title, Is.EqualTo("Original (Clone)"));
             Assert.That(clone.Messages, Has.Count.EqualTo(3));
             Assert.That(clone.Messages.Select(m => m.Content), Is.EqualTo(new[] { "m1", "m2", "m3" }));
             Assert.That(clone.Tags, Is.EqualTo(new[] { "trabalho" }));
-        });
+        }
 
         // O original permanece intacto após o clone.
         var depois = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{original.Id}");
@@ -372,13 +372,13 @@ public class ChatEndpointsTests
         var publico = await _client.GetAsync($"/api/v1/chats/share/{comShare.ShareId}");
         Assert.That(publico.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var doc = JsonDocument.Parse(await publico.Content.ReadAsStringAsync());
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(doc.RootElement.GetProperty("title").GetString(), Is.EqualTo("Compartilhado"));
             Assert.That(doc.RootElement.GetProperty("messages").GetArrayLength(), Is.EqualTo(1));
             Assert.That(doc.RootElement.GetProperty("user").GetProperty("name").GetString(),
                 Is.EqualTo("Share"));
-        });
+        }
         UseToken(auth.Token);
 
         // Unshare remove o acesso público e tira da listagem.
@@ -539,11 +539,11 @@ public class ChatEndpointsTests
 
         var resp = await _client.GetFromJsonAsync<ChatWorkspaceRepoResponse>(
             $"/api/v1/chats/{chat.Id}/workspace-repo");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resp!.Source, Is.EqualTo("none"));
             Assert.That(resp.Binding, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -593,11 +593,11 @@ public class ChatEndpointsTests
 
         var resp = await _client.GetFromJsonAsync<ChatWorkspaceRepoResponse>(
             $"/api/v1/chats/{chat.Id}/workspace-repo");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resp!.Source, Is.EqualTo("chat"));
             Assert.That(resp.Binding!.Repo, Is.EqualTo("a/b"));
-        });
+        }
 
         // PUT vazio limpa o binding do chat → cai no fallback (none aqui).
         var put = await _client.PutAsJsonAsync(
@@ -889,12 +889,12 @@ public class ChatEndpointsTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var status = await response.Content
             .ReadFromJsonAsync<ScratchStatusResponse>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             // Scratch é lazy — chat novo ainda não materializou a pasta.
             Assert.That(status!.Exists, Is.False);
             Assert.That(status.FileCount, Is.Zero);
-        });
+        }
     }
 
     [Test]
@@ -972,13 +972,13 @@ public class ChatEndpointsTests
                 await response.Content.ReadAsStringAsync());
             var result = await response.Content
                 .ReadFromJsonAsync<PublishWorkspaceResponse>();
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(result!.Branch, Is.EqualTo($"chat/{chat.Id}"));
                 Assert.That(result.CommitSha, Has.Length.EqualTo(40));
                 Assert.That(result.RepoUrl, Does.StartWith("file://"));
                 Assert.That(result.CompareUrl, Is.Null);
-            });
+            }
 
             var log = RunGit(bare, "log", "--format=%s", $"chat/{chat.Id}");
             Assert.That(log, Does.Contain($"Work from chat {chat.Id}"));

@@ -86,13 +86,13 @@ public class ExternalAgentTests
         var list = await Service().DetectAsync("u1");
         var claude = list.Single(a => a.Id == "claude");
         var codex = list.Single(a => a.Id == "codex");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(claude.Installed, Is.True);
             Assert.That(claude.Selected, Is.True); // ausente = todos detectados
             Assert.That(codex.Installed, Is.False);
             Assert.That(codex.Selected, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -115,13 +115,13 @@ public class ExternalAgentTests
         var skillPath = Path.Join(_home, ".claude/skills/openwebui-cli/SKILL.md");
         Assert.That(File.Exists(skillPath), Is.True);
         var content = File.ReadAllText(skillPath);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(content, Does.Contain("name: openwebui-cli"));
             Assert.That(content, Does.Contain("OPENWEBUI_TOKEN"));
             // Nunca segredo embutido — token só via env no comando curl.
             Assert.That(content, Does.Not.Contain("Bearer sk-"));
-        });
+        }
 
         var (okOff, _) = await service.SetSelectedAsync("u1", "claude", false, CancellationToken.None);
         Assert.That(okOff, Is.True);
@@ -133,11 +133,11 @@ public class ExternalAgentTests
     {
         var (ok, error) = await Service().SetSelectedAsync(
             "u1", "claude", true, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.False);
             Assert.That(error, Does.Contain("PATH"));
-        });
+        }
     }
 
     [Test]
@@ -145,11 +145,11 @@ public class ExternalAgentTests
     {
         var (ok, error) = await Service().SetSelectedAsync(
             "u1", "inexistente", true, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.False);
             Assert.That(error, Does.Contain("desconhecido"));
-        });
+        }
     }
 
     [Test]
@@ -164,11 +164,11 @@ public class ExternalAgentTests
         var result = await Service().RunDelegateAsync(
             "claude", "olá mundo", _root, "u1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Ok, Is.True, result.Text);
             Assert.That(result.Result, Does.Contain("resposta ext: olá mundo"));
-        });
+        }
     }
 
     [Test]
@@ -176,11 +176,11 @@ public class ExternalAgentTests
     {
         var result = await Service().RunDelegateAsync(
             "claude", "x", _root, "u1", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Ok, Is.False);
             Assert.That(result.Result, Does.Contain("indisponível"));
-        });
+        }
     }
 
     [Test]
@@ -195,11 +195,11 @@ public class ExternalAgentTests
         var result = await Service().RunDelegateAsync(
             "codex", "x", _root, "u1", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Ok, Is.False);
             Assert.That(result.Result, Does.Contain("código 3"));
             Assert.That(result.Result, Does.Contain("falhou feio"));
-        });
+        }
     }
 }

@@ -11,24 +11,24 @@ public class GhBuiltinToolsTests
     public void GhPulls_MetadadosEsperados()
     {
         var tool = new GhPullsBuiltinTool(null!, null!);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Name, Is.EqualTo("gh_pulls"));
             Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Read));
             Assert.That(tool.Description, Does.Contain("pull request").IgnoreCase);
-        });
+        }
     }
 
     [Test]
     public void GhView_MetadadosEsperados()
     {
         var tool = new GhViewBuiltinTool(null!, null!);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Name, Is.EqualTo("gh_view"));
             Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Read));
             Assert.That(tool.ParametersJson, Does.Contain("number"));
-        });
+        }
     }
 
 
@@ -36,25 +36,25 @@ public class GhBuiltinToolsTests
     public void GhDiff_MetadadosEsperados()
     {
         var tool = new GhDiffBuiltinTool(null!, null!);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Name, Is.EqualTo("gh_diff"));
             Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Read));
             Assert.That(tool.ParametersJson, Does.Contain("number"));
-        });
+        }
     }
 
     [Test]
     public void GhComment_MetadadosWriteForaDoPlan()
     {
         var tool = new GhCommentBuiltinTool(null!, null!);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Name, Is.EqualTo("gh_comment"));
             Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Write));
             Assert.That(((IBuiltinChatTool)tool).RequiresApproval, Is.True);
             Assert.That(tool.ParametersJson, Does.Contain("body"));
-        });
+        }
     }
 
     [Test]

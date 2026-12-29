@@ -21,14 +21,14 @@ public class PrReviewOutputParserInlineTests
         var parsed = PrReviewOutputParser.Parse(output);
         var finding = parsed.Output!.Findings.Single();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(parsed.Success, Is.True, parsed.Error);
             Assert.That(finding.Side, Is.EqualTo("RIGHT"));
             Assert.That(finding.Confidence, Is.EqualTo("high"));
             Assert.That(finding.Fingerprint, Is.EqualTo("fp-valid-1"));
             Assert.That(finding.Body, Is.EqualTo("body text"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002 edge: campos inline ausentes ou com tipo inválido não invalidam o output inteiro.</summary>
@@ -46,13 +46,13 @@ public class PrReviewOutputParserInlineTests
         var parsed = PrReviewOutputParser.Parse(output);
         var finding = parsed.Output!.Findings.Single();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(parsed.Success, Is.True, parsed.Error);
             Assert.That(finding.Side, Is.Null);
             Assert.That(finding.Confidence, Is.Null);
             Assert.That(finding.Fingerprint, Is.Null);
             Assert.That(finding.Body, Is.Null);
-        });
+        }
     }
 }

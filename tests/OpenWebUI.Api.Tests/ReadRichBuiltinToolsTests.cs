@@ -53,11 +53,11 @@ public sealed class ReadRichBuiltinToolsTests
         await MakeZipAsync("pack.zip");
         var r = await new ReadArchiveBuiltinTool().ExecuteAsync(
             Args("""{"path":"pack.zip"}"""), _ctx, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("2 entradas"));
             Assert.That(r.Text, Does.Contain("docs/readme.md"));
-        });
+        }
     }
 
     [Test]
@@ -98,11 +98,11 @@ public sealed class ReadRichBuiltinToolsTests
         await MakeDbAsync("d.db");
         var r = await new ReadSqliteBuiltinTool().ExecuteAsync(
             Args("""{"path":"d.db"}"""), _ctx, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("t1"));
             Assert.That(r.Text, Does.Contain("1 tabelas"));
-        });
+        }
     }
 
     [Test]
@@ -112,11 +112,11 @@ public sealed class ReadRichBuiltinToolsTests
         var r = await new ReadSqliteBuiltinTool().ExecuteAsync(
             Args("""{"path":"d.db","query":"SELECT id, name FROM t1 ORDER BY id"}"""),
             _ctx, default);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("alpha"));
             Assert.That(r.Text, Does.Contain("beta"));
-        });
+        }
     }
 
     [Test]

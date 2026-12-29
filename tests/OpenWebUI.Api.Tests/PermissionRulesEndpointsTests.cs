@@ -99,33 +99,33 @@ public class PermissionRulesEndpointsTests
         Assert.That(createdResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var created = await createdResponse.Content.ReadFromJsonAsync<JsonElement>();
         var id = created.GetProperty("id").GetString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(id, Is.Not.Null.And.Not.Empty);
             Assert.That(created.GetProperty("action").GetString(), Is.EqualTo("read"));
             Assert.That(created.GetProperty("position").GetInt32(), Is.EqualTo(1));
-        });
+        }
 
         var list = await _client.GetFromJsonAsync<JsonElement[]>("/api/v1/permissions/rules");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list, Is.Not.Null);
             Assert.That(list!, Has.Length.EqualTo(1));
             Assert.That(list![0].GetProperty("resource").GetString(), Is.EqualTo("file_read:*"));
-        });
+        }
 
         var updatedResponse = await _client.PutAsJsonAsync(
             $"/api/v1/permissions/rules/{id}",
             RulePayload("edit", "file_write:src/**", "ask", 7));
         Assert.That(updatedResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var updated = await updatedResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(updated.GetProperty("action").GetString(), Is.EqualTo("edit"));
             Assert.That(updated.GetProperty("resource").GetString(), Is.EqualTo("file_write:src/**"));
             Assert.That(updated.GetProperty("effect").GetString(), Is.EqualTo("ask"));
             Assert.That(updated.GetProperty("position").GetInt32(), Is.EqualTo(7));
-        });
+        }
 
         var deleted = await _client.DeleteAsync($"/api/v1/permissions/rules/{id}");
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
@@ -162,11 +162,11 @@ public class PermissionRulesEndpointsTests
             $"/api/v1/permissions/rules/{id}", RulePayload("shell", "shell_exec:*", "deny"));
         var delete = await _client.DeleteAsync($"/api/v1/permissions/rules/{id}");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(update.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(delete.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]
@@ -208,7 +208,7 @@ public class PermissionRulesEndpointsTests
 
         UseToken(user.Token);
         var list = await _client.GetFromJsonAsync<JsonElement[]>("/api/v1/permissions/approvals");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(list, Is.Not.Null);
             Assert.That(list!, Has.Length.EqualTo(2));
@@ -216,9 +216,9 @@ public class PermissionRulesEndpointsTests
             Assert.That(list[1].GetProperty("createdAt").GetInt64(), Is.EqualTo(10));
             Assert.That(list.All(x => x.GetProperty("tool").GetString() != "shell_exec" ||
                 x.GetProperty("argPattern").GetString() != "rm *"), Is.True);
-        });
+        }
 
-        var id = list![0].GetProperty("id").GetString();
+        var id = list[0].GetProperty("id").GetString();
         var deleted = await _client.DeleteAsync($"/api/v1/permissions/approvals/{id}");
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
 
@@ -324,14 +324,14 @@ public class PermissionRulesEndpointsTests
         var count = suggestions.GetArrayLength();
         var approvalCount = suggestions[0].GetProperty("approvalCount").GetInt32();
         var resource = suggestions[0].GetProperty("resource").GetString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(days, Is.EqualTo(30));
             Assert.That(inspected, Is.EqualTo(3));
             Assert.That(count, Is.EqualTo(1));
             Assert.That(approvalCount, Is.EqualTo(3));
             Assert.That(resource, Is.EqualTo("file_write:write:src/**"));
-        });
+        }
     }
 
     [TestCase(0, 10)]

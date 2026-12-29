@@ -75,12 +75,12 @@ public class CustomizeEndpointsTests
         var list = await _client.GetFromJsonAsync<JsonWrapper<KnowledgeNoteResponse>>(
             "/api/v1/customize/knowledge");
         var note = list!.Data.Single(n => n.Title == "Convencao PR");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(note.Scope, Is.EqualTo("org"));
             Assert.That(note.EnabledForMe, Is.True);
             Assert.That(note.Editable, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -188,7 +188,7 @@ public class CustomizeEndpointsTests
 
         var list = await _client.GetFromJsonAsync<JsonWrapper<SkillCatalogItem>>(
             "/api/v1/customize/skills");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             var org = list!.Data.Single(s => s.Name == "org-skill");
             Assert.That(org.Source, Is.EqualTo("global"));
@@ -198,7 +198,7 @@ public class CustomizeEndpointsTests
             var own = list.Data.Single(s => s.Name == "my-skill");
             Assert.That(own.Source, Is.EqualTo("personal"));
             Assert.That(own.Editable, Is.True);
-        });
+        }
     }
 
     [Test]
@@ -226,11 +226,11 @@ public class CustomizeEndpointsTests
         var list = await _client.GetFromJsonAsync<JsonWrapper<SkillCatalogItem>>(
             "/api/v1/customize/skills");
         var item = list!.Data.Single(s => s.Name == "denied-skill");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(item.DisabledByAdmin, Is.True);
             Assert.That(item.EnabledForMe, Is.False);
-        });
+        }
     }
 
     [Test]

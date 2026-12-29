@@ -58,7 +58,7 @@ public class ImportSecurityScanTests
         var result = await svc.ImportAsync(
             "https://github.com/acme/repo", null, null, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Imported, Is.EqualTo(["benign"]));
             Assert.That(result.Skipped.Select(s => s.Name), Does.Contain("evil"));
@@ -66,7 +66,7 @@ public class ImportSecurityScanTests
                 Does.StartWith("security scan:"));
             Assert.That(_db.Skills.Select(s => s.Name).ToList(),
                 Is.EqualTo(["benign"]));
-        });
+        }
     }
 
     [Test]
@@ -109,7 +109,7 @@ public class ImportSecurityScanTests
         var result = await svc.ImportAsync(
             "https://github.com/acme/plugin", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.ImportedSkills, Is.EqualTo(["good"]));
             Assert.That(result.Skipped.Select(s => s.Name),
@@ -123,7 +123,7 @@ public class ImportSecurityScanTests
             Assert.That(_db.Skills.Select(s => s.Name).ToList(),
                 Is.EqualTo(["good"]));
             Assert.That(result.Warnings, Has.Some.Contains("privileged-command"));
-        });
+        }
     }
 
     /// <summary>Fábrica mínima de HttpClient sobre um handler de teste.</summary>

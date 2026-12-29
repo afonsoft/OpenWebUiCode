@@ -185,12 +185,12 @@ public class ChatRealE2eTests
         Assert.That(persisted.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         var loaded = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{chat.Id}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(loaded!.Messages, Has.Count.EqualTo(4));
             Assert.That(loaded.Messages[3].Content, Is.EqualTo(second));
             Assert.That(loaded.Messages[3].Role, Is.EqualTo("assistant"));
-        });
+        }
     }
 
     /// <summary>

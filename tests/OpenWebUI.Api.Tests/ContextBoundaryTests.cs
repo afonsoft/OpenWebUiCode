@@ -97,13 +97,13 @@ public class ContextBoundaryTests
 
         var from = await svc.MarkAsync(chat.Id, "r1", "explorar", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(from, Is.EqualTo(3));
             var open = svc.ListAsync(chat.Id, default).Result.Single();
             Assert.That(open.Open, Is.True);
             Assert.That(open.FromPos, Is.EqualTo(3));
-        });
+        }
     }
 
     [Test]
@@ -129,13 +129,13 @@ public class ContextBoundaryTests
         await svc.MarkAsync(chat.Id, "r-morta", "velho", default);
         var from = await svc.MarkAsync(chat.Id, "r1", "novo", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(from, Is.EqualTo(1));
             var boundaries = svc.ListAsync(chat.Id, default).Result;
             Assert.That(boundaries.Count(b => b.Open), Is.EqualTo(1));
             Assert.That(boundaries.Single(b => b.Open).RunId, Is.EqualTo("r1"));
-        });
+        }
     }
 
     // ---- rewind (RF-001/RF-002) ----
@@ -158,14 +158,14 @@ public class ContextBoundaryTests
 
         var result = await svc.CommitAsync(chat.Id, "r1", "relato", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.Value.Covered, Is.EqualTo(-1));
             Assert.That(svc.ListAsync(chat.Id, default).Result, Is.Empty);
             // Nenhum marcador persistido.
             Assert.That(db.ChatMessages.Count(m => m.ChatId == chat.Id), Is.EqualTo(2));
-        });
+        }
     }
 
     [Test]
@@ -188,20 +188,20 @@ public class ContextBoundaryTests
 
         var result = await svc.CommitAsync(chat.Id, "r1", "achei X", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Value.Covered, Is.EqualTo(3));
             var closed = svc.ListAsync(chat.Id, default).Result.Single();
             Assert.That(closed.Open, Is.False);
             Assert.That((closed.FromPos, closed.ToPos), Is.EqualTo((2, 4)));
-        });
+        }
         var marker = await db.ChatMessages
             .SingleAsync(m => m.ChatId == chat.Id && m.Role == "compaction");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(marker.Position, Is.EqualTo(5));
             Assert.That(marker.Content, Does.Contain("achei X"));
-        });
+        }
     }
 
     [Test]
@@ -260,13 +260,13 @@ public class ContextBoundaryTests
 
         var result = await svc.CommitAsync(chat.Id, "r1", "relatoB", default);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Value.Report, Does.Contain("relatoA").And.Contain("relatoB"));
             var boundaries = svc.ListAsync(chat.Id, default).Result;
             Assert.That(boundaries, Has.Count.EqualTo(1));
             Assert.That((boundaries[0].FromPos, boundaries[0].ToPos), Is.EqualTo((4, 10)));
-        });
+        }
     }
 
     // ---- notebook (RF-003) ----

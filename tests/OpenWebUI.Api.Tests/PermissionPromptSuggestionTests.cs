@@ -47,7 +47,7 @@ public sealed class PermissionPromptSuggestionTests
 
         Assert.That(result, Has.Count.EqualTo(1));
         var suggestion = result[0];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(suggestion.Action, Is.EqualTo("edit"));
             Assert.That(suggestion.Resource, Is.EqualTo("file_write:write:src/**"));
@@ -58,7 +58,7 @@ public sealed class PermissionPromptSuggestionTests
             Assert.That(suggestion.DistinctWorkdirs, Is.EqualTo(2));
             Assert.That(suggestion.FirstSeenAt, Is.EqualTo(1_000));
             Assert.That(suggestion.LastSeenAt, Is.EqualTo(3_000));
-        });
+        }
     }
 
     [Test]
@@ -158,13 +158,13 @@ public sealed class PermissionPromptSuggestionTests
             },
         };
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
                 ThreeEligible(), rules, [], limit: 10), Is.Empty);
             Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
                 ThreeEligible(), [], saved, limit: 10), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -189,13 +189,13 @@ public sealed class PermissionPromptSuggestionTests
             },
         };
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
                 events, rules, [], limit: 10), Is.Empty);
             Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
                 events, [], saved, limit: 10), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -218,13 +218,13 @@ public sealed class PermissionPromptSuggestionTests
             },
         };
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
                 ThreeEligible(), rules, [], limit: 10), Is.Empty);
             Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
                 ThreeEligible(), [], saved, limit: 10), Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -292,12 +292,12 @@ public sealed class PermissionPromptSuggestionTests
         var actionMismatch = ThreeEligible(action: "read");
         var resourceMismatch = ThreeEligible(resource: "file_write:write:other/**");
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
                 actionMismatch, [], [], limit: 10), Is.Empty);
             Assert.That(PermissionPromptSuggestionAnalyzer.Analyze(
                 resourceMismatch, [], [], limit: 10), Is.Empty);
-        });
+        }
     }
 }

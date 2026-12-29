@@ -62,23 +62,23 @@ public sealed class ReadPdfBuiltinToolTests
         MakePdf("doc.pdf", "primeira pagina", "segunda pagina");
         var r = await new ReadPdfBuiltinTool().ExecuteAsync(
             Args("""{"path":"doc.pdf"}"""), _ctx, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("primeira pagina"));
             Assert.That(r.Text, Does.Contain("segunda pagina"));
             Assert.That(r.Text, Does.Contain("2 página"));
-        });
+        }
 
         // Covers SPEC-20261223-pdf-output-accounting RF-001/RF-002: PDF completo
         // continua parcial no contrato da tool, mas sem truncamento real.
         var meta = Metadata(r);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("pageTruncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("charTruncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -88,12 +88,12 @@ public sealed class ReadPdfBuiltinToolTests
         MakePdf("doc.pdf", "pagina um", "pagina dois", "pagina tres");
         var r = await new ReadPdfBuiltinTool().ExecuteAsync(
             Args("""{"path":"doc.pdf","startPage":2}"""), _ctx, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Not.Contain("pagina um"));
             Assert.That(r.Text, Does.Contain("pagina dois"));
             Assert.That(r.Text, Does.Contain("pagina tres"));
-        });
+        }
     }
 
     [Test]
@@ -104,23 +104,23 @@ public sealed class ReadPdfBuiltinToolTests
             .Select(i => $"conteudo pagina {i}").ToArray());
         var r = await new ReadPdfBuiltinTool().ExecuteAsync(
             Args("""{"path":"doc.pdf"}"""), _ctx, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("conteudo pagina 20"));
             Assert.That(r.Text, Does.Not.Contain("conteudo pagina 21"));
             Assert.That(r.Text, Does.Contain("3 página(s) restante"));
-        });
+        }
 
         // Covers SPEC-20261223-pdf-output-accounting RF-001/RF-002: cap de
         // páginas é separado do cap de caracteres.
         var meta = Metadata(r);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("pageTruncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("charTruncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -134,13 +134,13 @@ public sealed class ReadPdfBuiltinToolTests
             Args("""{"path":"doc.pdf"}"""), _ctx, CancellationToken.None);
 
         var meta = Metadata(r);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("pageTruncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("charTruncated").GetBoolean(), Is.False);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -157,12 +157,12 @@ public sealed class ReadPdfBuiltinToolTests
         // Covers SPEC-20261223-pdf-output-accounting RF-001/RF-002: cap de
         // caracteres é separado do cap de páginas.
         var meta = Metadata(r);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("charTruncated").GetBoolean(), Is.True);
             Assert.That(meta.GetProperty("partialResult").GetBoolean(), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -171,11 +171,11 @@ public sealed class ReadPdfBuiltinToolTests
         // Covers RF-003: arquivo ausente vira erro de tool.
         var r = await new ReadPdfBuiltinTool().ExecuteAsync(
             Args("""{"path":"missing.pdf"}"""), _ctx, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("não encontrado"));
             Assert.That(r.Result, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -231,13 +231,13 @@ public sealed class ReadPdfBuiltinToolTests
     {
         // Covers RF-004: tier read, schema e presença na allowlist do plan mode.
         var tool = new ReadPdfBuiltinTool();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Name, Is.EqualTo("read_pdf"));
             Assert.That(tool.Tier, Is.EqualTo(ApprovalTier.Read));
             Assert.That(tool.SafeInParallel, Is.True);
             Assert.That(tool.ParametersJson, Does.Contain("startPage"));
-        });
+        }
 
         var field = typeof(PermissionRuleset).GetField("PlanAllowed",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);

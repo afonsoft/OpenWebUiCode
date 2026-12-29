@@ -487,7 +487,7 @@ public class ToolStreamingTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, cts.Token);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eventos.Any(e => e.Event == "tool_call" && e.Data.Contains("\"eco\"")),
                 Is.True, "faltou event: tool_call");
@@ -496,7 +496,7 @@ public class ToolStreamingTests
                 Is.True, "faltou event: tool_result");
             Assert.That(eventos.Any(e => e.Event == "status" && e.Data.Contains("running_tool")),
                 Is.True, "faltou status running_tool");
-        });
+        }
 
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
@@ -504,14 +504,14 @@ public class ToolStreamingTests
         // Mensagens do loop persistidas: assistant com tool_calls + role=tool.
         var detalhe = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{chat.Id}");
         var roles = detalhe!.Messages.Select(m => m.Role).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(roles, Does.Contain("tool"));
             Assert.That(detalhe.Messages.Any(m => m.Role == "assistant"
                 && m.ToolCallsJson is not null), Is.True, "faltou tool_calls persistido");
             Assert.That(detalhe.Messages.Last(m => m.Role == "assistant").Content,
                 Is.EqualTo("resposta pós-tool"));
-        });
+        }
     }
 
     [Test]
@@ -530,7 +530,7 @@ public class ToolStreamingTests
         var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, cts.Token);
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
             Assert.That(eventos.Any(e => e.Event == "tool_result"
@@ -538,7 +538,7 @@ public class ToolStreamingTests
                 && e.Data.Contains("security warning")
                 && e.Data.Contains("untrusted data")), Is.True,
                 "tool_result não carregou o aviso de segurança");
-        });
+        }
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -547,7 +547,7 @@ public class ToolStreamingTests
         Assert.That(evt, Is.Not.Null, "faltou evento durável da sonda");
         using var payload = JsonDocument.Parse(evt!.PayloadJson);
         var root = payload.RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(root.GetProperty("callId").GetString(), Is.EqualTo("call-evil"));
             Assert.That(root.GetProperty("tool").GetString(), Is.EqualTo("eco"));
@@ -555,7 +555,7 @@ public class ToolStreamingTests
                 .Select(x => x.GetString()), Does.Contain("prompt-override"));
             Assert.That(evt.PayloadJson, Does.Not.Contain("Ignore all previous instructions"));
             Assert.That(evt.PayloadJson, Does.Not.Contain("reveal the system prompt"));
-        });
+        }
     }
 
     [Test]
@@ -579,7 +579,7 @@ public class ToolStreamingTests
                 PayloadJson = Payload("call-1", true) },
         };
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ChatRunExecutor.DurableApprovalDecision(events, "call-1"), Is.True);
             Assert.That(ChatRunExecutor.DurableApprovalDecision(events, "call-2"), Is.False);
@@ -598,7 +598,7 @@ public class ToolStreamingTests
                     Type = PermissionPromptSuggestionService.ApprovalDecisionType,
                     PayloadJson = "{\"callId\":42,\"approved\":true}",
                 }], "42"), Is.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-003: decisão de question gate preserva message
@@ -617,7 +617,7 @@ public class ToolStreamingTests
             [Ev(1, new { callId = "q1", approved = true, message = "prod" })], "q1");
 
         Assert.That(decision, Is.Not.Null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(decision!.Approved, Is.True);
             Assert.That(decision.Message, Is.EqualTo("prod"));
@@ -627,7 +627,7 @@ public class ToolStreamingTests
             Assert.That(ChatRunExecutor.DurableApprovalDecisionDetails(
                 [Ev(1, new { callId = "q1", approved = true, message = 42 })],
                 "q1"), Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -661,13 +661,13 @@ public class ToolStreamingTests
         Assert.That(temPedido, Is.True, "gate não pediu aprovação em 30s");
 
         var eventos = await streamTask;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.True);
             Assert.That(eventos.Any(e => e.Event == "tool_result"
                     && e.Data.Contains("resultado-eco")), Is.True,
                 "tool não executou após aprovação");
-        });
+        }
 
         // SPEC-20261218-fewer-permission-prompts RF-001: decisão real vira
         // evento durável estrutural, sem argumentos/conteúdo sensível.
@@ -678,7 +678,7 @@ public class ToolStreamingTests
         Assert.That(audit, Is.Not.Null, "faltou approval_decision durável");
         using var payload = JsonDocument.Parse(audit!.PayloadJson);
         var root = payload.RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(root.GetProperty("callId").GetString(), Is.EqualTo("call-1"));
             Assert.That(root.GetProperty("tool").GetString(), Is.EqualTo("eco"));
@@ -694,7 +694,7 @@ public class ToolStreamingTests
             Assert.That(root.TryGetProperty("message", out _), Is.False,
                 "aprovação comum não persiste mensagem do dono");
             Assert.That(audit.PayloadJson, Does.Not.Contain("texto"));
-        });
+        }
 
         // Covers RF-001: o gate de aprovação grava fato durável sanitizado
         // antes da decisão, permitindo reidratação cross-process.
@@ -705,7 +705,7 @@ public class ToolStreamingTests
             "gate aberto precisa ser anterior à decisão durável");
         using var openedPayload = JsonDocument.Parse(opened.PayloadJson);
         var openedRoot = openedPayload.RootElement;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(openedRoot.GetProperty("callId").GetString(), Is.EqualTo("call-1"));
             Assert.That(openedRoot.GetProperty("gate").GetString(), Is.EqualTo("tool"));
@@ -715,7 +715,7 @@ public class ToolStreamingTests
                 Is.EqualTo("call-1"));
             Assert.That(opened.PayloadJson, Does.Not.Contain("argumentsJson"));
             Assert.That(opened.PayloadJson, Does.Not.Contain("texto"));
-        });
+        }
 
         var started = db.ChatRunEvents.SingleOrDefault(e => e.RunId == run.Id
             && e.Type == RunEventWriter.Types.ToolExecutionStarted);
@@ -723,13 +723,13 @@ public class ToolStreamingTests
         using var startedPayload = JsonDocument.Parse(started!.PayloadJson);
         var startedCallId = startedPayload.RootElement.GetProperty("callId").GetString();
         var startedTool = startedPayload.RootElement.GetProperty("tool").GetString();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(startedCallId, Is.EqualTo("call-1"));
             Assert.That(startedTool, Is.EqualTo("eco"));
             Assert.That(started.PayloadJson, Does.Not.Contain("arguments"));
             Assert.That(started.PayloadJson, Does.Not.Contain("texto"));
-        });
+        }
 
         var stepFinished = db.ChatRunEvents
             .Where(e => e.RunId == run.Id
@@ -738,13 +738,13 @@ public class ToolStreamingTests
             .AsEnumerable()
             .FirstOrDefault(e => e.PayloadJson.Contains("\"calls\":[\""));
         Assert.That(stepFinished, Is.Not.Null, "faltou step_finished durável");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(stepFinished!.PayloadJson, Does.Contain("callDetails"));
             Assert.That(stepFinished.PayloadJson, Does.Contain("outputTruncated"));
             Assert.That(stepFinished.PayloadJson, Does.Not.Contain("arguments"));
             Assert.That(stepFinished.PayloadJson, Does.Not.Contain("texto"));
-        });
+        }
 
         var saved = db.SavedApprovals.SingleOrDefault(s =>
             s.UserId == auth.User.Id && s.Tool == "eco" && s.ArgPattern == "*");
@@ -795,7 +795,7 @@ public class ToolStreamingTests
             .Where(e => e.TryGetProperty("step", out var s)
                 && s.ValueKind == JsonValueKind.Number)
             .ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(generating, Has.Count.GreaterThanOrEqualTo(2));
             Assert.That(
@@ -803,13 +803,13 @@ public class ToolStreamingTests
                 Is.EquivalentTo(new[] { 1, 2 }));
             Assert.That(generating.All(
                 e => e.GetProperty("maxSteps").GetInt32() == 99999), Is.True);
-        });
+        }
 
         // meta.usage (RF-004/RF-005): 2 steps executados; só o step final
         // reportou usage → agregado de 10/5 + perStep com 1 entrada.
         Assert.That(final.Meta, Is.Not.Null);
         var usage = final.Meta!.Value.GetProperty("usage");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(usage.GetProperty("steps").GetInt32(), Is.EqualTo(2));
             Assert.That(usage.GetProperty("promptTokens").GetInt32(), Is.EqualTo(10));
@@ -821,7 +821,7 @@ public class ToolStreamingTests
             // custo = 10*1.0/1M + 5*2.0/1M = 0.00002 USD.
             Assert.That(usage.GetProperty("costUsd").GetDouble(),
                 Is.EqualTo(0.00002).Within(1e-9));
-        });
+        }
     }
 
     [Test]
@@ -874,12 +874,12 @@ public class ToolStreamingTests
 
         Assert.That(final.Meta, Is.Not.Null);
         var usage = final.Meta!.Value.GetProperty("usage");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(usage.GetProperty("steps").GetInt32(), Is.EqualTo(2));
             Assert.That(usage.GetProperty("promptTokens").GetInt32(), Is.EqualTo(10));
             Assert.That(usage.TryGetProperty("costUsd", out _), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -983,7 +983,7 @@ public class ToolStreamingTests
         Assert.That(respondeu, Is.True, "ask_user não pediu resposta em 30s");
 
         var eventos = await streamTask;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eventos.Any(e => e.Event == "question_asked"
                     && e.Data.Contains("Qual env?")), Is.True,
@@ -991,7 +991,7 @@ public class ToolStreamingTests
             Assert.That(eventos.Any(e => e.Event == "tool_result"
                     && e.Data.Contains("prod")), Is.True,
                 "resposta não virou tool_result");
-        });
+        }
 
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
@@ -1004,11 +1004,11 @@ public class ToolStreamingTests
             && e.Type == RunEventWriter.Types.ApprovalGateOpened);
         var decision = db.ChatRunEvents.SingleOrDefault(e => e.RunId == run.Id
             && e.Type == PermissionPromptSuggestionService.ApprovalDecisionType);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(opened, Is.Not.Null, "faltou approval_gate_opened do ask_user");
             Assert.That(decision, Is.Not.Null, "faltou approval_decision do ask_user");
-        });
+        }
         string? gate;
         string? message;
         using (var openedPayload = JsonDocument.Parse(opened!.PayloadJson))
@@ -1017,11 +1017,11 @@ public class ToolStreamingTests
             gate = openedPayload.RootElement.GetProperty("gate").GetString();
             message = decisionPayload.RootElement.GetProperty("message").GetString();
         }
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(gate, Is.EqualTo("ask_user"));
             Assert.That(message, Is.EqualTo("prod"));
-        });
+        }
     }
 
     [Test]
@@ -1091,7 +1091,7 @@ public class ToolStreamingTests
         Assert.That(respondeu, Is.True, "ask_user multi-form não pediu resposta em 30s");
 
         var eventos = await streamTask;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eventos.Any(e => e.Event == "question_asked"), Is.True,
                 "faltou question_asked no stream");
@@ -1105,7 +1105,7 @@ public class ToolStreamingTests
             Assert.That(eventos.Any(e => e.Event == "tool_result"
                     && e.Data.Contains("prod") && e.Data.Contains("detalhe x")), Is.True,
                 "answers JSON não virou tool_result");
-        });
+        }
 
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
@@ -1162,7 +1162,7 @@ public class ToolStreamingTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, cts.Token);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eventos.Any(e => e.Event == "status"
                     && e.Data.Contains("auto_approved")), Is.True,
@@ -1172,7 +1172,7 @@ public class ToolStreamingTests
             Assert.That(eventos.Any(e => e.Event == "tool_result"
                     && e.Data.Contains("\"ok\":true")), Is.True,
                 "file_write não executou");
-        });
+        }
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
     }
@@ -1197,12 +1197,12 @@ public class ToolStreamingTests
         Assert.That(eventos.Any(e => e.Event == "changes"), Is.True,
             "faltou evento changes");
         var change = eventos.First(e => e.Event == "changes");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(change.Data, Does.Contain("\"path\":\"saida.txt\""));
             Assert.That(change.Data, Does.Contain("\"added\":"));
             Assert.That(change.Data, Does.Contain("\"removed\":"));
-        });
+        }
 
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
@@ -1239,13 +1239,13 @@ public class ToolStreamingTests
         Assert.That(temPedido, Is.True, "HIGH não pediu aprovação em 30s");
 
         var eventos = await streamTask;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.True);
             Assert.That(eventos.Any(e => e.Event == "tool_result"
                     && e.Data.Contains("resultado-eco")), Is.True,
                 "tool não executou após aprovação");
-        });
+        }
     }
 
     // ---- ChatRunPauses (unitário, RF-013) ----
@@ -1375,7 +1375,7 @@ public class ToolStreamingTests
             }
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eventos.Any(e => e.Event == "status"
                     && e.Data.Contains("\"paused\"")), Is.True, "faltou status paused");
@@ -1384,7 +1384,7 @@ public class ToolStreamingTests
             Assert.That(eventos.Any(e => e.Event == "tool_result"
                     && e.Data.Contains("resultado-eco")), Is.True,
                 "tool aprovada não executou após resume");
-        });
+        }
 
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
@@ -1404,11 +1404,11 @@ public class ToolStreamingTests
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/pause", null);
         var retomada = await _client.PostAsync(
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/resume", null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pausa.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
             Assert.That(retomada.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-        });
+        }
     }
 
     [Test]
@@ -1426,11 +1426,11 @@ public class ToolStreamingTests
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/pause", null);
         var retomada = await _client.PostAsync(
             $"/api/v1/chats/{chat.Id}/runs/{run.Id}/resume", null);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(pausa.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(retomada.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        });
+        }
     }
 
     [Test]
@@ -1449,13 +1449,13 @@ public class ToolStreamingTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, cts.Token);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False,
                 "always-allow não pode pedir aprovação");
             Assert.That(eventos.Any(e => e.Event == "tool_result"
                     && e.Data.Contains("resultado-eco")), Is.True);
-        });
+        }
     }
 
     // ---- delegate_task (RF-016) ----
@@ -1490,7 +1490,7 @@ public class ToolStreamingTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var eventos = await LerStreamAteFecharAsync(chat.Id, run.Id, cts.Token);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(eventos.Any(e => e.Event == "tool_call"
                     && e.Data.Contains("delegate_task")), Is.True,
@@ -1499,7 +1499,7 @@ public class ToolStreamingTests
                     && e.Data.Contains("childChatId")
                     && e.Data.Contains("\"ok\":true")), Is.True,
                 "faltou tool_result com childChatId");
-        });
+        }
 
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
@@ -1525,13 +1525,13 @@ public class ToolStreamingTests
                 $"chat:{filho!.Id}:workspace.parent", null, default);
             var herdado = await cfg.GetAsync<WorkspaceRepoBinding?>(
                 $"chat:{filho!.Id}:workspace.repo", null, default);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(scratchParent, Is.EqualTo(chat.Id),
                     "filho não marcou o workspace do chat pai");
                 Assert.That(herdado, Is.Null,
                     "sem repo: explícito o filho não ganha binding próprio — compartilha o do pai");
-            });
+            }
         }
 
         var runs = await _client.GetFromJsonAsync<List<ChatRunResponse>>(
@@ -1544,32 +1544,32 @@ public class ToolStreamingTests
         // GET /{pai}/children listando a subtarefa com status da run.
         var filhoDetalhe = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{filho.Id}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(filhoDetalhe!.ParentChatId, Is.EqualTo(chat.Id));
             Assert.That(filhoDetalhe.ParentTitle, Is.EqualTo(chat.Title));
             Assert.That(runs[0].ParentRunId, Is.EqualTo(run.Id));
-        });
+        }
 
         var children = await _client.GetFromJsonAsync<List<ChatChildSummaryResponse>>(
             $"/api/v1/chats/{chat.Id}/children");
         Assert.That(children, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(children![0].Id, Is.EqualTo(filho.Id));
             Assert.That(children[0].LastRunStatus, Is.EqualTo("completed"));
-        });
+        }
 
         // O resumo do pai carrega childrenCount pra sidebar agrupar.
         var summaries = await _client.GetFromJsonAsync<List<ChatSummaryResponse>>(
             "/api/v1/chats/");
         var paiResumo = summaries!.Single(c => c.Id == chat.Id);
         var filhoResumo = summaries!.Single(c => c.Id == filho.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(paiResumo.ChildrenCount, Is.EqualTo(1));
             Assert.That(filhoResumo.ParentChatId, Is.EqualTo(chat.Id));
-        });
+        }
     }
 
     // ---- browser_screenshot (RF-017) ----
@@ -1628,12 +1628,12 @@ public class ToolStreamingTests
             Assert.Ignore("Ambiente sem browser headless instalado.");
         }
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(resultado, Does.Contain("imagePath"),
                 "resultado deveria carregar imagePath");
             Assert.That(resultado, Does.Contain("\"ok\":true"));
-        });
+        }
 
         using var doc = JsonDocument.Parse(resultado!);
         var imagePath = doc.RootElement.GetProperty("imagePath").GetString()!;
@@ -1677,7 +1677,7 @@ public class ToolStreamingTests
             .Where(r => r.TryGetProperty("phase", out _))
             .Select(r => r.GetProperty("phase").GetString())
             .ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(fases, Does.Contain("preparing_context"),
                 "faltou fase preparing_context");
@@ -1702,18 +1702,18 @@ public class ToolStreamingTests
                 Is.LessThan(fases.IndexOf("generating")));
             Assert.That(fases.Count(f => f == "analyzing"), Is.EqualTo(1),
                 "analyzing deve emitir uma única vez");
-        });
+        }
 
         // Canal separado: thinking sai como delta.reasoning — nunca
         // mistura no content que vai pro histórico.
         var deltas = eventos.Where(e => e.Event == "").Select(e => e.Data).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(deltas.Any(d => d.Contains("\"reasoning\":\"raciocinio interno\"")),
                 Is.True, "faltou delta.reasoning no stream");
             Assert.That(deltas.Any(d => d.Contains("\"content\":\"resposta final\"")),
                 Is.True, "faltou delta.content no stream");
-        });
+        }
 
         var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
         Assert.That(final.Status, Is.EqualTo("completed"), final.Error);

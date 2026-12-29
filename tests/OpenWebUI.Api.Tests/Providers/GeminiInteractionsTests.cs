@@ -126,7 +126,7 @@ public class GeminiInteractionsTests
         var wire = await CaptureLastRequestAsync(http, Req(), BufferedOk);
 
         var body = JsonNode.Parse(wire.Body)!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(wire.Method, Is.EqualTo("POST"));
             Assert.That(wire.Url, Is.EqualTo("https://goog.test/interactions"));
@@ -135,7 +135,7 @@ public class GeminiInteractionsTests
             Assert.That(body["model"]!.GetValue<string>(),
                 Is.EqualTo("gemini-3.8-flash"));
             Assert.That(body["store"]!.GetValue<bool>(), Is.False);
-        });
+        }
     }
 
     /// <summary>Covers RF-005/AC-5: flag ausente → path legacy
@@ -168,11 +168,11 @@ public class GeminiInteractionsTests
         await SetProvidersAsync(GoogleConn("true"));
         var wireNovo = await CaptureLastRequestAsync(http, Req(), BufferedOk);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(wireLegacy.Url, Does.Contain(":generateContent"));
             Assert.That(wireNovo.Url, Does.EndWith("/interactions"));
-        });
+        }
     }
 
     // ---------- RF-001: request shape ----------
@@ -212,7 +212,7 @@ public class GeminiInteractionsTests
 
         var body = JsonNode.Parse(wire.Body)!;
         var steps = body["input"]!.AsArray();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(body["system_instruction"]!.GetValue<string>(),
                 Is.EqualTo("seja breve"));
@@ -222,7 +222,7 @@ public class GeminiInteractionsTests
                 Is.EqualTo("primeira"));
             Assert.That(steps[1]!["content"]![0]!["text"]!.GetValue<string>(),
                 Is.EqualTo("resposta um"));
-        });
+        }
     }
 
     /// <summary>Covers RF-002: tool_calls do assistant → steps
@@ -251,7 +251,7 @@ public class GeminiInteractionsTests
             s!["type"]!.GetValue<string>() == "function_call")!;
         var functionResult = steps.First(s =>
             s!["type"]!.GetValue<string>() == "function_result")!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(functionCall["name"]!.GetValue<string>(),
                 Is.EqualTo("get_weather"));
@@ -263,7 +263,7 @@ public class GeminiInteractionsTests
                 Is.EqualTo("call_1"));
             Assert.That(functionResult["name"]!.GetValue<string>(),
                 Is.EqualTo("get_weather"));
-        });
+        }
     }
 
     // ---------- RF-002: tools ----------
@@ -286,7 +286,7 @@ public class GeminiInteractionsTests
 
         var tools = JsonNode.Parse(wire.Body)!["tools"]!.AsArray();
         var fn = tools.Single()!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(fn["type"]!.GetValue<string>(), Is.EqualTo("function"));
             Assert.That(fn["name"]!.GetValue<string>(), Is.EqualTo("get_time"));
@@ -294,7 +294,7 @@ public class GeminiInteractionsTests
                 Is.EqualTo("hora atual"));
             Assert.That(fn["parameters"]!["properties"]!["tz"],
                 Is.Not.Null);
-        });
+        }
     }
 
     /// <summary>Covers RF-002: native_tools csv → entries diretas
@@ -313,12 +313,12 @@ public class GeminiInteractionsTests
 
         var tools = JsonNode.Parse(wire.Body)!["tools"]!.AsArray();
         var types = tools.Select(t => t!["type"]!.GetValue<string>()).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(types, Does.Contain("google_search"));
             Assert.That(types, Does.Contain("code_execution"));
             Assert.That(types, Does.Not.Contain("url_context"));
-        });
+        }
     }
 
     /// <summary>Covers RF-001: params de geração → generation_config
@@ -340,13 +340,13 @@ public class GeminiInteractionsTests
             }), BufferedOk);
 
         var cfg = JsonNode.Parse(wire.Body)!["generation_config"]!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(cfg["temperature"]!.GetValue<double>(), Is.EqualTo(0.4));
             Assert.That(cfg["max_output_tokens"]!.GetValue<int>(), Is.EqualTo(128));
             Assert.That(cfg["thinking_level"]!.GetValue<string>(), Is.EqualTo("high"));
             Assert.That(cfg["stop_sequences"]![0]!.GetValue<string>(), Is.EqualTo("FIM"));
-        });
+        }
     }
 
     // ---------- RF-003: response parse ----------
@@ -363,7 +363,7 @@ public class GeminiInteractionsTests
 
         var result = await NewService(http).CompleteWithToolsAsync(Req());
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Content, Is.EqualTo("Consultando o clima..."));
             Assert.That(result.Reasoning,
@@ -382,7 +382,7 @@ public class GeminiInteractionsTests
             Assert.That(result.Usage.CompletionTokens, Is.EqualTo(12));
             Assert.That(result.Usage.ReasoningTokens, Is.EqualTo(35));
             Assert.That(result.FinishReason, Is.EqualTo("requires_action"));
-        });
+        }
     }
 
     // ---------- RF-004: streaming ----------
@@ -401,14 +401,14 @@ public class GeminiInteractionsTests
             Req(stream: true)));
 
         var all = string.Concat(lines);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(all, Does.Contain("\"content\":\"oi \""));
             Assert.That(all, Does.Contain("\"content\":\"mundo\""));
             Assert.That(all, Does.Contain("raciocinando "));
             Assert.That(all, Does.Contain("reasoning"));
             Assert.That(lines[^1], Is.EqualTo("data: [DONE]"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004/RF-002: step.start function_call abre a
@@ -425,7 +425,7 @@ public class GeminiInteractionsTests
         var result = await NewService(http).CompleteWithToolsStreamingAsync(
             Req(stream: true), onDelta: null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.ToolCalls, Has.Count.EqualTo(1));
@@ -436,7 +436,7 @@ public class GeminiInteractionsTests
             Assert.That(result.Usage!.PromptTokens, Is.EqualTo(50));
             Assert.That(result.Usage.CompletionTokens, Is.EqualTo(10));
             Assert.That(result.FinishReason, Is.EqualTo("requires_action"));
-        });
+        }
     }
 
     /// <summary>Covers RF-004: deltas de texto no stream com tools também
@@ -455,14 +455,14 @@ public class GeminiInteractionsTests
             onDelta: (d, _) => { deltas.Add(d); return Task.CompletedTask; },
             onReasoning: (r, _) => { reasoning.Add(r); return Task.CompletedTask; });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.Content, Is.EqualTo("oi mundo"));
             Assert.That(string.Concat(deltas), Is.EqualTo("oi mundo"));
             Assert.That(string.Concat(reasoning), Does.Contain("raciocinando "));
             Assert.That(result.Usage!.PromptTokens, Is.EqualTo(10));
-        });
+        }
     }
 
     // ---------- RF-006: erros ----------
@@ -481,12 +481,12 @@ public class GeminiInteractionsTests
             await DrainAsync(NewService(http).StreamCompletionAsync(
                 Req(stream: true))));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.MidStream, Is.True);
             Assert.That(ex.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
             Assert.That(ex.Body, Does.Contain("Rate limit exceeded"));
-        });
+        }
     }
 
     /// <summary>Covers RF-006: 429 HTTP na resposta inicial sobe como
@@ -502,10 +502,10 @@ public class GeminiInteractionsTests
         var ex = await Assert.ThrowsAsync<ProviderHttpException>(async () =>
             await NewService(http).CompleteAsync(Req()));
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
             Assert.That(ex.MidStream, Is.False);
-        });
+        }
     }
 }

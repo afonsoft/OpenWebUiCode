@@ -59,14 +59,14 @@ public class LifecycleHookTests
                 {"type": "command", "command": "./guard.sh", "timeout": 10}]}]}}
             """);
         var hooks = HookConfigLoader.Load(_dir, home: _home);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hooks, Has.Count.EqualTo(1));
             Assert.That(hooks[0].Event, Is.EqualTo("PreToolUse"));
             Assert.That(hooks[0].Matcher, Is.EqualTo("shell_exec"));
             Assert.That(hooks[0].Type, Is.EqualTo("command"));
             Assert.That(hooks[0].TimeoutSeconds, Is.EqualTo(10));
-        });
+        }
     }
 
     [Test]
@@ -79,12 +79,12 @@ public class LifecycleHookTests
               {"hooks": [{"type": "prompt", "prompt": "check"}]}]}}
             """);
         var hooks = HookConfigLoader.Load(_dir, home: _home);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hooks, Has.Count.EqualTo(1));
             Assert.That(hooks[0].Type, Is.EqualTo("prompt"));
             Assert.That(hooks[0].Command, Is.EqualTo("check"));
-        });
+        }
     }
 
     [Test]
@@ -125,12 +125,12 @@ public class LifecycleHookTests
         File.WriteAllText(Path.Combine(userDir, "hooks.json"),
             """{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "user"}]}]}}""");
         var hooks = HookConfigLoader.Load(_dir, home: _home);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(hooks, Has.Count.EqualTo(2));
             Assert.That(hooks[0].Command, Is.EqualTo("repo"));
             Assert.That(hooks[1].Command, Is.EqualTo("user"));
-        });
+        }
     }
 
     [Test]
@@ -140,11 +140,11 @@ public class LifecycleHookTests
         var outcome = await runner.RunAsync(
             Cmd("""echo '{"decision":"block","reason":"no rm"}'"""),
             EmptyPayload(), _dir, "s1", "p1", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Block));
             Assert.That(outcome.Reason, Is.EqualTo("no rm"));
-        });
+        }
     }
 
     [Test]
@@ -153,11 +153,11 @@ public class LifecycleHookTests
         var runner = new CommandHookRunner();
         var outcome = await runner.RunAsync(
             Cmd("echo deny >&2; exit 2"), EmptyPayload(), _dir, null, null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Block));
             Assert.That(outcome.Reason, Is.EqualTo("deny"));
-        });
+        }
     }
 
     [Test]
@@ -175,11 +175,11 @@ public class LifecycleHookTests
         var runner = new CommandHookRunner();
         var raw = await runner.ExecAsync(Cmd("printf ok"),
             EmptyPayload(), _dir, null, null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(raw.ExitCode, Is.Zero);
             Assert.That(raw.Stdout, Is.EqualTo("ok"));
-        });
+        }
     }
 
     [Test]
@@ -194,13 +194,13 @@ public class LifecycleHookTests
             var raw = await runner.ExecAsync(Cmd(
                 $"echo \"secret=$(printenv {name})\"; echo \"project=$(printenv OPENWEBUI_PROJECT_DIR)\"; echo \"path=$(printenv PATH)\""),
                 EmptyPayload(), _dir, null, null, CancellationToken.None);
-            Assert.Multiple(() =>
+            using (Assert.EnterMultipleScope())
             {
                 Assert.That(raw.Stdout, Does.Contain("secret=\n").Or.Contain("secret=\r\n"));
                 Assert.That(raw.Stdout, Does.Not.Contain(sentinel));
                 Assert.That(raw.Stdout, Does.Contain($"project={_dir}"));
                 Assert.That(raw.Stdout, Does.Contain("path=/usr/local/bin:/usr/bin:/bin"));
-            });
+            }
         }
         finally
         {
@@ -215,11 +215,11 @@ public class LifecycleHookTests
         var outcome = await runner.RunAsync(Cmd(
             """echo '{"hookSpecificOutput":{"updatedInput":{"x":1},"additionalContext":"ctx"}}'"""),
             EmptyPayload(), _dir, null, null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.UpdatedInput, Does.Contain("\"x\":1"));
             Assert.That(outcome.AdditionalContexts, Is.EqualTo(new[] { "ctx" }));
-        });
+        }
     }
 
     [Test]
@@ -228,7 +228,7 @@ public class LifecycleHookTests
         var run = new ChatRun { Id = "r1", ChatId = "c1", UserId = "u1" };
         var el = LifecycleHookService.BuildPayload("PreToolUse", "/ws", run,
             "shell_exec", new { tool_input = "{}" });
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(el.GetProperty("session_id").GetString(), Is.EqualTo("r1"));
             Assert.That(el.GetProperty("prompt_id").GetString(), Is.EqualTo("c1"));
@@ -236,7 +236,7 @@ public class LifecycleHookTests
             Assert.That(el.GetProperty("hook_event_name").GetString(), Is.EqualTo("PreToolUse"));
             Assert.That(el.GetProperty("tool_name").GetString(), Is.EqualTo("shell_exec"));
             Assert.That(el.GetProperty("tool_input").GetString(), Is.EqualTo("{}"));
-        });
+        }
     }
 
     [Test]
@@ -244,12 +244,12 @@ public class LifecycleHookTests
     {
         var sem = new HookDefinition("PreToolUse", null, "command", "x", 60, "t");
         var com = new HookDefinition("PreToolUse", "^shell_", "command", "x", 60, "t");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(LifecycleHookService.Matches(sem, "file_read"), Is.True);
             Assert.That(LifecycleHookService.Matches(com, "shell_exec"), Is.True);
             Assert.That(LifecycleHookService.Matches(com, "file_read"), Is.False);
-        });
+        }
     }
 
     [Test]
@@ -277,18 +277,18 @@ public class LifecycleHookTests
         var run = new ChatRun { Id = "r", ChatId = "c", UserId = "u" };
         var outcome = await svc.RunAsync(
             "PreToolUse", _dir, run, "anything", null, CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Block));
             Assert.That(outcome.Reason, Is.EqualTo("b"));
-        });
+        }
     }
 
     [Test]
     public void PromptParse_FormatVariantes()
     {
         var hook = new HookDefinition("Stop", null, "prompt", "r", 60, "t");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(PromptHookEvaluator.Parse("approve", hook).Decision,
                 Is.EqualTo(HookDecision.Approve));
@@ -302,6 +302,6 @@ public class LifecycleHookTests
                 Is.EqualTo(HookDecision.Approve));
             Assert.That(PromptHookEvaluator.Parse("false", hook).Decision,
                 Is.EqualTo(HookDecision.Block));
-        });
+        }
     }
 }

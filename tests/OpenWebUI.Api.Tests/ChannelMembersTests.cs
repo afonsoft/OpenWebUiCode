@@ -85,11 +85,11 @@ public class ChannelMembersTests
 
         var detail = await _client.GetFromJsonAsync<ChannelDetailResponse>(
             $"/api/v1/channels/{channel.Id}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(detail!.Name, Is.EqualTo("renomeado"));
             Assert.That(detail.Description, Is.EqualTo("nova desc"));
-        });
+        }
 
         // Nome em branco é ignorado: mantém o atual.
         var keepName = await _client.PutAsJsonAsync($"/api/v1/channels/{channel.Id}",
@@ -97,11 +97,11 @@ public class ChannelMembersTests
         Assert.That(keepName.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var detail2 = await _client.GetFromJsonAsync<ChannelDetailResponse>(
             $"/api/v1/channels/{channel.Id}");
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(detail2!.Name, Is.EqualTo("renomeado"));
             Assert.That(detail2.Description, Is.EqualTo("só desc"));
-        });
+        }
     }
 
     [Test]
@@ -177,11 +177,11 @@ public class ChannelMembersTests
         Assert.That(detail!.Members, Has.Count.EqualTo(3));
         var extraMember = detail.Members.First(m => m.UserId == extra.User.Id);
         var normalMember = detail.Members.First(m => m.UserId == member.User.Id);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(extraMember.Role, Is.EqualTo("admin"));
             Assert.That(normalMember.Role, Is.EqualTo("member"));
-        });
+        }
 
         // Extra agora é admin do canal e consegue adicionar o outsider.
         UseToken(extra.Token);
@@ -254,12 +254,12 @@ public class ChannelMembersTests
             new CreateChannelMessageRequest("Primeira mensagem", null));
         Assert.That(posted.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var message = (await posted.Content.ReadFromJsonAsync<ChannelMessageResponse>())!;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(message.UserId, Is.EqualTo(owner.User.Id));
             Assert.That(message.AuthorName, Is.EqualTo("Owner5"));
             Assert.That(message.Content, Is.EqualTo("Primeira mensagem"));
-        });
+        }
 
         // Paginação: skip/take são respeitados.
         await _client.PostAsJsonAsync($"/api/v1/channels/{channel.Id}/messages",
@@ -298,13 +298,13 @@ public class ChannelMembersTests
         }
         Assert.That(messages, Has.Count.GreaterThanOrEqualTo(2));
         var reply = messages![1];
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(reply.UserId, Is.Null);
             Assert.That(reply.ModelId, Is.EqualTo("fake:1"));
             Assert.That(reply.AuthorName, Is.EqualTo("fake:1"));
             Assert.That(reply.Content, Is.EqualTo("resposta do mock"));
-        });
+        }
     }
 
     private string StartMock()

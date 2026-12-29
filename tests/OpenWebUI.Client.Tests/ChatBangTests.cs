@@ -118,14 +118,14 @@ public sealed class ChatBangTests
         var options = cut.WaitForElements(".mention-list [role=option]", TimeSpan.FromSeconds(5));
 
         var texts = options.Select(o => o.TextContent).ToList();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(texts, Has.Some.Contains("write-specs"));
             Assert.That(texts, Has.Some.Contains("repo-skill"));
             // deny admin e tombstone nunca listam (RF-001).
             Assert.That(texts, Has.None.Contains("denied-skill"));
             Assert.That(texts, Has.None.Contains("off-skill"));
-        });
+        }
     }
 
     [Test]

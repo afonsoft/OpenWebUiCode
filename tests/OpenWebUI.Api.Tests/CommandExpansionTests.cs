@@ -100,11 +100,11 @@ public class CommandExpansionTests
                 seenDir = dir;
                 return Task.FromResult("x");
             });
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(seenCmd, Is.EqualTo("pwd"));
             Assert.That(seenDir, Is.EqualTo("/work/dir"));
-        });
+        }
     }
 
     [Test]
@@ -120,12 +120,12 @@ public class CommandExpansionTests
                 return Task.FromResult("PWNED");
             });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(calls, Is.Zero);
             Assert.That(prompt, Is.EqualTo("Verifique !`echo pwned`"));
             Assert.That(prompt, Does.Not.Contain("<shell-output"));
-        });
+        }
     }
 
     [Test]
@@ -141,12 +141,12 @@ public class CommandExpansionTests
                 return Task.FromResult("OK");
             });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(seenCmd, Is.EqualTo("echo abc"));
             Assert.That(prompt, Is.EqualTo(
                 "Resumo <shell-output cmd=\"echo abc\">OK</shell-output> fim"));
-        });
+        }
     }
 
     [Test]
@@ -162,12 +162,12 @@ public class CommandExpansionTests
                 return Task.FromResult("$ARGUMENTS !`echo segundo`");
             });
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(calls, Is.EqualTo(1));
             Assert.That(prompt, Does.Contain("$ARGUMENTS !`echo segundo`"));
             Assert.That(prompt, Does.Not.Contain("segundo</shell-output>"));
-        });
+        }
     }
 
 }
