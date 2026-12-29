@@ -86,12 +86,14 @@ public class AttentionTests
         var key = UKey();
         await AttentionService.RaiseAsync(
             db, "u-att", key, "run_completed", "t1", "c1", default);
-        await AttentionService.RaiseAsync(
+        var again = await AttentionService.RaiseAsync(
             db, "u-att", key, "run_failed", "t2", "c1", default);
 
         var items = await AttentionService.ListAsync(db, "u-att", default);
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(again.Kind, Is.EqualTo("run_failed"));
+            Assert.That(again.Title, Is.EqualTo("t2"));
             Assert.That(items.Count(i => i.Key == key), Is.EqualTo(1));
             Assert.That(items.Single(i => i.Key == key).Kind,
                 Is.EqualTo("run_failed"));
