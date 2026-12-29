@@ -145,3 +145,9 @@
 
 - **Lição**: providers/OpenAI não aceitam `:`/`/` em function names; os eventos SSE/publicados carregam builtins como `builtin_shell_exec`, enquanto partes antigas da UI comparavam só `builtin:shell_exec`. Qualquer classificação de tool no client deve passar por `ToolNameNormalizer.BareName` (`builtin:x`/`builtin/x`/`builtin_x` → `x`) em vez de split ad hoc.
 - **Lição**: `ChatRunExecutor` trunca previews de args/resultado em 2KB. JSON de saída (ex.: `gh pr view --json`) frequentemente chega cortado no meio; formatadores de preview precisam de caminho leniente que preserve conteúdo em vez de exigir `JsonDocument` válido.
+
+## Handoff 2026-12-28 (pausa — SPEC subagent workspace + pesquisa Fusion)
+
+- Estado detalhado salvo em `.claude/memory/handoff-20261228-subagent-fusion.md`.
+- PR #1155 aberto para a SPEC documental de subagent parallel workspace; falha `PR test policy` diagnosticada como falso positivo de branch desatualizada (main avançou; diff direto do script incluiu código da main). Ao retomar: atualizar branch com main, push, aguardar checks, mergear via PR.
+- Nova tarefa pendente: criar SPEC de melhorias do modo Fusion baseada em `https://cognition.com/blog/devin-fusion`, depois commit/push/merge via PR. Pesquisa e gaps já mapeados no handoff detalhado.
