@@ -290,12 +290,15 @@ public class ChatBranchingTests
 
         var tracked = await db.Chats.Include(c => c.Messages)
             .FirstAsync(c => c.Id == "c1");
-        var ok = await NewService(db, summarizer)
+        var oldLeaf = BranchService.ResolveLeaf(tracked)!.Id;
+        var service = NewService(db, summarizer);
+        var ok = await service
             .ActivateLeafAsync(tracked, alt.Id, "fake:1", default);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(ok, Is.True);
             Assert.That(tracked.LeafMessageId, Is.EqualTo(alt.Id));
+            Assert.That(await service.GetBranchSummaryAsync("c1", oldLeaf, default), Is.Null);
         }
     }
 
