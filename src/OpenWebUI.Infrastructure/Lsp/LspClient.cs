@@ -37,6 +37,7 @@ public sealed class LspClient : IAsyncDisposable
 
     /// <summary>Janela de estabilidade: crash depois dela zera o contador de restart.</summary>
     private static readonly TimeSpan StableWindow = TimeSpan.FromSeconds(60);
+    private static readonly string[] WorkspaceEditResourceOperations = ["create", "rename", "delete"];
 
     /// <summary>
     /// Inicializa uma nova instância da classe LspClient.
@@ -392,7 +393,7 @@ public sealed class LspClient : IAsyncDisposable
                         workspaceEdit = new
                         {
                             documentChanges = true,
-                            resourceOperations = new[] { "create", "rename", "delete" },
+                            resourceOperations = WorkspaceEditResourceOperations,
                         },
                         fileOperations = new
                         {

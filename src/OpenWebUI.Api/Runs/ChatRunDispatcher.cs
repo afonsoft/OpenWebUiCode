@@ -52,6 +52,8 @@ public sealed class ChatRunDispatcher(
     /// <summary>Identidade desta instância — interno p/ testes de watchdog/recovery.</summary>
     internal static string CurrentInstanceId => InstanceId;
 
+    private const string SystemActor = "system";
+
     private readonly System.Threading.Channels.Channel<string> _queue = CreateQueueStatic(configuration);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _chatLocks = new();
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _runCancels = new();
@@ -333,7 +335,7 @@ public sealed class ChatRunDispatcher(
                 {
                     await events.AppendRunStateAsync(
                         runId, ChatRunStatus.Running, ChatRunStatus.Interrupted,
-                        "system", reason, CancellationToken.None);
+                        SystemActor, reason, CancellationToken.None);
                 }
             }
             // Enfileirar só depois do claim persistido — o worker valida
@@ -490,7 +492,7 @@ public sealed class ChatRunDispatcher(
             {
                 await events.AppendRunStateAsync(
                     run.Id, fromStatus, ChatRunStatus.Running,
-                    "system", "dispatcher_claim", CancellationToken.None);
+                    SystemActor, "dispatcher_claim", CancellationToken.None);
             }
             run.Status = ChatRunStatus.Running;
             run.StartedAt ??= now;

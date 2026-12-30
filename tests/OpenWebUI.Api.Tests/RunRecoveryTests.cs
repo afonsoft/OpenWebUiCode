@@ -460,6 +460,20 @@ public class RunRecoveryTests
             Assert.That(terminalPayload.PayloadJson,
                 Does.Not.Contain("resposta pós-tool"));
         }
+        var statePayloads = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == "run_state")
+            .Select(e => e.PayloadJson)
+            .ToListAsync();
+        var claimActor = statePayloads.Select(payload =>
+            {
+                using var doc = JsonDocument.Parse(payload);
+                var root = doc.RootElement;
+                return root.GetProperty("reason").GetString() == "dispatcher_claim"
+                    ? root.GetProperty("actor").GetString()
+                    : null;
+            })
+            .FirstOrDefault(actor => actor is not null);
+        Assert.That(claimActor, Is.EqualTo("system"));
         var toolMsgs = mensagens.Where(m => m.Role == "tool").ToList();
         using (Assert.EnterMultipleScope())
         {
