@@ -78,6 +78,89 @@ public partial class McpClientService(
     };
     private const int MaxOutputChars = 4000;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    /// <summary>Sonda resources/templates do server e materializa no cache —
+    /// falhas de probe degradam para lista vazia sem derrubar o refresh.</summary>
+    private async Task<(List<McpResourceDescriptor>? Resources, List<McpResourceTemplateDescriptor>? Templates)> ProbeResourcesAsync(
+        McpClient client, McpServer server, CancellationToken ct)
+    {
+        List<McpResourceDescriptor>? resources = null;
+        List<McpResourceTemplateDescriptor>? templates = null;
+        try
+        {
+            var listed = await client.ListResourcesAsync(
+                cancellationToken: ct);
+            if (listed.Count > 0)
+            {
+                resources = listed
+                    .Select(r => new McpResourceDescriptor(
+                        r.Name, r.Uri, r.MimeType, r.Description))
+                    .ToList();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (logger is not null)
+            {
+                LogResourceDiscoveryUnavailable(logger, ex, server.Name);
+            }
+        }
+
+        try
+        {
+            var listedTemplates = await client.ListResourceTemplatesAsync(
+                cancellationToken: ct);
+            if (listedTemplates.Count > 0)
+            {
+                templates = listedTemplates
+                    .Select(r => new McpResourceTemplateDescriptor(
+                        r.Name, r.UriTemplate, r.MimeType, r.Description))
+                    .ToList();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (logger is not null)
+            {
+                LogResourceTemplateDiscoveryUnavailable(logger, ex, server.Name);
+            }
+        }
+
+        await cache.SetAsync(ResourcesCacheKey(server.Id),
+            resources ?? [], CacheOptions,
+            tags: ["mcp"], cancellationToken: ct);
+        await cache.SetAsync(ResourceTemplatesCacheKey(server.Id),
+            templates ?? [], CacheOptions,
+            tags: ["mcp"], cancellationToken: ct);
+        return (resources, templates);
+    }
+
+    /// <summary>Sonda os prompts do server e materializa no cache — falha de
+    /// probe degrada para cache ausente sem derrubar o refresh.</summary>
+    private async Task ProbePromptsAsync(
+        McpClient client, McpServer server, CancellationToken ct)
+    {
+        try
+        {
+            var prompts = await client.ListPromptsAsync(
+                cancellationToken: ct);
+            await cache.SetAsync(PromptsCacheKey(server.Id),
+                prompts.Select(p => new McpPromptDescriptor(
+                    p.Name, p.Description,
+                    p.ProtocolPrompt.Arguments?
+                        .Select(a => a.Name ?? "").ToList() ?? []))
+                    .ToList(),
+                CacheOptions, tags: ["mcp"], cancellationToken: ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (logger is not null)
+            {
+                LogPromptDiscoveryUnavailable(logger, ex, server.Name);
+            }
+        }
+    }
+
+
 
     /// <summary>
     /// Re-descobre as tools do server (<c>tools/list</c>) e materializa como
@@ -115,52 +198,7 @@ public partial class McpClientService(
             List<McpResourceTemplateDescriptor>? templates = null;
             if (capabilities.Resources)
             {
-                try
-                {
-                    var listed = await client.ListResourcesAsync(
-                        cancellationToken: timeout.Token);
-                    if (listed.Count > 0)
-                    {
-                        resources = listed
-                            .Select(r => new McpResourceDescriptor(
-                                r.Name, r.Uri, r.MimeType, r.Description))
-                            .ToList();
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    if (logger is not null)
-                    {
-                        LogResourceDiscoveryUnavailable(logger, ex, server.Name);
-                    }
-                }
-
-                try
-                {
-                    var listedTemplates = await client.ListResourceTemplatesAsync(
-                        cancellationToken: timeout.Token);
-                    if (listedTemplates.Count > 0)
-                    {
-                        templates = listedTemplates
-                            .Select(r => new McpResourceTemplateDescriptor(
-                                r.Name, r.UriTemplate, r.MimeType, r.Description))
-                            .ToList();
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    if (logger is not null)
-                    {
-                        LogResourceTemplateDiscoveryUnavailable(logger, ex, server.Name);
-                    }
-                }
-
-                await cache.SetAsync(ResourcesCacheKey(server.Id),
-                    resources ?? [], CacheOptions,
-                    tags: ["mcp"], cancellationToken: timeout.Token);
-                await cache.SetAsync(ResourceTemplatesCacheKey(server.Id),
-                    templates ?? [], CacheOptions,
-                    tags: ["mcp"], cancellationToken: timeout.Token);
+                (resources, templates) = await ProbeResourcesAsync(client, server, timeout.Token);
             }
 
             // Prompts expostos via slash `{server}:{prompt}` (RF-003) —
@@ -168,25 +206,7 @@ public partial class McpClientService(
             // sem probe obrigatório.
             if (capabilities.Prompts)
             {
-                try
-                {
-                    var prompts = await client.ListPromptsAsync(
-                        cancellationToken: timeout.Token);
-                    await cache.SetAsync(PromptsCacheKey(server.Id),
-                        prompts.Select(p => new McpPromptDescriptor(
-                            p.Name, p.Description,
-                            p.ProtocolPrompt.Arguments?
-                                .Select(a => a.Name ?? "").ToList() ?? []))
-                            .ToList(),
-                        CacheOptions, tags: ["mcp"], cancellationToken: timeout.Token);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    if (logger is not null)
-                    {
-                        LogPromptDiscoveryUnavailable(logger, ex, server.Name);
-                    }
-                }
+                await ProbePromptsAsync(client, server, timeout.Token);
             }
             else
             {
