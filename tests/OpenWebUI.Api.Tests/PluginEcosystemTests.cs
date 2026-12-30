@@ -347,7 +347,7 @@ public class PluginEcosystemTests
     {
         // Servidor TCP mínimo: responde a descoberta e fecha a conexão da
         // completion sem bytes de resposta — queda de transporte determinística.
-        var dead = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        using var dead = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
         dead.Start();
         var port = ((IPEndPoint)dead.LocalEndpoint).Port;
         _ = Task.Run(async () =>
@@ -366,7 +366,7 @@ public class PluginEcosystemTests
                         break; // fecha o socket sem resposta HTTP
                     }
 
-                    var payload = Encoding.UTF8.GetBytes(
+                    var payload = Encoding.ASCII.GetBytes(
                         "[{\"id\":\"pipe-dead\",\"name\":\"Morto\"}]");
                     var header = Encoding.ASCII.GetBytes(
                         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
@@ -375,29 +375,25 @@ public class PluginEcosystemTests
                     await stream.WriteAsync(payload);
                 }
             }
-            catch (IOException) { }
-            catch (ObjectDisposedException) { }
-            catch (System.Net.Sockets.SocketException) { }
+            catch (Exception ex) when (ex is IOException
+                or ObjectDisposedException
+                or System.Net.Sockets.SocketException)
+            {
+                TestContext.Out.WriteLine($"servidor TCP de teste encerrado: {ex.GetType().Name}");
+            }
         });
 
-        try
-        {
-            UseToken(_adminToken);
-            var saved = await _client.PostAsJsonAsync("/api/v1/pipelines/",
-                new PipelineServerRequest("pipes-dead", $"http://127.0.0.1:{port}", null));
-            saved.EnsureSuccessStatusCode();
-            var serverId = (await saved.Content.ReadFromJsonAsync<PipelineServerResponse>())!.Id;
+        UseToken(_adminToken);
+        var saved = await _client.PostAsJsonAsync("/api/v1/pipelines/",
+            new PipelineServerRequest("pipes-dead", $"http://127.0.0.1:{port}", null));
+        saved.EnsureSuccessStatusCode();
+        var serverId = (await saved.Content.ReadFromJsonAsync<PipelineServerResponse>())!.Id;
 
-            var response = await _client.PostAsJsonAsync("/api/chat/completions",
-                new ChatCompletionRequest("pipeline:pipe-dead",
-                    [new ChatCompletionMessage("user", "oi")]));
-            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadGateway));
+        var response = await _client.PostAsJsonAsync("/api/chat/completions",
+            new ChatCompletionRequest("pipeline:pipe-dead",
+                [new ChatCompletionMessage("user", "oi")]));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadGateway));
 
-            await _client.DeleteAsync($"/api/v1/pipelines/{serverId}");
-        }
-        finally
-        {
-            dead.Stop();
-        }
+        await _client.DeleteAsync($"/api/v1/pipelines/{serverId}");
     }
 }
