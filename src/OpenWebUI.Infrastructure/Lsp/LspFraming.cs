@@ -78,15 +78,11 @@ public static class LspFraming
     public static int ParseContentLength(IReadOnlyList<byte> headerBytes)
     {
         var text = Encoding.ASCII.GetString(headerBytes as byte[] ?? headerBytes.ToArray());
-        var length = -1;
-        foreach (var trimmed in text.Split('\n').Select(l => l.TrimEnd('\r')))
-        {
-            if (trimmed.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)
-                && int.TryParse(trimmed["Content-Length:".Length..].Trim(), out var n))
-            {
-                length = n;
-            }
-        }
+        var length = text.Split('\n')
+            .Select(line => line.TrimEnd('\r'))
+            .Where(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+            .Select(line => int.TryParse(line["Content-Length:".Length..].Trim(), out var n) ? n : -1)
+            .LastOrDefault(n => n >= 0, -1);
         return length >= 0
             ? length
             : throw new InvalidDataException("Header JSON-RPC sem Content-Length.");

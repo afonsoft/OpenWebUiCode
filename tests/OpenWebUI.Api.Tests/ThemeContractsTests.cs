@@ -244,6 +244,7 @@ public class ThemeContractsTests
             Assert.That(css, Does.Contain("--color-gray-900: #0b0f14"));
             Assert.That(css, Does.Contain("--color-gray-100: #e6edf3"));
             Assert.That(css, Does.Contain("--color-gray-925: #0b0f14"));
+            Assert.That(css, Does.Not.Contain("--surface:"));
         }
     }
 
