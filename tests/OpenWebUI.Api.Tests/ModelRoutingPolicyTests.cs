@@ -207,6 +207,7 @@ public class ModelRoutingPolicyTests
             Assert.That(decision.Action,
                 Is.EqualTo(RoutingFallbackAction.PermanentFailure));
             Assert.That(decision.NextPosition, Is.Null);
+            Assert.That(decision.SideEffectFree, Is.True);
         }
     }
 
