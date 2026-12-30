@@ -146,6 +146,24 @@ public sealed class EvalHarnessBuiltinTool(AppDbContext db, ConfigService config
         };
     }
 
+    private static (List<EvalCaseInput> Parsed, string? Error) ParseCaseArray(JsonElement casesEl)
+    {
+        var parsed = new List<EvalCaseInput>();
+        var index = 0;
+        foreach (var item in casesEl.EnumerateArray())
+        {
+            index++;
+            var input = ParseCase(item);
+            if (input.Error is not null)
+            {
+                return (parsed, $"error: case {index}: {input.Error}");
+            }
+            parsed.Add(input.Case!);
+        }
+
+        return (parsed, null);
+    }
+
     private async Task<BuiltinToolResult> CreateDatasetAsync(
         JsonElement args, string userId, CancellationToken ct)
     {
@@ -173,17 +191,10 @@ public sealed class EvalHarnessBuiltinTool(AppDbContext db, ConfigService config
                 $"error: cases excede o limite de {MaxCasesPerCall} por chamada.");
         }
 
-        var parsed = new List<EvalCaseInput>();
-        var index = 0;
-        foreach (var item in casesEl.EnumerateArray())
+        var (parsed, casesError) = ParseCaseArray(casesEl);
+        if (casesError is not null)
         {
-            index++;
-            var input = ParseCase(item);
-            if (input.Error is not null)
-            {
-                return new BuiltinToolResult($"error: case {index}: {input.Error}");
-            }
-            parsed.Add(input.Case!);
+            return new BuiltinToolResult(casesError);
         }
 
         var description = ReadString(args, "description");
