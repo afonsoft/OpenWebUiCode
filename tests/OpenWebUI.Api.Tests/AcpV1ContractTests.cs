@@ -942,6 +942,54 @@ public class AcpV1ContractTests
         }
     }
 
+    /// <summary>Polling durável processa pendingApproval/pendingQuestion uma única
+    /// vez por callId — dedup cobre polls repetidos antes do estado terminal.</summary>
+    [Test]
+    public async Task Relay_FallbackPolling_PendenciasProcessadasUmaVez()
+    {
+        var polls = 0;
+        var approvalCalls = 0;
+        var questionCalls = 0;
+        const string pending =
+            ",\"pendingApproval\":{\"callId\":\"c-pend\",\"toolName\":\"shell\",\"kind\":\"python\",\"argsPreview\":\"{}\",\"canRemember\":false}" +
+            ",\"pendingQuestion\":{\"callId\":\"q-pend\",\"question\":\"confirma?\",\"options\":[\"sim\",\"não\"]}";
+        var handler = new ScriptHttpHandler((req, _, _) =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/stream", StringComparison.Ordinal))
+            {
+                return Task.FromResult(JsonResponse("{}", HttpStatusCode.InternalServerError));
+            }
+            polls++;
+            var status = polls == 1 ? "running" : "completed";
+            var body = $$"""{"status":"{{status}}","closed":false,"lastSeq":0,"events":[]{{pending}}}""";
+            return Task.FromResult(JsonResponse(body));
+        });
+        using var client = new HttpClient(handler);
+        client.BaseAddress = new Uri("http://acp.test");
+
+        var result = await AcpRunRelay.RelayAsync(
+            client, _ => { },
+            (_, _) =>
+            {
+                approvalCalls++;
+                return Task.FromResult(true);
+            },
+            "sess-1", "run-1", CancellationToken.None,
+            questionAsync: (_, _) =>
+            {
+                questionCalls++;
+                return Task.CompletedTask;
+            });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Status, Is.EqualTo("completed"));
+            Assert.That(polls, Is.GreaterThanOrEqualTo(2));
+            Assert.That(approvalCalls, Is.EqualTo(1));
+            Assert.That(questionCalls, Is.EqualTo(1));
+        }
+    }
+
     /// <summary>approval_asked vira session/request_permission oficial; allow-always
     /// vira approve+remember no backend e o turno termina end_turn.</summary>
     [Test]
