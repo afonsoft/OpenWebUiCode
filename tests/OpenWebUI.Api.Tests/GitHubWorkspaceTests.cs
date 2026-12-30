@@ -619,6 +619,16 @@ public class GitHubWorkspaceTests
             Assert.That(truncated.Text, Does.Contain("(truncado)"));
             Assert.That(truncated.Text, Does.Contain("diff truncado em 16 KiB"));
         }
+
+        _github.PullFilesBody = "[{\"filename\":\"big.txt\",\"patch\":\"" + patch + "\"},"
+            + "{\"filename\":\"second.txt\",\"patch\":\"+linha do segundo\"}]";
+        var multiTruncated = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(multiTruncated.Text, Does.Contain("diff truncado em 16 KiB"));
+            Assert.That(multiTruncated.Text, Does.Not.Contain("diff --git a/second.txt"),
+                "arquivos após o truncamento não entram no texto");
+        }
     }
 
     [Test]

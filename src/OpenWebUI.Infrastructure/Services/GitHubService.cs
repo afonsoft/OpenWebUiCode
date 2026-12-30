@@ -386,11 +386,8 @@ public sealed class GitHubService(
         }
         try
         {
-            const int maxChars = 16 * 1024;
-            var sb = new StringBuilder();
-            var textTruncated = false;
+            var accumulator = new DiffAccumulator(16 * 1024);
             var complete = false;
-            List<GitHubPullFile> structuredFiles = [];
 
             for (var page = 1; page <= 10; page++)
             {
@@ -413,25 +410,7 @@ public sealed class GitHubService(
                 var pageLength = pageDoc.RootElement.GetArrayLength();
                 foreach (var file in pageDoc.RootElement.EnumerateArray())
                 {
-                    var name = GetString(file, "filename") ?? "arquivo-desconhecido";
-                    var patch = GetString(file, "patch");
-                    structuredFiles.Add(new GitHubPullFile(name, patch));
-                    if (textTruncated)
-                    {
-                        continue;
-                    }
-
-                    var chunk = $"diff --git a/{name} b/{name}\n"
-                        + (patch is null
-                            ? "# patch omitido pelo GitHub (arquivo grande/binário)\n"
-                            : patch + "\n");
-                    if (sb.Length + chunk.Length > maxChars)
-                    {
-                        sb.Append("\n… (diff truncado em 16 KiB)\n");
-                        textTruncated = true;
-                        continue;
-                    }
-                    sb.Append(chunk);
+                    accumulator.AddFile(file);
                 }
 
                 if (pageLength < 100)
@@ -443,15 +422,54 @@ public sealed class GitHubService(
 
             if (!complete)
             {
-                sb.Append("\n… (limite defensivo de 1000 arquivos; diff pode continuar)\n");
+                accumulator.AppendNote("\n… (limite defensivo de 1000 arquivos; diff pode continuar)\n");
             }
             return new WorkspacePullDiffResponse(
-                true, false, false, sb.ToString(), textTruncated || !complete, structuredFiles);
+                true, false, false, accumulator.Text,
+                accumulator.TextTruncated || !complete, accumulator.Files);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             return null;
         }
+    }
+
+    /// <summary>Acumulador do diff textual paginado: monta os chunks por
+    /// arquivo com cap de caracteres, registra os arquivos estruturados e
+    /// marca truncamento uma única vez.</summary>
+    private sealed class DiffAccumulator(int maxChars)
+    {
+        private readonly StringBuilder _sb = new();
+        private bool _textTruncated;
+
+        public bool TextTruncated => _textTruncated;
+        public List<GitHubPullFile> Files { get; } = [];
+        public string Text => _sb.ToString();
+
+        public void AddFile(JsonElement file)
+        {
+            var name = GetString(file, "filename") ?? "arquivo-desconhecido";
+            var patch = GetString(file, "patch");
+            Files.Add(new GitHubPullFile(name, patch));
+            if (_textTruncated)
+            {
+                return;
+            }
+
+            var chunk = $"diff --git a/{name} b/{name}\n"
+                + (patch is null
+                    ? "# patch omitido pelo GitHub (arquivo grande/binário)\n"
+                    : patch + "\n");
+            if (_sb.Length + chunk.Length > maxChars)
+            {
+                _sb.Append("\n… (diff truncado em 16 KiB)\n");
+                _textTruncated = true;
+                return;
+            }
+            _sb.Append(chunk);
+        }
+
+        public void AppendNote(string note) => _sb.Append(note);
     }
 
     /// <summary>Lista comentários de issue do PR em páginas de 100 (cap defensivo de 1000).</summary>
@@ -491,19 +509,9 @@ public sealed class GitHubService(
                 }
                 foreach (var item in doc.RootElement.EnumerateArray())
                 {
-                    if (item.ValueKind == JsonValueKind.Object
-                        && item.TryGetProperty("id", out var id)
-                        && id.ValueKind == JsonValueKind.Number
-                        && id.TryGetInt64(out var commentId))
+                    if (ParseComment(item, reviewComments) is { } comment)
                     {
-                        bool? isActive = null;
-                        if (reviewComments && item.TryGetProperty("position", out var position))
-                        {
-                            isActive = position.ValueKind != JsonValueKind.Null;
-                        }
-                        comments.Add(new GitHubIssueCommentResponse(
-                            commentId, GetString(item, "body"), GetNestedString(item, "user", "login"),
-                            isActive));
+                        comments.Add(comment);
                     }
                 }
                 if (doc.RootElement.GetArrayLength() < 100)
@@ -517,6 +525,29 @@ public sealed class GitHubService(
         {
             return new GitHubIssueCommentListResponse(false, false, []);
         }
+    }
+
+    /// <summary>Parse tolerante de um comentário: exige id numérico;
+    /// review comments derivam isActive da presença de position não-nula.
+    /// </summary>
+    private static GitHubIssueCommentResponse? ParseComment(
+        JsonElement item, bool reviewComments)
+    {
+        if (item.ValueKind != JsonValueKind.Object
+            || !item.TryGetProperty("id", out var id)
+            || id.ValueKind != JsonValueKind.Number
+            || !id.TryGetInt64(out var commentId))
+        {
+            return null;
+        }
+        bool? isActive = null;
+        if (reviewComments && item.TryGetProperty("position", out var position))
+        {
+            isActive = position.ValueKind != JsonValueKind.Null;
+        }
+        return new GitHubIssueCommentResponse(
+            commentId, GetString(item, "body"), GetNestedString(item, "user", "login"),
+            isActive);
     }
 
     /// <summary>
