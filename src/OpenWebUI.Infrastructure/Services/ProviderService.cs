@@ -98,6 +98,44 @@ public partial class ProviderService(
     }
 
     [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "{Count} tool call(s) extraídas de markup DSML na resposta buffered ({Names}) — o gateway não emitiu tool_calls estruturado.")]
+    private static partial void LogDsmlBufferedExtraction(
+        ILogger logger, int count, string names);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "{Count} tool call(s) extraídas de markup DSML no texto do stream ({Names}) — o gateway não emitiu tool_calls estruturado.")]
+    private static partial void LogDsmlStreamExtraction(
+        ILogger logger, int count, string names);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Round streamed encerrou vazio: model={UpstreamModel}, {Chunks} chunks, reasoning={ReasoningChars} chars, finish_reason={FinishReason}, dsmlMarker={DsmlSeen}, tool_call_parts={ToolCallParts}, tool_calls_fora_de_array={NonArray}, chunks_escalares={NonObject}.")]
+    private static partial void LogStreamedRoundEmpty(
+        ILogger logger, string upstreamModel, int chunks, int reasoningChars,
+        string finishReason, bool dsmlSeen, int toolCallParts,
+        int nonArray, int nonObject);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "{Count} chunk(s) com tool_calls fora do array OpenAI ignorados no stream.")]
+    private static partial void LogNonArrayToolCallsIgnored(
+        ILogger logger, int count);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "gemini context cache falhou — request segue sem cache.")]
+    private static partial void LogGeminiContextCacheFailure(
+        ILogger logger, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "{Count} tool call(s) DSML detectadas no caminho sem tools — markup sanitizado, mas as chamadas não são executáveis.")]
+    private static partial void LogDsmlCallsDroppedNoTools(
+        ILogger logger, int count);
+
+    [LoggerMessage(
         Level = LogLevel.Debug,
         Message = "prompt_cache_mode_unknown legacy_url_heuristic model={Model} source={Source}")]
     private static partial void LogPromptCacheModeUnknown(
@@ -1247,9 +1285,9 @@ public partial class ProviderService(
         }
         if (dsmlCalls.Count > 0)
         {
-            logger.LogInformation(
-                "{Count} tool call(s) extraídas de markup DSML na resposta buffered ({Names}) — o gateway não emitiu tool_calls estruturado.",
-                dsmlCalls.Count, string.Join(", ", dsmlCalls.Select(c => c.Name).Distinct()));
+            LogDsmlBufferedExtraction(
+                logger, dsmlCalls.Count,
+                string.Join(", ", dsmlCalls.Select(c => c.Name).Distinct()));
         }
         return (content, rawReasoning, dsmlCalls);
     }
@@ -1721,9 +1759,8 @@ public partial class ProviderService(
         calls.AddRange(dsmlReasoning.Calls);
         if (dsmlContent.Calls.Count + dsmlReasoning.Calls.Count is > 0 and var dsmlCount)
         {
-            logger.LogInformation(
-                "{Count} tool call(s) extraídas de markup DSML no texto do stream ({Names}) — o gateway não emitiu tool_calls estruturado.",
-                dsmlCount,
+            LogDsmlStreamExtraction(
+                logger, dsmlCount,
                 string.Join(", ", dsmlContent.Calls.Concat(dsmlReasoning.Calls)
                     .Select(c => c.Name).Distinct()));
         }
@@ -1745,21 +1782,14 @@ public partial class ProviderService(
         }
         if (calls.Count == 0 && content.Length == 0)
         {
-            logger.LogWarning(
-                "Round streamed encerrou vazio: model={UpstreamModel}, {Chunks} chunks, "
-                + "reasoning={ReasoningChars} chars, "
-                + "finish_reason={FinishReason}, dsmlMarker={DsmlSeen}, "
-                + "tool_call_parts={ToolCallParts}, tool_calls_fora_de_array={NonArray}, "
-                + "chunks_escalares={NonObject}.",
-                diag.UpstreamModel ?? NonePlaceholder, diag.Chunks, diag.ReasoningChars,
+            LogStreamedRoundEmpty(
+                logger, diag.UpstreamModel ?? NonePlaceholder, diag.Chunks, diag.ReasoningChars,
                 diag.FinishReason ?? NonePlaceholder, diag.SawDsmlMarker, diag.ToolCallParts,
                 diag.NonArrayToolCalls, diag.NonObjectChunks);
         }
         else if (diag.NonArrayToolCalls > 0)
         {
-            logger.LogWarning(
-                "{Count} chunk(s) com tool_calls fora do array OpenAI ignorados no stream.",
-                diag.NonArrayToolCalls);
+            LogNonArrayToolCallsIgnored(logger, diag.NonArrayToolCalls);
         }
 
         var callsJson = SerializeToolCallsEcho(calls);
@@ -3571,8 +3601,7 @@ public partial class ProviderService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex,
-                "gemini context cache falhou — request segue sem cache.");
+            LogGeminiContextCacheFailure(logger, ex);
         }
     }
 
@@ -5895,9 +5924,7 @@ public partial class ProviderService(
         }
         if (dsmlContent.Calls.Count + dsmlReasoning.Calls.Count is > 0 and var dropped)
         {
-            logger.LogWarning(
-                "{Count} tool call(s) DSML detectadas no caminho sem tools — markup sanitizado, mas as chamadas não são executáveis.",
-                dropped);
+            LogDsmlCallsDroppedNoTools(logger, dropped);
         }
     }
 
