@@ -112,7 +112,8 @@ public class AgentTurnGuardTests
 
         var outcome = await ChatPipeline.RunToolLoopAsync(Req(), [],
             NewExecutor(), providers, default,
-            new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1"));
+            new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1",
+                Log: NullLogger.Instance));
 
         using (Assert.EnterMultipleScope())
         {
