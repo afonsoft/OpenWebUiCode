@@ -18,7 +18,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ComboEndpointsTests
 {
-    private static readonly string[] G0AG0BArray = [ "g0-a", "g0-b" ];
+    private static readonly string[] G0Ag0BArray = [ "g0-a", "g0-b" ];
     private static readonly string[] M1M2Array = [ "m1", "m2" ];
 
     private WebApplicationFactory<Program> _factory = null!;
@@ -531,7 +531,7 @@ public class ComboEndpointsTests
         using (Assert.EnterMultipleScope())
         {
             // Grupo de menor posição {g0-a,g0-b} rotaciona; g1-a nunca sai.
-            Assert.That(picks.Distinct().Order(), Is.EqualTo(G0AG0BArray));
+            Assert.That(picks.Distinct().Order(), Is.EqualTo(G0Ag0BArray));
             Assert.That(picks.Distinct().Count(), Is.EqualTo(2));
         }
 

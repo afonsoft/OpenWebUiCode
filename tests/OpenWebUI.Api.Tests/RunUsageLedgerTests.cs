@@ -14,7 +14,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class RunUsageLedgerTests
 {
-    private static readonly string[] CAArray = [ "c", "a" ];
+    private static readonly string[] CaArray = [ "c", "a" ];
 
     private string _dbPath = null!;
     private static readonly string[] Expected = [ "b", "a" ];
@@ -177,7 +177,7 @@ public class RunUsageLedgerTests
         var u1 = await Ledger(db).QueryAsync(
             "u1", 0, 400, CancellationToken.None);
         Assert.That(u1.Select(r => r.RunId),
-            Is.EqualTo(CAArray));
+            Is.EqualTo(CaArray));
     }
 
     // Covers superfície admin: top chats agrega custo por (chat, user) na
