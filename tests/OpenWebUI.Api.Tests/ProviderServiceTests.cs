@@ -4950,4 +4950,18 @@ public class ProviderServiceTests
         Assert.That(models, Is.Empty);
     }
 
+    [Test]
+    public async Task ListModels_TypedProvidersIndisponiveis_RetornaVazio()
+    {
+        const string deadUrl = "http://127.0.0.1:1";
+        await SetProvidersAsync(
+            new ProviderConnection("anthropic", deadUrl, "sk-ant-test"),
+            new ProviderConnection("google", deadUrl, "gk-test"));
+
+        var models = await NewService().ListModelsAsync(CancellationToken.None);
+
+        Assert.That(models, Is.Empty);
+    }
+
+
 }
