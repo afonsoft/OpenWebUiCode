@@ -13,7 +13,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// "maior <see cref="ChatMessage.Position"/> anterior sem pai explícito",
 /// o que mantém chats lineares antigos funcionando sem backfill.
 /// </summary>
-public sealed class BranchService(
+public sealed partial class BranchService(
     AppDbContext db,
     ConfigService config,
     IContextSummarizer summarizer,
@@ -294,9 +294,15 @@ public sealed class BranchService(
         catch (Exception ex)
         {
             // RF-005: falha de resumo nunca falha a troca de ramo.
-            logger.LogDebug(ex, "Falha ao resumir ramo {Leaf} do chat {Chat}.", leaf.Id, chat.Id);
+            LogBranchSummaryFailure(logger, ex, leaf.Id, chat.Id);
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Falha ao resumir ramo {Leaf} do chat {Chat}.")]
+    private static partial void LogBranchSummaryFailure(
+        ILogger logger, Exception exception, string leaf, string chat);
 
     /// <summary>Preview compacto do leaf para o popover (primeiras palavras).</summary>
     private static string Preview(string content)
