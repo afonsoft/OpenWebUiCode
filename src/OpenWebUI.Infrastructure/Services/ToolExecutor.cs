@@ -305,11 +305,12 @@ public class ToolExecutor(
             result = WithErrorMetadata(result, outcome.ErrorCode, outcome.ErrorRetryable);
         }
 
-        bool? outputTruncated;
-        int? originalOutputChars;
-        (outputTruncated, originalOutputChars, result, text) =
-            await ResolveBuiltinTruncationAsync(
-                text, result, outcome.Refused, functionName, builtinContext, ct);
+        var truncation = await ResolveBuiltinTruncationAsync(
+            text, result, outcome.Refused, functionName, builtinContext, ct);
+        var outputTruncated = truncation.OutputTruncated;
+        var originalOutputChars = truncation.OriginalOutputChars;
+        result = truncation.Result;
+        text = truncation.Text;
 
         if (!outcome.Refused && hierarchicalContext is not null)
         {
