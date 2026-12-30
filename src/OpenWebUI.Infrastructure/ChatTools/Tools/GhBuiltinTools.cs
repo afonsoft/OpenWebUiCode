@@ -156,6 +156,14 @@ public sealed class GhViewBuiltinTool(GitHubService github, WorkspaceRepoService
                 $"PR #{number} não encontrado em {slug}.");
         }
 
+        var (text, metadata) = RenderPullDetail(slug, pr, resp, number);
+        return new BuiltinToolResult(
+            SecretScrubber.Scrub(text) ?? string.Empty,
+            metadata);
+    }
+    private static (string Text, object Metadata) RenderPullDetail(
+        string slug, Application.Contracts.WorkspacePullResponse pr, Application.Contracts.WorkspacePullDetailResponse resp, int number)
+    {
         var checks = pr.Checks is { } c
             ? $"ci:{c.State} ({c.Passing}✓ {c.Failing}✗ {c.Pending}⏳ de {c.Total})"
             : "ci:n/d";
@@ -188,11 +196,10 @@ public sealed class GhViewBuiltinTool(GitHubService github, WorkspaceRepoService
                 truncated = false,
                 partialResult = true,
             };
-        return new BuiltinToolResult(
-            SecretScrubber.Scrub(text) ?? string.Empty,
-            metadata);
+        return (text, metadata);
     }
 }
+
 
 /// <summary>
 /// <c>builtin:gh_diff</c> — diff truncado de um PR do repo vinculado

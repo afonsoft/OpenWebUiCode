@@ -551,6 +551,21 @@ public class GitHubWorkspaceTests
     }
 
     [Test]
+    public async Task GhView_Execute_SemCorpo_ExibeSemDescricao()
+    {
+        await _svc.SetTokenAsync("u1", "pat-1", default);
+        await BindChatAsync("afonsoft/OpenWebUiCode");
+        var tool = new GhViewBuiltinTool(_svc, _repos);
+
+        _github.PullDetailBody = "{\"number\":7,\"title\":\"t\",\"draft\":false,"
+            + "\"user\":{\"login\":\"afonso\"},\"head\":{\"ref\":\"devin/x\",\"sha\":\"abc1\"},"
+            + "\"html_url\":\"https://github.com/a/b/pull/7\","
+            + "\"changed_files\":1,\"additions\":1,\"deletions\":0,\"mergeable\":true}";
+        var result = await tool.ExecuteAsync(Args("{\"number\":7}"), ToolContext(), default);
+        Assert.That(result.Text, Does.Contain("(sem descrição)"));
+    }
+
+    [Test]
     public async Task GhView_Execute_CobreValidacaoBindingTokenNotFoundEIndisponibilidade()
     {
         var tool = new GhViewBuiltinTool(_svc, _repos);
