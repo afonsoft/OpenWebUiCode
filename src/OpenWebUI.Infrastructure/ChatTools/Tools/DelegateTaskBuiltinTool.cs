@@ -207,8 +207,8 @@ public sealed class DelegateTaskBuiltinTool(
         if (agentName?.StartsWith("ext:", StringComparison.OrdinalIgnoreCase) == true)
         {
             return await RunExternalAgentDispatchAsync(
-                scope, config, context, agentName, modelArg, effortArg,
-                subagentType, fullPrompt, ct);
+                new ExtAgentDispatch(scope, config, context, agentName,
+                    modelArg, effortArg, subagentType, fullPrompt), ct);
         }
 
         return await RouteDispatchAsync(
@@ -220,11 +220,16 @@ public sealed class DelegateTaskBuiltinTool(
     /// <summary>RF-005 external-agent-registry: valida as restrições de
     /// agentes ext:* (sem model/effort nem fork, gate de spawns) e executa
     /// o CLI externo headless confinado ao workdir.</summary>
-    private async Task<BuiltinToolResult> RunExternalAgentDispatchAsync(
-        IServiceScope scope, ConfigService config, BuiltinToolContext context,
-        string agentName, string? modelArg, string? effortArg,
-        string subagentType, string fullPrompt, CancellationToken ct)
+    private sealed record ExtAgentDispatch(
+        IServiceScope Scope, ConfigService Config, BuiltinToolContext Context,
+        string AgentName, string? ModelArg, string? EffortArg,
+        string SubagentType, string FullPrompt);
+
+    private static async Task<BuiltinToolResult> RunExternalAgentDispatchAsync(
+        ExtAgentDispatch input, CancellationToken ct)
     {
+        var (scope, config, context, agentName, modelArg, effortArg,
+            subagentType, fullPrompt) = input;
         if (modelArg is not null || effortArg is not null)
         {
             return new BuiltinToolResult(
