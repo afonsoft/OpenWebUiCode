@@ -25,10 +25,10 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class HarnessSeamsTests
 {
-    private static readonly string[] RunStartedArray = new[] { "run.started" };
+    private static readonly string[] RunStartedArray = [ "run.started" ];
 
     private string _dbPath = null!;
-    private static readonly string[] Expected = new[] { "i10", "i20", "i30" };
+    private static readonly string[] Expected = [ "i10", "i20", "i30" ];
 
     [SetUp]
     public void SetUp()

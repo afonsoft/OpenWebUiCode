@@ -23,13 +23,13 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ServiceCoverageTests
 {
-    private static readonly float[] ConstantArray = new[] { 0.1f, 0.2f, 0.3f };
-    private static readonly string[] HttpOaiLocalArray = new[] { "http://oai.local" };
-    private static readonly string[] KeyArray = new[] { "key" };
+    private static readonly float[] ConstantArray = [ 0.1f, 0.2f, 0.3f ];
+    private static readonly string[] HttpOaiLocalArray = [ "http://oai.local" ];
+    private static readonly string[] KeyArray = [ "key" ];
 
     private readonly List<IDisposable> _owned = [];
     private string _dbPath = null!;
-    private static readonly string[] StringArray = new[] { "http://ollama.local" };
+    private static readonly string[] StringArray = [ "http://ollama.local" ];
 
     [SetUp]
     public void SetUp()

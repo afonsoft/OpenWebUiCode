@@ -15,7 +15,7 @@ namespace OpenWebUI.Api.Tests;
 [NonParallelizable]
 public class ScimTests
 {
-    private static readonly string[] UrnIetfParamsScimApiArray = new[] { "urn:ietf:params:scim:api:messages:2.0:PatchOp" };
+    private static readonly string[] UrnIetfParamsScimApiArray = [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _admin = null!;

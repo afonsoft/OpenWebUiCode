@@ -11,13 +11,13 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ConfigV2Tests
 {
-    private static readonly string[] JupyterArray = new[] { "jupyter" };
+    private static readonly string[] JupyterArray = [ "jupyter" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
     private AuthResponse _admin = null!;
-    private static readonly string[] Expected = new[] { "llama3", "gpt-4o" };
+    private static readonly string[] Expected = [ "llama3", "gpt-4o" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()

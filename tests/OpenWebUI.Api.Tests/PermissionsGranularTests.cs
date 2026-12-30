@@ -16,13 +16,13 @@ namespace OpenWebUI.Api.Tests;
 [NonParallelizable]
 public class PermissionsGranularTests
 {
-    private static readonly string[] CTestArray = new[] { "c.test" };
+    private static readonly string[] CTestArray = [ "c.test" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
     private AuthResponse _admin = null!;
-    private static readonly string[] Expected = new[] { "a.test", "b.test" };
+    private static readonly string[] Expected = [ "a.test", "b.test" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()

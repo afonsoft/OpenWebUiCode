@@ -25,7 +25,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ChaosResumeMatrixTests
 {
-    private static readonly string[] C1Array = new[] { "c1" };
+    private static readonly string[] C1Array = [ "c1" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;

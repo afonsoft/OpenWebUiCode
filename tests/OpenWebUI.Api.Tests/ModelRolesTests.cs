@@ -17,11 +17,11 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ModelRolesTests
 {
-    private static readonly string[] VisionArray = new[] { "vision" };
+    private static readonly string[] VisionArray = [ "vision" ];
 
     private string _dir = null!;
     private string _dbPath = null!;
-    private static readonly string[] Expected = new[] { "tasks" };
+    private static readonly string[] Expected = [ "tasks" ];
 
     [SetUp]
     public void SetUp()

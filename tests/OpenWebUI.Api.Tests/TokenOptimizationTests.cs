@@ -10,9 +10,9 @@ namespace OpenWebUI.Api.Tests;
 /// <summary>Testes do SPEC-20261210-token-optimization.</summary>
 public class TokenOptimizationTests
 {
-    private static readonly string[] RewriteGitStatusArray = new[] { "rewrite", "--", "git status" };
+    private static readonly string[] RewriteGitStatusArray = [ "rewrite", "--", "git status" ];
 
-    private static readonly string[] ExpectedFileNames = new[] { "rtk", "rtk" };
+    private static readonly string[] ExpectedFileNames = [ "rtk", "rtk" ];
 
     [Test]
     public async Task Rewrite_RtkExit0ComStdout_UsaComandoReescrito()
@@ -149,7 +149,7 @@ public class TokenOptimizationTests
         }
     }
 
-    private static readonly string[] ExpectedArguments = new[] { "tools", "shrink" };
+    private static readonly string[] ExpectedArguments = [ "tools", "shrink" ];
 
     [Test]
     public async Task Compress_SaidaMenor_UsaResultadoComprimido()

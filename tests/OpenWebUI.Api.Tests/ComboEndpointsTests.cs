@@ -18,8 +18,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ComboEndpointsTests
 {
-    private static readonly string[] G0AG0BArray = new[] { "g0-a", "g0-b" };
-    private static readonly string[] M1M2Array = new[] { "m1", "m2" };
+    private static readonly string[] G0AG0BArray = [ "g0-a", "g0-b" ];
+    private static readonly string[] M1M2Array = [ "m1", "m2" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
@@ -27,7 +27,7 @@ public class ComboEndpointsTests
     private string _adminToken = null!;
     private HttpListener _mock = null!;
     private CancellationTokenSource _mockCts = null!;
-    private static readonly string[] Expected = new[] { "fake:1", "fail:1" };
+    private static readonly string[] Expected = [ "fake:1", "fail:1" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()

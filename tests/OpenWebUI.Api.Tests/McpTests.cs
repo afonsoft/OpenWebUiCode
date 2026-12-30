@@ -26,7 +26,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class McpTests
 {
-    private static readonly string[] ArquivoArray = new[] { "arquivo" };
+    private static readonly string[] ArquivoArray = [ "arquivo" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;

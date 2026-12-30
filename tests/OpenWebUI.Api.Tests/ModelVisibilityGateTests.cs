@@ -17,9 +17,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ModelVisibilityGateTests
 {
-    private static readonly string[] AdmBArray = new[] { "adm-b" };
-    private static readonly bool[] ConstantArray = new[] { true };
-    private static readonly string[] OllamaAdmAArray = new[] { "ollama:adm-a" };
+    private static readonly string[] AdmBArray = [ "adm-b" ];
+    private static readonly bool[] ConstantArray = [ true ];
+    private static readonly string[] OllamaAdmAArray = [ "ollama:adm-a" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
@@ -30,7 +30,7 @@ public class ModelVisibilityGateTests
     private HttpListener _adminMock = null!;
     private HttpListener _userMock = null!;
     private CancellationTokenSource _mockCts = null!;
-    private static readonly string[] Expected = new[] { "adm-a", "adm-b" };
+    private static readonly string[] Expected = [ "adm-a", "adm-b" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()

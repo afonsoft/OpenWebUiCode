@@ -13,8 +13,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ContextPrunerTests
 {
-    private static readonly string[] TestesArray = new[] { "testes" };
-    private static readonly string[] UsarDiArray = new[] { "usar DI" };
+    private static readonly string[] TestesArray = [ "testes" ];
+    private static readonly string[] UsarDiArray = [ "usar DI" ];
 
     private static ChatCompletionMessage Tool(string content, string? callId = null) =>
         new("tool", content, ToolCallId: callId);
@@ -192,7 +192,7 @@ public class ContextPrunerTests
         Assert.That(pruned[1].Content, Is.EqualTo("gravado"));
     }
 
-    private static readonly string[] Expected = new[] { "a.cs" };
+    private static readonly string[] Expected = [ "a.cs" ];
 
     [Test]
     public void Structured_ParseJsonOuDegradaProsa()

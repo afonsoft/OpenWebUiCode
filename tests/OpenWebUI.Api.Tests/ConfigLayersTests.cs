@@ -24,12 +24,12 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ConfigLayersTests
 {
-    private static readonly string[] CorpArray = new[] { "corp" };
-    private static readonly string[] GlobalADoBArray = new[] { "global-a", "do-b" };
-    private static readonly string[] PerigosaArray = new[] { "perigosa" };
+    private static readonly string[] CorpArray = [ "corp" ];
+    private static readonly string[] GlobalADoBArray = [ "global-a", "do-b" ];
+    private static readonly string[] PerigosaArray = [ "perigosa" ];
 
     private string _dbPath = null!;
-    private static readonly string[] Expected = new[] { "global-a", "do-a" };
+    private static readonly string[] Expected = [ "global-a", "do-a" ];
 
     [SetUp]
     public void SetUp() => _dbPath = TestInfra.NewDbPath("config-layers");

@@ -12,8 +12,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class TaskEndpointsTests
 {
-    private static readonly string[] QueryUmQueryDoisArray = new[] { "query um", "query dois" };
-    private static readonly string[] TechFinanceSaDeArray = new[] { "tech", "finance", "saúde" };
+    private static readonly string[] QueryUmQueryDoisArray = [ "query um", "query dois" ];
+    private static readonly string[] TechFinanceSaDeArray = [ "tech", "finance", "saúde" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
@@ -21,7 +21,7 @@ public class TaskEndpointsTests
     private string _adminToken = null!;
     private HttpListener _mock = null!;
     private CancellationTokenSource _mockCts = null!;
-    private static readonly string[] Expected = new[] { "Pergunta um?", "Pergunta dois?" };
+    private static readonly string[] Expected = [ "Pergunta um?", "Pergunta dois?" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()

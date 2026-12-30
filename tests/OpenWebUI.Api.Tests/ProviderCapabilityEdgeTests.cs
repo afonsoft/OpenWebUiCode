@@ -17,16 +17,16 @@ namespace OpenWebUI.Api.Tests;
 /// </summary>
 public class ProviderCapabilityEdgeTests
 {
-    private static readonly string[] EmbAEmbBArray = new[] { "emb-a", "emb-b" };
-    private static readonly string[] SttBArray = new[] { "stt-b" };
-    private static readonly string[] VidBArray = new[] { "vid-b" };
+    private static readonly string[] EmbAEmbBArray = [ "emb-a", "emb-b" ];
+    private static readonly string[] SttBArray = [ "stt-b" ];
+    private static readonly string[] VidBArray = [ "vid-b" ];
 
     private AppDbContext _db = null!;
     private HybridCache _cache = null!;
     private ConfigService _config = null!;
     private RoutingHandler _handler = null!;
     private ProviderCapabilityService _svc = null!;
-    private static readonly string[] Expected = new[] { "img-a", "img-b" };
+    private static readonly string[] Expected = [ "img-a", "img-b" ];
 
     [SetUp]
     public void SetUp()

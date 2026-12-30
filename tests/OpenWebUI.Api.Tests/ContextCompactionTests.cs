@@ -17,8 +17,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ContextCompactionTests
 {
-    private static readonly string[] TestesArray = new[] { "testes" };
-    private static readonly string[] UsarDiArray = new[] { "usar DI" };
+    private static readonly string[] TestesArray = [ "testes" ];
+    private static readonly string[] UsarDiArray = [ "usar DI" ];
 
     private string _dir = null!;
     private string _dbPath = null!;

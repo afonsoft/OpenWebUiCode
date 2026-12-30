@@ -16,9 +16,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class FormatterCatalogTests
 {
-    private static readonly string[] CTsArray = new[] { "c.ts" };
-    private static readonly string[] FmtAPyFmtBPyArray = new[] { "fmt", "a.py", "fmt", "b.py" };
-    private static readonly string[] ReadmeArray = new[] { "README" };
+    private static readonly string[] CTsArray = [ "c.ts" ];
+    private static readonly string[] FmtAPyFmtBPyArray = [ "fmt", "a.py", "fmt", "b.py" ];
+    private static readonly string[] ReadmeArray = [ "README" ];
 
     private string _root = null!;
     private string _workdir = null!;
@@ -26,7 +26,7 @@ public class FormatterCatalogTests
     private AppDbContext _db = null!;
     private WorkspaceRepoService _repos = null!;
     private string? _origPath;
-    private static readonly string[] Expected = new[] { "a.PY", "b.py" };
+    private static readonly string[] Expected = [ "a.PY", "b.py" ];
 
     [SetUp]
     public void SetUp()

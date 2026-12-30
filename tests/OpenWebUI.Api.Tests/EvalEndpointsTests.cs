@@ -19,8 +19,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class EvalEndpointsTests
 {
-    private static readonly string[] FsReadArray = new[] { "fs_read" };
-    private static readonly string[] FsReadShellExecArray = new[] { "fs_read", "shell_exec" };
+    private static readonly string[] FsReadArray = [ "fs_read" ];
+    private static readonly string[] FsReadShellExecArray = [ "fs_read", "shell_exec" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;

@@ -20,8 +20,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ContextCompactionV2Tests
 {
-    private static readonly string[] PedidoUmPedidoDoisArray = new[] { "PEDIDO-UM", "PEDIDO-DOIS" };
-    private static readonly string[] SrcACsArray = new[] { "src/a.cs" };
+    private static readonly string[] PedidoUmPedidoDoisArray = [ "PEDIDO-UM", "PEDIDO-DOIS" ];
+    private static readonly string[] SrcACsArray = [ "src/a.cs" ];
 
     private string _dir = null!;
     private string _dbPath = null!;

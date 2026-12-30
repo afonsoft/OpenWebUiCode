@@ -12,7 +12,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ModelEndpointsTests
 {
-    private static readonly string[] ImportadoAImportadoBArray = new[] { "Importado A", "Importado B" };
+    private static readonly string[] ImportadoAImportadoBArray = [ "Importado A", "Importado B" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
@@ -20,7 +20,7 @@ public class ModelEndpointsTests
     private HttpListener _mock = null!;
     private CancellationTokenSource _mockCts = null!;
     private volatile string? _lastChatBody;
-    private static readonly string[] Expected = new[] { "openai:gpt-x" };
+    private static readonly string[] Expected = [ "openai:gpt-x" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()

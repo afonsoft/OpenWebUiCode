@@ -14,10 +14,10 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class RunUsageLedgerTests
 {
-    private static readonly string[] CAArray = new[] { "c", "a" };
+    private static readonly string[] CAArray = [ "c", "a" ];
 
     private string _dbPath = null!;
-    private static readonly string[] Expected = new[] { "b", "a" };
+    private static readonly string[] Expected = [ "b", "a" ];
 
     [SetUp]
     public async Task SetUp()

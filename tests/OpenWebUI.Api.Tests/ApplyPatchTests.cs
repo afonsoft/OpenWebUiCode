@@ -11,9 +11,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ApplyPatchTests
 {
-    private static readonly string[] Ctx1NovoArray = new[] { "ctx1", "novo" };
-    private static readonly string[] Ctx2Outro2Array = new[] { "ctx2", "outro2" };
-    private static readonly string[] Ctx2OutroArray = new[] { "ctx2", "outro" };
+    private static readonly string[] Ctx1NovoArray = [ "ctx1", "novo" ];
+    private static readonly string[] Ctx2Outro2Array = [ "ctx2", "outro2" ];
+    private static readonly string[] Ctx2OutroArray = [ "ctx2", "outro" ];
 
     // ---------- Parse ----------
 
@@ -51,7 +51,7 @@ public class ApplyPatchTests
         }
     }
 
-    private static readonly string[] ExpectedAddedLines = new[] { "linha1", "linha2" };
+    private static readonly string[] ExpectedAddedLines = [ "linha1", "linha2" ];
 
     [Test]
     public void Parse_AddFile_ConteudoMais()
@@ -94,7 +94,7 @@ public class ApplyPatchTests
         }
     }
 
-    private static readonly string[] ExpectedHunkLines = new[] { "ctx1", "velho" };
+    private static readonly string[] ExpectedHunkLines = [ "ctx1", "velho" ];
 
     [Test]
     public void Parse_UpdateFile_HunksESeparador()

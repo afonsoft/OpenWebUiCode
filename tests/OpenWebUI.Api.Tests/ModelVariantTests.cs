@@ -26,12 +26,12 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ModelVariantTests
 {
-    private static readonly string[] AArray = new[] { "a" };
-    private static readonly string[] Gpt5FlagshipArray = new[] { "gpt5", "flagship" };
-    private static readonly string[] LowHighArray = new[] { "low", "high" };
+    private static readonly string[] AArray = [ "a" ];
+    private static readonly string[] Gpt5FlagshipArray = [ "gpt5", "flagship" ];
+    private static readonly string[] LowHighArray = [ "low", "high" ];
 
     private string _dbPath = null!;
-    private static readonly string[] Expected = new[] { "a", "b" };
+    private static readonly string[] Expected = [ "a", "b" ];
 
     [SetUp]
     public void SetUp() =>

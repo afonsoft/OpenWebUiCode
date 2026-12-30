@@ -25,8 +25,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class RunCoverageTests
 {
-    private static readonly string[] ActionCandidateCandidatecountCostpolicyArray = new[] { "action", "candidate", "candidateCount", "costPolicy", "failureClass", "kind", "maxAttemptsPerCandidate", "maxConsecutiveTimeoutsPerCandidate", "nextCandidate", "nextPosition", "position", "qualityPolicy", "requestTimeoutSeconds", "retryable", "runId", "sideEffectFree", "streamIdleTimeoutSeconds", "type", };
-    private static readonly int[] ConstantArray = new[] { 3, 0, 0, 0 };
+    private static readonly string[] ActionCandidateCandidatecountCostpolicyArray = [ "action", "candidate", "candidateCount", "costPolicy", "failureClass", "kind", "maxAttemptsPerCandidate", "maxConsecutiveTimeoutsPerCandidate", "nextCandidate", "nextPosition", "position", "qualityPolicy", "requestTimeoutSeconds", "retryable", "runId", "sideEffectFree", "streamIdleTimeoutSeconds", "type", ];
+    private static readonly int[] ConstantArray = [ 3, 0, 0, 0 ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
