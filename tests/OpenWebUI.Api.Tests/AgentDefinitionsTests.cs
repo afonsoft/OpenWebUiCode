@@ -26,6 +26,13 @@ namespace OpenWebUI.Api.Tests;
 [NonParallelizable] // muta AgentDefinitionService.HomeResolver (estático)
 public class AgentDefinitionsTests
 {
+    private static readonly string[] ConstantArray = [ "*" ];
+    private static readonly string[] FileReadArray = [ "file_read" ];
+    private static readonly string[] FileReadFileGrepFileGlobArray = [ "file_read", "file_grep", "file_glob" ];
+    private static readonly string[] ResearcherArray = [ "researcher" ];
+    private static readonly string[] ReviewCorrectnessReviewSecurityReviewPerArray = [ "review-correctness", "review-security", "review-performance", "review-maintainability", ];
+    private static readonly string[] RevisaoArray = [ "revisao" ];
+
     private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new(JsonSerializerDefaults.Web);
     private string _root = null!;
     private string _fakeHome = null!;
@@ -110,7 +117,7 @@ public class AgentDefinitionsTests
 
     private string DataRoot => Path.Join(_root, "data");
 
-    private static readonly string[] Expected = new[] { "file_read", "file_grep" };
+    private static readonly string[] Expected = [ "file_read", "file_grep" ];
 
     private void WriteAgent(string layerDir, string fileName, string content)
     {
@@ -146,9 +153,9 @@ public class AgentDefinitionsTests
             Assert.That(def!.Name, Is.EqualTo("revisor"));
             Assert.That(def.Model, Is.EqualTo("role:advisor"));
             Assert.That(def.Tools, Is.EqualTo(Expected));
-            Assert.That(def.Spawns, Is.EqualTo(new[] { "researcher" }));
+            Assert.That(def.Spawns, Is.EqualTo(ResearcherArray));
             Assert.That(def.MaxDepth, Is.EqualTo(2));
-            Assert.That(def.Skills, Is.EqualTo(new[] { "revisao" }));
+            Assert.That(def.Skills, Is.EqualTo(RevisaoArray));
             Assert.That(def.Blocking, Is.False);
             Assert.That(def.SystemPrompt, Does.Contain("revisor meticuloso"));
             Assert.That(def.Source, Is.EqualTo("user"));
@@ -225,11 +232,7 @@ public class AgentDefinitionsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(orchestrator.Source, Is.EqualTo("builtin"));
-            Assert.That(orchestrator.Spawns, Is.EqualTo(new[]
-            {
-                "review-correctness", "review-security",
-                "review-performance", "review-maintainability",
-            }));
+            Assert.That(orchestrator.Spawns, Is.EqualTo(ReviewCorrectnessReviewSecurityReviewPerArray));
             Assert.That(orchestrator.MaxDepth, Is.EqualTo(1));
             Assert.That(orchestrator.Tools, Does.Contain("delegate_task"));
             Assert.That(orchestrator.Tools, Does.Contain("review_context"));
@@ -473,7 +476,7 @@ public class AgentDefinitionsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(after["ws-agent"].Source, Is.EqualTo("workspace"));
-            Assert.That(after["ws-agent"].Tools, Is.EqualTo(new[] { "*" }));
+            Assert.That(after["ws-agent"].Tools, Is.EqualTo(ConstantArray));
         }
     }
 
@@ -587,7 +590,7 @@ public class AgentDefinitionsTests
         {
             Assert.That(def, Is.Not.Null);
             Assert.That(def!.Tools,
-                Is.EqualTo(new[] { "file_read", "file_grep", "file_glob" }));
+                Is.EqualTo(FileReadFileGrepFileGlobArray));
             Assert.That(def.Model, Is.Null);
         }
         await Task.CompletedTask;
@@ -614,7 +617,7 @@ public class AgentDefinitionsTests
             Assert.That(def!.Description,
                 Does.Contain("planejamento").And.Contain("passos."));
             Assert.That(def.Description, Does.Not.Contain(">"));
-            Assert.That(def.Tools, Is.EqualTo(new[] { "file_read" }));
+            Assert.That(def.Tools, Is.EqualTo(FileReadArray));
         }
         await Task.CompletedTask;
     }

@@ -24,9 +24,18 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class DevPipelineUnitTests
 {
+    private static readonly string[] ACsArray = [ "a.cs" ];
+    private static readonly string[] ACsBCsArray = [ "a.cs", "b.cs" ];
+    private static readonly string[] DepArray = [ "dep" ];
+    private static readonly string[] DepI3Array = [ "dep", "i3" ];
+    private static readonly string[] I1I2Array = [ "i1", "i2" ];
+    private static readonly string[] ImplementTestArray = [ "implement", "test" ];
+    private static readonly string[] XCsArray = [ "x.cs" ];
+    private static readonly string[] XyArray = [ "x", "y" ];
+
     private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new(JsonSerializerDefaults.Web);
     private string _dir = null!;
-    private static readonly string[] Expected = new[] { "plan", "implement", "test" };
+    private static readonly string[] Expected = [ "plan", "implement", "test" ];
 
     [SetUp]
     public void SetUp()
@@ -376,7 +385,7 @@ public class DevPipelineUnitTests
     {
         var phases = DevPipelineService.LlmPhases(NewState(enablePlan: false))
             .Select(p => p.Phase).ToList();
-        Assert.That(phases, Is.EqualTo(new[] { "implement", "test" }));
+        Assert.That(phases, Is.EqualTo(ImplementTestArray));
     }
 
     [Test]
@@ -414,9 +423,9 @@ public class DevPipelineUnitTests
         Assert.That(r, Is.Not.Null);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(r!.Files, Is.EqualTo(new[] { "a.cs", "b.cs" }));
+            Assert.That(r!.Files, Is.EqualTo(ACsBCsArray));
             Assert.That(r.Verdict, Is.EqualTo("issues"));
-            Assert.That(r.Issues, Is.EqualTo(new[] { "x", "y" }));
+            Assert.That(r.Issues, Is.EqualTo(XyArray));
             Assert.That(r.Plan, Is.EqualTo("1. passo"));
             Assert.That(r.Summary, Is.EqualTo("ok"));
         }
@@ -468,7 +477,7 @@ public class DevPipelineUnitTests
         {
             Assert.That(r.Items[0].Id, Is.EqualTo("i1"));
             Assert.That(r.Items[0].Independent, Is.True);
-            Assert.That(r.Items[0].Files, Is.EqualTo(new[] { "a.cs" }));
+            Assert.That(r.Items[0].Files, Is.EqualTo(ACsArray));
             Assert.That(r.Items[1].Independent, Is.False,
                 "ausente/false → false");
             Assert.That(r.Items[2].Independent, Is.True);
@@ -499,8 +508,8 @@ public class DevPipelineUnitTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(fanned.Select(i => i.Id),
-                    Is.EqualTo(new[] { "i1", "i2" }));
-            Assert.That(rest.Select(i => i.Id), Is.EqualTo(new[] { "dep" }));
+                    Is.EqualTo(I1I2Array));
+            Assert.That(rest.Select(i => i.Id), Is.EqualTo(DepArray));
         }
     }
 
@@ -554,9 +563,9 @@ public class DevPipelineUnitTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(fanned.Select(i => i.Id),
-                    Is.EqualTo(new[] { "i1", "i2" }), "cap=2");
+                    Is.EqualTo(I1I2Array), "cap=2");
             Assert.That(rest.Select(i => i.Id),
-                Is.EqualTo(new[] { "dep", "i3" }),
+                Is.EqualTo(DepI3Array),
                 "dependentes primeiro, depois overflow independente");
         }
     }
@@ -1023,7 +1032,7 @@ public class DevPipelineUnitTests
         {
             Assert.That(steps![0].Items![0].Id, Is.EqualTo("a"));
             Assert.That(steps[0].Items![0].Files,
-                Is.EqualTo(new[] { "x.cs" }));
+                Is.EqualTo(XCsArray));
             Assert.That(steps[1].Push, Is.True);
             Assert.That(steps[2].Kind, Is.EqualTo("gate"));
             Assert.That(steps[2].Optional, Is.True);

@@ -14,10 +14,15 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ChatEndpointsTests
 {
+    private static readonly string[] DevDocsArray = [ "Dev", "Docs" ];
+    private static readonly string[] M3M4M5M6Array = [ "m3", "m4", "m5", "m6", "m7", "m8" ];
+    private static readonly string[] M3M4M5M6Array2 = [ "m3", "m4", "m5", "m6" ];
+    private static readonly string[] TrabalhoArray = [ "trabalho" ];
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
-    private static readonly string[] Expected = new[] { "m1", "m2", "m3" };
+    private static readonly string[] Expected = [ "m1", "m2", "m3" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -164,7 +169,7 @@ public class ChatEndpointsTests
             Assert.That(clone.Title, Is.EqualTo("Original (Clone)"));
             Assert.That(clone.Messages, Has.Count.EqualTo(3));
             Assert.That(clone.Messages.Select(m => m.Content), Is.EqualTo(Expected));
-            Assert.That(clone.Tags, Is.EqualTo(new[] { "trabalho" }));
+            Assert.That(clone.Tags, Is.EqualTo(TrabalhoArray));
         }
 
         // O original permanece intacto após o clone.
@@ -252,10 +257,10 @@ public class ChatEndpointsTests
             new ChatEndpoints.TagUpdateRequest(["  Dev ", "dev", "", "Docs"]));
         Assert.That(set.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var comTags = (await set.Content.ReadFromJsonAsync<ChatResponse>())!;
-        Assert.That(comTags.Tags, Is.EqualTo(new[] { "Dev", "Docs" }));
+        Assert.That(comTags.Tags, Is.EqualTo(DevDocsArray));
 
         var get = await _client.GetFromJsonAsync<List<string>>($"/api/v1/chats/{chat.Id}/tags");
-        Assert.That(get, Is.EqualTo(new[] { "Dev", "Docs" }));
+        Assert.That(get, Is.EqualTo(DevDocsArray));
 
         // Agregado global e busca por tag são case-insensitive.
         var allTags = await _client.GetFromJsonAsync<List<string>>("/api/v1/chats/all/tags");
@@ -825,7 +830,7 @@ public class ChatEndpointsTests
         {
             // Sem snap seria [m5(tool),m6] — feed nasceria cortado.
             Assert.That(page!.Messages.Select(m => m.Id),
-                Is.EqualTo(new[] { "m3", "m4", "m5", "m6" }));
+                Is.EqualTo(M3M4M5M6Array2));
             Assert.That(page.HasMore, Is.True);
         }
 
@@ -835,7 +840,7 @@ public class ChatEndpointsTests
         {
             // tail=5 abriria em m4 (meio do grupo) — snap estende para m3.
             Assert.That(tail!.Messages.Select(m => m.Id),
-                Is.EqualTo(new[] { "m3", "m4", "m5", "m6", "m7", "m8" }));
+                Is.EqualTo(M3M4M5M6Array));
             Assert.That(tail.MessagesHasMore, Is.True);
         }
     }

@@ -20,9 +20,12 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class SkillsAllowedToolsTests
 {
+    private static readonly string[] FileReadArray = [ "file_read" ];
+    private static readonly string[] FileReadFileWriteArray = [ "file_read", "file_write" ];
+
     private AppDbContext _db = null!;
     private string _dir = null!;
-    private static readonly string[] Expected = new[] { "file_read", "shell_exec" };
+    private static readonly string[] Expected = [ "file_read", "shell_exec" ];
 
     [SetUp]
     public void SetUp()
@@ -58,7 +61,7 @@ public class SkillsAllowedToolsTests
         var lista = SkillDiscoveryService.ParseEntryContent(
             "---\nname: s2\nallowed-tools: [file_read, \"file_write\"]\n---\ncorpo",
             "s2", "p", "project");
-        Assert.That(lista!.AllowedTools, Is.EqualTo(new[] { "file_read", "file_write" }));
+        Assert.That(lista!.AllowedTools, Is.EqualTo(FileReadFileWriteArray));
     }
 
     [Test]
@@ -131,7 +134,7 @@ public class SkillsAllowedToolsTests
 
         var allowed = await svc.ResolveAsync("u1", "m1", null, CancellationToken.None);
         Assert.That(allowed, Is.Not.Null);
-        Assert.That(allowed, Is.EquivalentTo(new[] { "file_read", "file_write" }));
+        Assert.That(allowed, Is.EquivalentTo(FileReadFileWriteArray));
     }
 
     [Test]
@@ -143,7 +146,7 @@ public class SkillsAllowedToolsTests
         var svc = BuildService();
 
         var allowed = await svc.ResolveAsync("u1", "m2", null, CancellationToken.None);
-        Assert.That(allowed, Is.EquivalentTo(new[] { "file_read" }));
+        Assert.That(allowed, Is.EquivalentTo(FileReadArray));
     }
 
     [Test]
@@ -168,7 +171,7 @@ public class SkillsAllowedToolsTests
 
         // Modelo sem a skill "livre" — só "a" restringe.
         var allowed = await svc.ResolveAsync("u1", "m4", null, CancellationToken.None);
-        Assert.That(allowed, Is.EquivalentTo(new[] { "file_read" }));
+        Assert.That(allowed, Is.EquivalentTo(FileReadArray));
     }
 
     [Test]
@@ -182,7 +185,7 @@ public class SkillsAllowedToolsTests
         var svc = BuildService();
 
         var allowed = await svc.ResolveAsync("u1", "provider-model", _dir, CancellationToken.None);
-        Assert.That(allowed, Is.EquivalentTo(new[] { "file_read" }));
+        Assert.That(allowed, Is.EquivalentTo(FileReadArray));
     }
 
     // ---------------- helpers ----------------
