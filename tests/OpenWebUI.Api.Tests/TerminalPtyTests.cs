@@ -799,8 +799,7 @@ public class TerminalPtyTests
     public async Task Manager_Kill_ComDisposeFalhando_RemoveMesmoAssim()
     {
         var fake = new ThrowingDisposePtySession();
-        Func<string, int, int, IPtySession> factory = (dir, c, r) => fake;
-        await using var manager = NewManager(factory);
+        await using var manager = NewManager((_, _, _) => fake);
         var id = manager.Create("u-dispose");
 
         Assert.That(await manager.KillAsync("u-dispose", id), Is.True);
@@ -811,12 +810,11 @@ public class TerminalPtyTests
     public async Task Manager_Exit_ComAttentionIndisponivel_NaoFalha()
     {
         var fake = new ControllablePtySession();
-        Func<string, int, int, IPtySession> factory = (dir, c, r) => fake;
         var scopes = new ThrowingScopeFactory();
         await using var manager = new TerminalSessionManager(
             new TestEnv(), NullLoggerFactory.Instance,
             NullLogger<TerminalSessionManager>.Instance,
-            factory, TimeSpan.FromHours(1), scopes);
+            (_, _, _) => fake, TimeSpan.FromHours(1), scopes);
         manager.Create("u-exit");
 
         fake.Finish(3);
