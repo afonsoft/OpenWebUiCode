@@ -5296,6 +5296,18 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task Delegate_ForkEmAgenteExterno_ERejeitado()
+    {
+        // ext:* não tem run filha para herdar transcript — fork é rejeitado
+        // antes de qualquer execução externa.
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"agent":"ext:claude","subagent_type":"fork"}"""),
+            Ctx(), CancellationToken.None);
+        Assert.That(res.Text, Does.Contain("subagent_type 'fork' não se aplica"));
+    }
+
+    [Test]
     public async Task Delegate_ModelSimplesSemEntryLocal_EAceitoParaFalhaDownstream()
     {
         // Covers RF-001: refs diretas sintaticamente válidas não exigem
