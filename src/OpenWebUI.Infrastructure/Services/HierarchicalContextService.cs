@@ -189,8 +189,54 @@ public sealed class HierarchicalContextService(ConfigService? config = null)
         }
 
         var (fileChars, aggregateChars) = await BudgetCharsAsync(ct);
+        var candidates = await CollectInstructionCandidatesAsync(
+            normalized, workspace, fileChars, ct);
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        var sections = await BuildInstructionSectionsAsync(
+            candidates, workspace, fileChars, ct);
+        if (sections.Count == 0)
+        {
+            return null;
+        }
+
+        var allocation = PromptBudgeter.Allocate(
+            sections, aggregateChars, accountTierSeparators: true);
+        var sectionsByKey = sections.ToDictionary(s => (s.Order, s.SectionIndex));
+        var parts = allocation.Sections
+            .Select(decision => PromptBudgetMaterializer.Materialize(
+                sectionsByKey[(decision.Order, decision.SectionIndex)], decision))
+            .Where(part => !string.IsNullOrEmpty(part))
+            .ToList();
+        if (parts.Count == 0)
+        {
+            return null;
+        }
+
+        return "<path_scoped_instructions>\n"
+            + string.Join("\n\n", parts)
+            + "\n</path_scoped_instructions>";
+    }
+
+    /// <summary>Coleta os arquivos de instrução candidatos — hierarquia de
+    /// diretórios e regras com paths escopados — com dedupe case-insensitive.</summary>
+    private async Task<List<string>> CollectInstructionCandidatesAsync(
+        List<NormalizedWorkspacePath> normalized, string workspace,
+        int fileChars, CancellationToken ct)
+    {
         var candidates = new List<string>();
         var candidateSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void AddCandidate(string file)
+        {
+            if (candidateSeen.Add(Path.GetFullPath(file)))
+            {
+                candidates.Add(file);
+            }
+        }
+
         foreach (var path in normalized)
         {
             foreach (var file in HierarchicalInstructionFiles(workspace, path.FullPath))
@@ -207,12 +253,14 @@ public sealed class HierarchicalContextService(ConfigService? config = null)
                 AddCandidate(file);
             }
         }
+        return candidates;
+    }
 
-        if (candidates.Count == 0)
-        {
-            return null;
-        }
-
+    /// <summary>Lê os arquivos candidatos (dedupe por path já injetado) e
+    /// monta as seções orçamentadas do bloco de instruções lazy.</summary>
+    private async Task<List<PromptBudgetSection>> BuildInstructionSectionsAsync(
+        List<string> candidates, string workspace, int fileChars, CancellationToken ct)
+    {
         var sections = new List<PromptBudgetSection>();
         foreach (var file in candidates)
         {
@@ -243,36 +291,7 @@ public sealed class HierarchicalContextService(ConfigService? config = null)
                 PromptCacheTier.Dynamic, 0, blockCap,
                 PromptEvictionPolicy.TruncateTail, false, block));
         }
-
-        if (sections.Count == 0)
-        {
-            return null;
-        }
-
-        var allocation = PromptBudgeter.Allocate(
-            sections, aggregateChars, accountTierSeparators: true);
-        var sectionsByKey = sections.ToDictionary(s => (s.Order, s.SectionIndex));
-        var parts = allocation.Sections
-            .Select(decision => PromptBudgetMaterializer.Materialize(
-                sectionsByKey[(decision.Order, decision.SectionIndex)], decision))
-            .Where(part => !string.IsNullOrEmpty(part))
-            .ToList();
-        if (parts.Count == 0)
-        {
-            return null;
-        }
-
-        return "<path_scoped_instructions>\n"
-            + string.Join("\n\n", parts)
-            + "\n</path_scoped_instructions>";
-
-        void AddCandidate(string file)
-        {
-            if (candidateSeen.Add(Path.GetFullPath(file)))
-            {
-                candidates.Add(file);
-            }
-        }
+        return sections;
     }
 
     /// <summary>Resolve caps por chamada, preservando defaults compatíveis e clamps seguros.</summary>

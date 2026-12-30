@@ -200,6 +200,17 @@ public class HierarchicalContextTests
     }
 
     [Test]
+    public async Task BuildInjection_ArquivoSoComEspacos_NaoGeraBloco()
+    {
+        WriteWorkspaceFile("src/AGENTS.md", "   \n\t  ");
+        WriteWorkspaceFile("src/Foo.cs", "class Foo {}");
+
+        var svc = new HierarchicalContextService();
+        var injection = await svc.BuildInjectionAsync(_workspace, ["src/Foo.cs"]);
+        Assert.That(injection, Is.Null);
+    }
+
+    [Test]
     public async Task BuildInjection_DiretorioExistenteUsaProprioDiretorio()
     {
         WriteWorkspaceFile("src/AGENTS.md", "regra src");
