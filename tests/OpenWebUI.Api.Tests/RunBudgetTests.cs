@@ -344,24 +344,7 @@ public class RunBudgetTests
         Assert.That(resolved, Is.Null);
     }
 
-    [Test]
-    public async Task ResolveForTier_CatalogoFalha_UsaFallbackSemPreco()
-    {
-        await using var db = CreateContext();
-        var budgets = Budgets(db);
-        var resolver = new ModelRoleResolver(db,
-            new ConfigService(db, TestCache.Create()),
-            _ => throw new InvalidOperationException("catálogo indisponível"),
-            NullLogger<ModelRoleResolver>.Instance, budgets);
 
-        var resolved = await resolver.ResolveForTierAsync(
-            "tasks", "u1", "fallback", 1, CancellationToken.None);
-
-        Assert.That(resolved, Is.EqualTo("fallback"));
-    }
-
-    // Covers RF-004: maxTier null preserva o comportamento original da
-    // resolução (primeiro da cadeia conhecido).
     [Test]
     public async Task ResolveForTier_NoTier_BehavesLikeResolve()
     {
@@ -695,5 +678,24 @@ public class RunBudgetTests
             Assert.That(gate.Code, Is.EqualTo("no_model_in_tier"));
         }
     }
+
+    [Test]
+    public async Task ResolveForTier_CatalogoFalha_UsaFallbackSemPreco()
+    {
+        await using var db = CreateContext();
+        var budgets = Budgets(db);
+        var resolver = new ModelRoleResolver(db,
+            new ConfigService(db, TestCache.Create()),
+            _ => throw new InvalidOperationException("catálogo indisponível"),
+            NullLogger<ModelRoleResolver>.Instance, budgets);
+
+        var resolved = await resolver.ResolveForTierAsync(
+            "tasks", "u1", "fallback", 1, CancellationToken.None);
+
+        Assert.That(resolved, Is.EqualTo("fallback"));
+    }
+
+    // Covers RF-004: maxTier null preserva o comportamento original da
+    // resolução (primeiro da cadeia conhecido).
 
 }
