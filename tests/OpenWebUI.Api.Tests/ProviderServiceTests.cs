@@ -1695,9 +1695,11 @@ public class ProviderServiceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(result.Content, Is.EqualTo("feito"));
+            Assert.That(result.Content, Is.EqualTo("feito"),
+                "markup DSML deve sair do texto persistido");
             var call = result.ToolCalls.Single();
-            Assert.That(call.Name, Is.EqualTo("git_commit"));
+            Assert.That(call.Name, Is.EqualTo("git_commit"),
+                "invoke DSML buffered deve virar tool call estruturada");
             Assert.That(result.ToolCallsJson, Does.Contain("\"git_commit\""));
         }
     }
