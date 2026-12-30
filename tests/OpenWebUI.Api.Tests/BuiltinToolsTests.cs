@@ -6219,6 +6219,32 @@ public class BuiltinToolsTests
         }
     }
 
+    /// <summary>Covers branch de run estruturada terminada sem sucesso:
+    /// validation_status 'unavailable' com o erro da run.</summary>
+    [Test]
+    public async Task RunResult_RunEstruturadaFalhou_ReportaIndisponivelComErro()
+    {
+        var run = SeedStructuredRun("rs-fail", "não importa", "strict");
+        await using var db = NewDb();
+        var tracked = await db.ChatRuns.FindAsync(run.Id);
+        tracked!.Status = ChatRunStatus.Failed;
+        tracked.Error = "provider explodiu";
+        await db.SaveChangesAsync();
+
+        var tool = new RunResultBuiltinTool(NewDb(), NovaWorktreeService(), _fakeDispatcher);
+        var r = await tool.ExecuteAsync(
+            Args("{\"run_id\":\"" + run.Id + "\"}"), Ctx(), CancellationToken.None);
+
+        var payload = JsonSerializer.SerializeToElement(r.Result);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(payload.GetProperty("validation_status").GetString(),
+                Is.EqualTo("unavailable"));
+            Assert.That(payload.GetProperty("validation_error").GetString(),
+                Is.EqualTo("provider explodiu"));
+            Assert.That(r.Text, Does.Contain("provider explodiu"));
+        }
+    }
     [Test]
     public async Task RunResult_OutputInvalido_ColheitasConcorrentes_CriamNoMaximoUmRetry()
     {
