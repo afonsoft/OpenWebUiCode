@@ -5056,6 +5056,9 @@ public class BuiltinToolsTests
             Assert.That(outcome.Result.Value.GetProperty("outputHandle").GetString(),
                 Does.Match("^tool-output://"));
             Assert.That(outcome.Result.Value.TryGetProperty("outputPath", out _), Is.False);
+            Assert.That(outcome.OriginalOutputChars, Is.Not.Null
+                .And.GreaterThan(outcome.Text.Length),
+                "chars originais pré-bound superam o texto truncado final");
         }
     }
 
