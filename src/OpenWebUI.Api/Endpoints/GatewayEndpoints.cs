@@ -89,26 +89,9 @@ public static class GatewayEndpoints
         }
         var isSlack = platform == GatewayPlatforms.Slack;
         var isTeams = platform == GatewayPlatforms.Teams;
-        if (!isTeams && string.IsNullOrWhiteSpace(request.BotToken))
+        if (CreateValidationError(request, isSlack, isTeams) is { } validationError)
         {
-            return Results.BadRequest(new { detail = "botToken é obrigatório." });
-        }
-        if (isSlack && string.IsNullOrWhiteSpace(request.SigningSecret))
-        {
-            return Results.BadRequest(new { detail = "signingSecret é obrigatório para slack." });
-        }
-        if (!isSlack && request.SigningSecret is not null)
-        {
-            return Results.BadRequest(new { detail = "signingSecret só é válido para slack." });
-        }
-        if (isTeams && TeamsValidationError(request) is { } teamsError)
-        {
-            return Results.BadRequest(new { detail = teamsError });
-        }
-        if (!isTeams && (request.TeamsAppId is not null
-            || request.TeamsTenantId is not null || request.TeamsClientSecret is not null))
-        {
-            return Results.BadRequest(new { detail = "credenciais teams só são válidas para teams." });
+            return Results.BadRequest(new { detail = validationError });
         }
         var policy = (request.ToolsPolicy ?? GatewayToolsPolicies.Restricted)
             .Trim().ToLowerInvariant();
@@ -228,38 +211,11 @@ public static class GatewayEndpoints
             && (request.TeamsAppId is not null
                 || request.TeamsTenantId is not null
                 || request.TeamsClientSecret is not null);
-        if (teamsRotationRequested)
+        if (teamsRotationRequested
+            && await RotateTeamsCredentialsAsync(secrets, user.Id, channel, request!, ct)
+                is { } rotationError)
         {
-            if (channel.Platform != GatewayPlatforms.Teams)
-            {
-                return Results.BadRequest(
-                    new { detail = "credenciais Teams só são válidas para canais teams." });
-            }
-            if (TeamsValidationError(request!.TeamsAppId,
-                request.TeamsTenantId, request.TeamsClientSecret) is { } teamsError)
-            {
-                return Results.BadRequest(new { detail = teamsError });
-            }
-            var credential = JsonSerializer.Serialize(new
-            {
-                appId = request.TeamsAppId!.Trim(),
-                tenantId = request.TeamsTenantId!.Trim(),
-                clientSecret = request.TeamsClientSecret!.Trim(),
-            });
-            var credentialError = await secrets.SetUserServerAsync(
-                user.Id, channel.SecretRef, credential, ct);
-            if (credentialError is not null)
-            {
-                return Results.BadRequest(new { detail = $"teamsClientSecret: {credentialError}" });
-            }
-            channel.VerificationSecretRef ??=
-                $"GATEWAY_VERIFY_{channel.Id[..8].ToUpperInvariant()}";
-            var audienceError = await secrets.SetUserServerAsync(
-                user.Id, channel.VerificationSecretRef, request.TeamsAppId.Trim(), ct);
-            if (audienceError is not null)
-            {
-                return Results.BadRequest(new { detail = $"teamsAppId: {audienceError}" });
-            }
+            return rotationError;
         }
         if (request?.RotateWebhookSecret == true)
         {
@@ -267,6 +223,78 @@ public static class GatewayEndpoints
         }
         await db.SaveChangesAsync(ct);
         return Results.Ok(ToResponse(channel));
+    }
+
+    /// <summary>Rotação das credenciais Teams no update: valida plataforma
+    /// e os três campos, persiste o pacote criptografado no SecretRef e o
+    /// appId de audiência no VerificationSecretRef. Devolve o erro HTTP ou
+    /// null em caso de sucesso.</summary>
+    private static async Task<IResult?> RotateTeamsCredentialsAsync(
+        UserSecretsService secrets, string userId, GatewayChannel channel,
+        GatewayChannelUpdateRequest request, CancellationToken ct)
+    {
+        if (channel.Platform != GatewayPlatforms.Teams)
+        {
+            return Results.BadRequest(
+                new { detail = "credenciais Teams só são válidas para canais teams." });
+        }
+        if (TeamsValidationError(request.TeamsAppId,
+            request.TeamsTenantId, request.TeamsClientSecret) is { } teamsError)
+        {
+            return Results.BadRequest(new { detail = teamsError });
+        }
+        var credential = JsonSerializer.Serialize(new
+        {
+            appId = request.TeamsAppId!.Trim(),
+            tenantId = request.TeamsTenantId!.Trim(),
+            clientSecret = request.TeamsClientSecret!.Trim(),
+        });
+        var credentialError = await secrets.SetUserServerAsync(
+            userId, channel.SecretRef, credential, ct);
+        if (credentialError is not null)
+        {
+            return Results.BadRequest(new { detail = $"teamsClientSecret: {credentialError}" });
+        }
+        channel.VerificationSecretRef ??=
+            $"GATEWAY_VERIFY_{channel.Id[..8].ToUpperInvariant()}";
+        var audienceError = await secrets.SetUserServerAsync(
+            userId, channel.VerificationSecretRef, request.TeamsAppId.Trim(), ct);
+        if (audienceError is not null)
+        {
+            return Results.BadRequest(new { detail = $"teamsAppId: {audienceError}" });
+        }
+        return null;
+    }
+
+    /// <summary>Validação cruzada do create por plataforma: botToken
+    /// obrigatório fora de teams, signingSecret exigido/exclusivo de slack,
+    /// credenciais teams exigidas/exclusivas de teams. Devolve o detail do
+    /// erro ou null quando válido.</summary>
+    private static string? CreateValidationError(
+        GatewayChannelCreateRequest request, bool isSlack, bool isTeams)
+    {
+        if (!isTeams && string.IsNullOrWhiteSpace(request.BotToken))
+        {
+            return "botToken é obrigatório.";
+        }
+        if (isSlack && string.IsNullOrWhiteSpace(request.SigningSecret))
+        {
+            return "signingSecret é obrigatório para slack.";
+        }
+        if (!isSlack && request.SigningSecret is not null)
+        {
+            return "signingSecret só é válido para slack.";
+        }
+        if (isTeams && TeamsValidationError(request) is { } teamsError)
+        {
+            return teamsError;
+        }
+        if (!isTeams && (request.TeamsAppId is not null
+            || request.TeamsTenantId is not null || request.TeamsClientSecret is not null))
+        {
+            return "credenciais teams só são válidas para teams.";
+        }
+        return null;
     }
 
     /// <summary>Valida os três campos obrigatórios do registro Teams.</summary>
