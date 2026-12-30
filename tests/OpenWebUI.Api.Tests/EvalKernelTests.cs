@@ -59,7 +59,7 @@ public class EvalKernelTests
     {
         // Covers SPEC-20261205-pr-review-follow-ups RF-001.
         EvalKernelCleanupDiagnostics.ResetCountForTests();
-        EvalKernelCleanupDiagnostics.Record("teste", new InvalidOperationException("falha simulada"));
+        EvalKernelCleanupDiagnostics.Record("child-kill", new InvalidOperationException("falha simulada"));
 
         Assert.That(EvalKernelCleanupDiagnostics.Count, Is.GreaterThanOrEqualTo(1));
     }
