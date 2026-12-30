@@ -28,6 +28,11 @@ namespace OpenWebUI.Api.Tests;
 /// </summary>
 public class BuiltinToolsTests
 {
+    private static readonly string[] CavemanCavemanArray = new[] { "caveman", "caveman" };
+    private static readonly string[] ToolsShrinkArray = new[] { "tools", "shrink" };
+    private static readonly string[] UserAssistantUserArray = new[] { "user", "assistant", "user" };
+    private static readonly string[] VersionArray = new[] { "--version" };
+
     private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new() { PropertyNameCaseInsensitive = true };
     private string _workspace = null!;
     private string _uploadDir = null!;
@@ -567,7 +572,7 @@ public class BuiltinToolsTests
         {
             Assert.That(r.Text, Does.Contain("compressed-output"));
             Assert.That(r.Text, Does.Not.Contain("linha foreground repetida"));
-            Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(new[] { "caveman", "caveman" }));
+            Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(CavemanCavemanArray));
         }
     }
 
@@ -1638,7 +1643,7 @@ public class BuiltinToolsTests
             Assert.That(r.Text, Does.Contain("wait_for matched"));
             Assert.That(r.Text, Does.Contain("compressed-output"));
             Assert.That(r.Text, Does.Not.Contain("linha waitfor repetida"));
-            Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(new[] { "caveman", "caveman" }));
+            Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(CavemanCavemanArray));
         }
     }
 
@@ -1790,8 +1795,8 @@ public class BuiltinToolsTests
         {
             Assert.That(output.Text, Does.Contain("compressed-output"));
             Assert.That(output.Text, Does.Not.Contain("linha repetida de log"));
-            Assert.That(runner.Calls[0].Arguments, Is.EqualTo(new[] { "--version" }));
-            Assert.That(runner.Calls[1].Arguments, Is.EqualTo(new[] { "tools", "shrink" }));
+            Assert.That(runner.Calls[0].Arguments, Is.EqualTo(VersionArray));
+            Assert.That(runner.Calls[1].Arguments, Is.EqualTo(ToolsShrinkArray));
         }
     }
 
@@ -6133,7 +6138,7 @@ public class BuiltinToolsTests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(retryRequest.Messages.Select(m => m.Role),
-                    Is.EqualTo(new[] { "user", "assistant", "user" }));
+                    Is.EqualTo(UserAssistantUserArray));
                 Assert.That(retryRequest.Messages[1].Content, Is.EqualTo("```json\n{}\n```"));
                 Assert.That(retryRequest.Messages[2].Content,
                     Does.Contain("Validation error"));

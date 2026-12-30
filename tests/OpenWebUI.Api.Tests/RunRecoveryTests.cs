@@ -28,6 +28,11 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class RunRecoveryTests
 {
+    private static readonly string[] C1Array = new[] { "c1" };
+    private static readonly string[] C1C1Array = new[] { "c1", "c1" };
+    private static readonly string[] C1C2C3Array = new[] { "c1", "c2", "c3" };
+    private static readonly string[] XArray = new[] { "x" };
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -508,7 +513,7 @@ public class RunRecoveryTests
                 JsonSerializer.Serialize(new
                 {
                     round = 2,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions)),
             (3, RunEventWriter.Types.MessagesAdded,
@@ -564,7 +569,7 @@ public class RunRecoveryTests
                 JsonSerializer.Serialize(new
                 {
                     round = 2,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions)),
             (3, RunEventWriter.Types.MessagesAdded,
@@ -612,7 +617,7 @@ public class RunRecoveryTests
                 JsonSerializer.Serialize(new
                 {
                     round = 2,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions)),
             (3, RunEventWriter.Types.MessagesAdded,
@@ -676,7 +681,7 @@ public class RunRecoveryTests
                 JsonSerializer.Serialize(new
                 {
                     round = 2,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions)),
             (3, RunEventWriter.Types.MessagesAdded,
@@ -1174,7 +1179,7 @@ public class RunRecoveryTests
                 PayloadJson = SnapshotJson(1, baseMsgs, [], 0) },
             new() { RunId = "r", Seq = 2, Type = RunEventWriter.Types.StepFinished,
                 PayloadJson = JsonSerializer.Serialize(
-                    new { round = 1, calls = new[] { "x" } }, JsonOptions) },
+                    new { round = 1, calls = XArray }, JsonOptions) },
         };
         var plan = RunRecoveryPlanner.Replay(events)!;
         using (Assert.EnterMultipleScope())
@@ -1202,7 +1207,7 @@ public class RunRecoveryTests
                 PayloadJson = JsonSerializer.Serialize(new
                 {
                     round = 1,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions) },
             new() { RunId = "r", Seq = 3, Type = RunEventWriter.Types.MessagesAdded,
@@ -1444,7 +1449,7 @@ public class RunRecoveryTests
                 PayloadJson = JsonSerializer.Serialize(new
                 {
                     round = 1,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions) },
             new() { RunId = "r", Seq = 3, Type = RunEventWriter.Types.MessagesAdded,
@@ -1488,7 +1493,7 @@ public class RunRecoveryTests
                 PayloadJson = JsonSerializer.Serialize(new
                 {
                     round = 1,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions) },
             new() { RunId = "r", Seq = 3, Type = RunEventWriter.Types.MessagesAdded,
@@ -1527,7 +1532,7 @@ public class RunRecoveryTests
                 PayloadJson = JsonSerializer.Serialize(new
                 {
                     round = 1,
-                    calls = new[] { "c1", "c1" },
+                    calls = C1C1Array,
                     callDetails = new[]
                     {
                         new { id = "c1", outputTruncated = false },
@@ -1577,7 +1582,7 @@ public class RunRecoveryTests
             new() { RunId = "r", Seq = 2, Type = RunEventWriter.Types.StepFinished,
                 PayloadJson = JsonSerializer.Serialize(new
                 {
-                    round = 1, calls = new[] { "c1", "c2", "c3" }, callDetails = details,
+                    round = 1, calls = C1C2C3Array, callDetails = details,
                 }, JsonOptions) },
             new() { RunId = "r", Seq = 3, Type = RunEventWriter.Types.MessagesAdded,
                 PayloadJson = JsonSerializer.Serialize(new
@@ -1628,7 +1633,7 @@ public class RunRecoveryTests
                 PayloadJson = JsonSerializer.Serialize(new
                 {
                     round = 1,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions) },
             new() { RunId = "r", Seq = 4, Type = RunEventWriter.Types.MessagesAdded,
@@ -1669,7 +1674,7 @@ public class RunRecoveryTests
                 PayloadJson = JsonSerializer.Serialize(new
                 {
                     round = 1,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions) },
             new() { RunId = "r", Seq = 4, Type = RunEventWriter.Types.MessagesAdded,
@@ -1707,7 +1712,7 @@ public class RunRecoveryTests
                 PayloadJson = JsonSerializer.Serialize(new
                 {
                     round = 1,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions) },
             new() { RunId = "r", Seq = 3, Type = RunEventWriter.Types.MessagesAdded,
@@ -1752,7 +1757,7 @@ public class RunRecoveryTests
                 PayloadJson = JsonSerializer.Serialize(new
                 {
                     round = 1,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions) },
             new() { RunId = "r", Seq = 3, Type = RunEventWriter.Types.MessagesAdded,

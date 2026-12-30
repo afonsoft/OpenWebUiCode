@@ -23,6 +23,16 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class FusionModeTests
 {
+    private static readonly string[] AArray = new[] { "a" };
+    private static readonly string[] ABCArray = new[] { "a", "B", "c" };
+    private static readonly string[] AutoClaudeOpusOpenaiGpt5OllamaQwen38BArray = new[] { "auto/claude-opus", "openai/gpt-5", "ollama:qwen3:8b" };
+    private static readonly string[] AutoGlmAutoKimiArray = new[] { "auto/glm", "auto/kimi" };
+    private static readonly string[] AutoGlmAutoKimiAutoOpusArray = new[] { "auto/glm", "auto/kimi", "auto/opus" };
+    private static readonly string[] BArray = new[] { "b" };
+    private static readonly int[] ConstantArray = new[] { 3, 0, 1, 0 };
+    private static readonly string[] L1L2S1S2Array = new[] { "L1", "L2", "S1", "S2" };
+    private static readonly string[] M1M2Array = new[] { "m1", "m2" };
+
     private string _root = null!;
     private string _dbPath = null!;
     private ServiceProvider _provider = null!;
@@ -122,7 +132,7 @@ public class FusionModeTests
             Assert.That(leaders, Is.EqualTo(
                 Expected));
             Assert.That(sidekicks, Is.EqualTo(
-                new[] { "auto/glm", "auto/kimi" }));
+                AutoGlmAutoKimiArray));
         }
     }
 
@@ -135,8 +145,8 @@ public class FusionModeTests
         {
             Assert.That(FusionModelRef.TryParseChain("fusion:a>b",
                     out var leaders, out var sidekicks), Is.True);
-            Assert.That(leaders, Is.EqualTo(new[] { "a" }));
-            Assert.That(sidekicks, Is.EqualTo(new[] { "b" }));
+            Assert.That(leaders, Is.EqualTo(AArray));
+            Assert.That(sidekicks, Is.EqualTo(BArray));
             Assert.That(FusionModelRef.TryParse(
                 "fusion:L1,L2>S1,S2", out var l, out var s), Is.True);
             Assert.That((l, s), Is.EqualTo(("L1", "S1")));
@@ -168,7 +178,7 @@ public class FusionModeTests
     {
         var chain = FusionModelRef.EffectiveChain(
             ["L1", "L2"], ["S1", "L2", "S2", "l1"]);
-        Assert.That(chain, Is.EqualTo(new[] { "L1", "L2", "S1", "S2" }));
+        Assert.That(chain, Is.EqualTo(L1L2S1S2Array));
     }
 
     // chain:{m1,m2,…} — ref de fallback dos filhos, sem semântica fusion.
@@ -181,7 +191,7 @@ public class FusionModeTests
             Assert.That(value, Is.EqualTo("chain:auto/glm,auto/kimi,auto/opus"));
             Assert.That(ChainModelRef.TryParse(value, out var chain), Is.True);
             Assert.That(chain, Is.EqualTo(
-                new[] { "auto/glm", "auto/kimi", "auto/opus" }));
+                AutoGlmAutoKimiAutoOpusArray));
 
             Assert.That(ChainModelRef.TryParse("chain:", out _), Is.False);
             Assert.That(ChainModelRef.TryParse("chain:a,,b", out _), Is.False);
@@ -246,7 +256,7 @@ public class FusionModeTests
                     "adaptive:auto/claude-opus,openai/gpt-5,ollama:qwen3:8b"));
             Assert.That(AdaptiveModelRef.TryParse(value, out var pool), Is.True);
             Assert.That(pool, Is.EqualTo(
-                new[] { "auto/claude-opus", "openai/gpt-5", "ollama:qwen3:8b" }));
+                AutoClaudeOpusOpenaiGpt5OllamaQwen38BArray));
             Assert.That(AdaptiveModelRef.IsAdaptive(value), Is.True);
             Assert.That(AdaptiveModelRef.IsAdaptive("ADAPTIVE:a,b"), Is.True);
             Assert.That(AdaptiveModelRef.IsAdaptive("chain:a,b"), Is.False);
@@ -282,7 +292,7 @@ public class FusionModeTests
         {
             Assert.That(AdaptiveModelRef.TryParse(
                     "adaptive:a,B,b,c", out var pool), Is.True);
-            Assert.That(pool, Is.EqualTo(new[] { "a", "B", "c" }));
+            Assert.That(pool, Is.EqualTo(ABCArray));
             Assert.That(AdaptiveModelRef.TryParse(
                 "adaptive:a,A", out _), Is.False);
         }
@@ -302,7 +312,7 @@ public class FusionModeTests
             // Espaços nos slots são tolerados.
             Assert.That(AdaptiveModelRef.TryParse(
                 "adaptive: m1 , m2 ", out var pool), Is.True);
-            Assert.That(pool, Is.EqualTo(new[] { "m1", "m2" }));
+            Assert.That(pool, Is.EqualTo(M1M2Array));
         }
     }
 
@@ -325,7 +335,7 @@ public class FusionModeTests
         await config.SetAsync(
             "c:chat-1:adaptive.sticky", 2, CancellationToken.None);
         await config.SetAsync(
-            "c:chat-1:adaptive.fails", new[] { 3, 0, 1, 0 }, CancellationToken.None);
+            "c:chat-1:adaptive.fails", ConstantArray, CancellationToken.None);
         await config.SetAsync(
             "c:chat-1:adaptive.probe", 1_800_000_000L, CancellationToken.None);
         using (Assert.EnterMultipleScope())
@@ -334,7 +344,7 @@ public class FusionModeTests
                 "c:chat-1:adaptive.sticky", 0, CancellationToken.None), Is.EqualTo(2));
             Assert.That(await config.GetAsync(
                 "c:chat-1:adaptive.fails", new int[4], CancellationToken.None),
-                Is.EqualTo(new[] { 3, 0, 1, 0 }));
+                Is.EqualTo(ConstantArray));
             Assert.That(await config.GetAsync(
                 "c:chat-1:adaptive.probe", 0L, CancellationToken.None),
                 Is.EqualTo(1_800_000_000L));

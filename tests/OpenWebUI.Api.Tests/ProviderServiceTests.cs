@@ -23,6 +23,37 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ProviderServiceTests
 {
+    private static readonly string[] AArray = new[] { "a" };
+    private static readonly string[] BuiltinT1BuiltinT2Array = new[] { "builtin_t1", "builtin_t2" };
+    private static readonly string[] C1Array = new[] { "c1" };
+    private static readonly double[] ConstantArray = new[] { 0.7, 0.5, 0.35 };
+    private static readonly double[] ConstantArray2 = new[] { 0.7, 0.5 };
+    private static readonly int[] ConstantArray3 = new[] { 1, 2 };
+    private static readonly string[] DataChoicesDeltaContDataDoneArray = new[] { "data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}", "data: [DONE]", };
+    private static readonly string[] Dsml0Dsml1Dsml2Array = new[] { "dsml_0", "dsml_1", "dsml_2" };
+    private static readonly string[] F1F2F3Array = new[] { "f1", "f2", "f3" };
+    private static readonly string[] G1Array = new[] { "g1" };
+    private static readonly string[] Gpt1Gpt2Array = new[] { "gpt-1", "gpt-2" };
+    private static readonly string[] HmmArray = new[] { "hmm" };
+    private static readonly string[] HmmArray2 = new[] { "hmm " };
+    private static readonly string[] M1Array = new[] { "m1" };
+    private static readonly string[] OiArray = new[] { "oi" };
+    private static readonly string[] OkArray = new[] { "ok" };
+    private static readonly string[] OkS1OkS2MutM1OkS3Array = new[] { "ok-s1", "ok-s2", "mut-m1", "ok-s3", "ok-s4" };
+    private static readonly string[] OkT1OkT2OkT3Array = new[] { "ok-t1", "ok-t2", "ok-t3" };
+    private static readonly string[] OlMundoArray = new[] { "Olá, ", "mundo!" };
+    private static readonly string[] ParteRestoArray = new[] { "parte", " resto" };
+    private static readonly string[] PensandoArray = new[] { "pensando " };
+    private static readonly string[] PensandoMaisDetalheArray = new[] { "pensando ", "mais ", "detalhe " };
+    private static readonly string[] RespArray = new[] { "resp" };
+    private static readonly string[] RespostaArray = new[] { "resposta" };
+    private static readonly string[] ServererrorArray = new[] { "ServerError" };
+    private static readonly string[] ToolAToolBArray = new[] { "tool_a", "tool_b" };
+    private static readonly string[] UserAssistantUserArray = new[] { "user", "assistant", "user" };
+    private static readonly string[] UserModelUserArray = new[] { "user", "model", "user" };
+    private static readonly string[] VouChamarArray = new[] { "vou chamar" };
+    private static readonly string[] VouVerArray = new[] { "vou", " ver" };
+
     private string _dbPath = null!;
     private AppDbContext _db = null!;
     private HybridCache _cache = null!;
@@ -297,7 +328,7 @@ public class ProviderServiceTests
         var calls = _requests.Where(r => r.Path == "/models").ToList();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(models.Select(m => m.Id), Is.EqualTo(new[] { "gpt-1", "gpt-2" }));
+            Assert.That(models.Select(m => m.Id), Is.EqualTo(Gpt1Gpt2Array));
             Assert.That(models[0].Provider, Is.EqualTo("openai"));
             Assert.That(models[0].OwnedBy, Is.EqualTo("org"));
             Assert.That(models[1].OwnedBy, Is.Null);
@@ -357,7 +388,7 @@ public class ProviderServiceTests
         var models = await NewService().ListModelsAsync();
 
         // TaskCanceledException do timeout é engolida: só o Ollama respondeu.
-        Assert.That(models.Select(m => m.Id), Is.EqualTo(new[] { "m1" }));
+        Assert.That(models.Select(m => m.Id), Is.EqualTo(M1Array));
     }
 
     [Test]
@@ -541,7 +572,7 @@ public class ProviderServiceTests
                 ["boolParam"] = true,       // bool
                 ["nullParam"] = null!,      // null
                 ["jsonParam"] = doc.RootElement, // JsonElement
-                ["objParam"] = new[] { 1, 2 },   // fallback SerializeToNode
+                ["objParam"] = ConstantArray3,   // fallback SerializeToNode
             });
 
         var lines = await DrainAsync(NewService().StreamCompletionAsync(request));
@@ -592,11 +623,7 @@ public class ProviderServiceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(lines, Is.EqualTo(new[]
-            {
-                "data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}",
-                "data: [DONE]",
-            }));
+            Assert.That(lines, Is.EqualTo(DataChoicesDeltaContDataDoneArray));
             Assert.That(
                 _requests.Last(r => r.Path == "/chat/completions").Authorization,
                 Is.Null);
@@ -741,7 +768,7 @@ public class ProviderServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo("Olá, mundo!"));
-            Assert.That(deltas, Is.EqualTo(new[] { "Olá, ", "mundo!" }));
+            Assert.That(deltas, Is.EqualTo(OlMundoArray));
         }
     }
 
@@ -933,8 +960,8 @@ public class ProviderServiceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(anthropic.Select(m => m.Id), Is.EqualTo(new[] { "c1" }));
-            Assert.That(google.Select(m => m.Id), Is.EqualTo(new[] { "g1" }));
+            Assert.That(anthropic.Select(m => m.Id), Is.EqualTo(C1Array));
+            Assert.That(google.Select(m => m.Id), Is.EqualTo(G1Array));
             Assert.That(outOfRange, Is.Empty);
         }
     }
@@ -1025,7 +1052,7 @@ public class ProviderServiceTests
                 Is.EqualTo("seja direto"));
             // system fora das messages; tool_calls -> blocos tool_use; tools -> input_schema.
             Assert.That(messages.Select(m => m!["role"]!.GetValue<string>()),
-                Is.EqualTo(new[] { "user", "assistant", "user" }));
+                Is.EqualTo(UserAssistantUserArray));
             Assert.That(messages[1]!["content"]!.AsArray()[1]!["type"]!.GetValue<string>(),
                 Is.EqualTo("tool_use"));
             Assert.That(messages[1]!["content"]!.AsArray()[1]!["input"]!["tz"]!.GetValue<string>(),
@@ -1093,7 +1120,7 @@ public class ProviderServiceTests
         {
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.Content, Is.EqualTo("vou chamar"));
-            Assert.That(deltas, Is.EqualTo(new[] { "vou chamar" }));
+            Assert.That(deltas, Is.EqualTo(VouChamarArray));
             Assert.That(result.ToolCalls, Has.Count.EqualTo(1));
             Assert.That(result.ToolCalls[0].Id, Is.EqualTo("tu_9"));
             Assert.That(result.ToolCalls[0].Name, Is.EqualTo("get_time"));
@@ -1177,7 +1204,7 @@ public class ProviderServiceTests
             Assert.That(body["systemInstruction"]!["parts"]![0]!["text"]!.GetValue<string>(),
                 Is.EqualTo("seja breve"));
             Assert.That(contents.Select(c => c!["role"]!.GetValue<string>()),
-                Is.EqualTo(new[] { "user", "model", "user" }));
+                Is.EqualTo(UserModelUserArray));
             Assert.That(contents[1]!["parts"]!.AsArray()[0]!["functionCall"]!["name"]!.GetValue<string>(),
                 Is.EqualTo("get_time"));
             // functionResponse resolve o nome pelo id registrado nos tool_calls.
@@ -1208,7 +1235,7 @@ public class ProviderServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Content, Is.EqualTo("vou ver"));
-            Assert.That(deltas, Is.EqualTo(new[] { "vou", " ver" }));
+            Assert.That(deltas, Is.EqualTo(VouVerArray));
             Assert.That(result.ToolCalls, Has.Count.EqualTo(1));
             Assert.That(result.ToolCalls[0].Name, Is.EqualTo("f"));
             Assert.That(result.ToolCalls[0].ArgumentsJson, Is.EqualTo("{\"a\":1}"));
@@ -1378,8 +1405,8 @@ public class ProviderServiceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(reasoning, Is.EqualTo(new[] { "pensando ", "mais ", "detalhe " }));
-            Assert.That(deltas, Is.EqualTo(new[] { "resp" }));
+            Assert.That(reasoning, Is.EqualTo(PensandoMaisDetalheArray));
+            Assert.That(deltas, Is.EqualTo(RespArray));
             Assert.That(result!.Content, Is.EqualTo("resp"));
         }
     }
@@ -1428,8 +1455,8 @@ public class ProviderServiceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(reasoning, Is.EqualTo(new[] { "hmm " }));
-            Assert.That(deltas, Is.EqualTo(new[] { "oi" }));
+            Assert.That(reasoning, Is.EqualTo(HmmArray2));
+            Assert.That(deltas, Is.EqualTo(OiArray));
             Assert.That(result!.Content, Is.EqualTo("oi"));
         }
     }
@@ -1453,8 +1480,8 @@ public class ProviderServiceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(reasoning, Is.EqualTo(new[] { "pensando " }));
-            Assert.That(deltas, Is.EqualTo(new[] { "oi" }));
+            Assert.That(reasoning, Is.EqualTo(PensandoArray));
+            Assert.That(deltas, Is.EqualTo(OiArray));
             Assert.That(result!.Content, Is.EqualTo("oi"));
         }
     }
@@ -1478,8 +1505,8 @@ public class ProviderServiceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(reasoning, Is.EqualTo(new[] { "hmm " }));
-            Assert.That(deltas, Is.EqualTo(new[] { "oi" }));
+            Assert.That(reasoning, Is.EqualTo(HmmArray2));
+            Assert.That(deltas, Is.EqualTo(OiArray));
             Assert.That(result!.Content, Is.EqualTo("oi"));
         }
     }
@@ -1646,7 +1673,7 @@ public class ProviderServiceTests
             Assert.That(args["path"]!.GetValue<string>(), Is.EqualTo("a.md"));
             Assert.That(args["offset"]!.GetValue<int>(), Is.EqualTo(26));
             Assert.That(string.Concat(reasoning), Is.EqualTo("preciso ler "));
-            Assert.That(deltas, Is.EqualTo(new[] { "ok" }));
+            Assert.That(deltas, Is.EqualTo(OkArray));
             // Echo no formato tool_calls p/ o modelo ver na próxima rodada.
             Assert.That(result.ToolCallsJson, Does.Contain("\"file_read\""));
         }
@@ -1766,7 +1793,7 @@ public class ProviderServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.ToolCalls.Select(c => c.Name),
-                Is.EqualTo(new[] { "a" }));
+                Is.EqualTo(AArray));
             Assert.That(string.Concat(deltas), Is.EqualTo("ok "));
         }
     }
@@ -1813,11 +1840,11 @@ public class ProviderServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.ToolCalls.Select(c => c.Name),
-                Is.EqualTo(new[] { "f1", "f2", "f3" }));
+                Is.EqualTo(F1F2F3Array));
             Assert.That(JsonNode.Parse(result.ToolCalls[2].ArgumentsJson)!["n"]!
                 .AsArray(), Has.Count.EqualTo(2));
             Assert.That(result.ToolCalls.Select(c => c.Id),
-                Is.EqualTo(new[] { "dsml_0", "dsml_1", "dsml_2" }));
+                Is.EqualTo(Dsml0Dsml1Dsml2Array));
         }
     }
 
@@ -2422,7 +2449,7 @@ public class ProviderServiceTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(reasoning, Is.EqualTo(new[] { "hmm" }));
+            Assert.That(reasoning, Is.EqualTo(HmmArray));
             Assert.That(result!.Content, Is.Empty);
             Assert.That(result.ToolCalls, Is.Empty);
         }
@@ -2488,7 +2515,7 @@ public class ProviderServiceTests
         {
             Assert.That(outcome, Is.Not.Null);
             Assert.That(outcome!.FinalContent, Is.EqualTo("resposta"));
-            Assert.That(deltas, Is.EqualTo(new[] { "resposta" }));
+            Assert.That(deltas, Is.EqualTo(RespostaArray));
             Assert.That(
                 _requests.Count(r => r.Path == "/chat/completions"), Is.EqualTo(2));
             // O nudge foi injetado como mensagem user no 2º request.
@@ -2900,7 +2927,7 @@ public class ProviderServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.FinalContent, Is.EqualTo("de volta"));
-            Assert.That(reasons, Is.EqualTo(new[] { "ServerError" }));
+            Assert.That(reasons, Is.EqualTo(ServererrorArray));
         }
     }
 
@@ -3128,7 +3155,7 @@ public class ProviderServiceTests
                 "primeira call pendente de pré-execução deve executar uma vez");
             Assert.That(toolB.Calls, Is.EqualTo(1),
                 "segunda call pendente de pré-execução deve executar uma vez");
-            Assert.That(order, Is.EqualTo(new[] { "tool_a", "tool_b" }),
+            Assert.That(order, Is.EqualTo(ToolAToolBArray),
                 "calls recuperadas devem seguir a ordem original do provider");
             Assert.That(outcome!.FinalContent, Is.EqualTo("final"));
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
@@ -3255,7 +3282,7 @@ public class ProviderServiceTests
             Assert.That(outcome!.FinalContent, Is.EqualTo("apos compactar"));
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(5));
-            Assert.That(scales, Is.EqualTo(new[] { 0.7, 0.5 }));
+            Assert.That(scales, Is.EqualTo(ConstantArray2));
         }
     }
 
@@ -3299,7 +3326,7 @@ public class ProviderServiceTests
             // 4 overflows (stream+buffered cada) → 8 requests; 3 compactações.
             Assert.That(_requests.Count(r => r.Path == "/chat/completions"),
                 Is.EqualTo(8));
-            Assert.That(scales, Is.EqualTo(new[] { 0.7, 0.5, 0.35 }));
+            Assert.That(scales, Is.EqualTo(ConstantArray));
         }
     }
 
@@ -3392,7 +3419,7 @@ public class ProviderServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome!.FinalContent, Is.EqualTo(" resto"));
-            Assert.That(deltas, Is.EqualTo(new[] { "parte", " resto" }));
+            Assert.That(deltas, Is.EqualTo(ParteRestoArray));
             // Continuação: a parte vai como assistant + prompt de stream-break.
             Assert.That(bodies[1], Does.Contain("parte"));
             Assert.That(bodies[1], Does.Contain("falha de transporte"));
@@ -3834,7 +3861,7 @@ public class ProviderServiceTests
             Assert.That(
                 outcome!.ToolMessages.Where(m => m.Role == "tool")
                     .Select(m => m.Content).ToArray(),
-                Is.EqualTo(new[] { "ok-t1", "ok-t2", "ok-t3" }));
+                Is.EqualTo(OkT1OkT2OkT3Array));
             Assert.That(outcome.FinalContent, Is.EqualTo("fim"));
         }
     }
@@ -3870,8 +3897,7 @@ public class ProviderServiceTests
             Assert.That(
                 outcome!.ToolMessages.Where(m => m.Role == "tool")
                     .Select(m => m.Content).ToArray(),
-                Is.EqualTo(new[]
-                    { "ok-s1", "ok-s2", "mut-m1", "ok-s3", "ok-s4" }));
+                Is.EqualTo(OkS1OkS2MutM1OkS3Array));
         }
     }
 
@@ -4031,7 +4057,7 @@ public class ProviderServiceTests
             var results = published.Select(p => p!.Value).ToArray();
             Assert.That(results.Select(r =>
                 r.GetProperty("runtime").GetProperty("tool").GetString()),
-                Is.EqualTo(new[] { "builtin_t1", "builtin_t2" }));
+                Is.EqualTo(BuiltinT1BuiltinT2Array));
             foreach (var result in results)
             {
                 Assert.That(result.GetProperty("errorCode").GetString(),

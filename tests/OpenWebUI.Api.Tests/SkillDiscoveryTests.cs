@@ -17,6 +17,12 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class SkillDiscoveryTests
 {
+    private static readonly string[] BashReadWriteArray = new[] { "bash", "read", "write" };
+    private static readonly string[] ExecLsArray = new[] { "exec", "ls" };
+    private static readonly string[] OkArray = new[] { "ok" };
+    private static readonly string[] VisivelArray = new[] { "visivel" };
+    private static readonly string[] YSrvArray = new[] { "-y", "srv" };
+
     private string _dir = null!;
     private SkillDiscoveryService _svc = null!;
     private static readonly string[] Expected = new[] { "build", "deploy" };
@@ -211,7 +217,7 @@ public class SkillDiscoveryTests
         WriteFile("skills/escondida/node_modules/x/SKILL.md", "não deve aparecer");
         WriteFile("skills/visivel/SKILL.md", "aparece");
         var scan = _svc.Scan(_dir);
-        Assert.That(scan.Skills.Select(s => s.Name), Is.EqualTo(new[] { "visivel" }));
+        Assert.That(scan.Skills.Select(s => s.Name), Is.EqualTo(VisivelArray));
     }
 
     [Test]
@@ -395,7 +401,7 @@ public class SkillDiscoveryTests
         try
         {
             var scan = _svc.Scan(_dir);
-            Assert.That(scan.Skills.Select(s => s.Name), Is.EqualTo(new[] { "ok" }));
+            Assert.That(scan.Skills.Select(s => s.Name), Is.EqualTo(OkArray));
         }
         finally
         {
@@ -708,10 +714,10 @@ public class SkillDiscoveryTests
         {
             Assert.That(SkillDiscoveryService.ParseAllowedTools(
                 new Dictionary<string, string> { ["allowed-tools"] = "Bash, Read , 'Write'" }),
-                Is.EqualTo(new[] { "bash", "read", "write" }));
+                Is.EqualTo(BashReadWriteArray));
             Assert.That(SkillDiscoveryService.ParseAllowedTools(
                 new Dictionary<string, string> { ["allowed_tools"] = "[exec, ls]" }),
-                Is.EqualTo(new[] { "exec", "ls" }));
+                Is.EqualTo(ExecLsArray));
             Assert.That(SkillDiscoveryService.ParseAllowedTools(
                 new Dictionary<string, string> { ["allowed-tools"] = " , ," }), Is.Null);
             Assert.That(SkillDiscoveryService.ParseAllowedTools(
@@ -792,7 +798,7 @@ public class SkillDiscoveryTests
             Assert.That(cfg.Servers.Select(s => s.Id), Does.Contain("http-one"));
             var stdio = cfg.Servers.Single(s => s.Id == "stdio-one");
             Assert.That(stdio.Transport, Is.EqualTo("stdio"));
-            Assert.That(stdio.Args, Is.EqualTo(new[] { "-y", "srv" }));
+            Assert.That(stdio.Args, Is.EqualTo(YSrvArray));
             Assert.That(stdio.Env["KEY"], Is.EqualTo("v"));
             var http = cfg.Servers.Single(s => s.Id == "http-one");
             Assert.That(http.Transport, Is.EqualTo("http"));

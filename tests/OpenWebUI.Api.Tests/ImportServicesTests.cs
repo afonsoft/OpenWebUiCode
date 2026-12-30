@@ -18,6 +18,10 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ImportServicesTests
 {
+    private static readonly string[] AlfaSkillArray = new[] { "alfa-skill" };
+    private static readonly string[] AlfaSkillDeployArray = new[] { "alfa-skill", "deploy" };
+    private static readonly string[] WebLocalComHeadersArray = new[] { "web", "local", "com-headers" };
+
     private string _dbPath = null!;
     private AppDbContext _db = null!;
 
@@ -153,7 +157,7 @@ public class ImportServicesTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(result.Imported, Is.EqualTo(new[] { "alfa-skill" }));
+            Assert.That(result.Imported, Is.EqualTo(AlfaSkillArray));
             Assert.That(result.Skipped, Has.Count.EqualTo(1));
             Assert.That(result.Skipped[0].Name, Is.EqualTo("beta"));
             Assert.That(result.Skipped[0].Reason,
@@ -184,7 +188,7 @@ public class ImportServicesTests
                 RepoUrl, "skills", null, CancellationToken.None);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(result.Imported, Is.EqualTo(new[] { "alfa-skill" }));
+            Assert.That(result.Imported, Is.EqualTo(AlfaSkillArray));
             Assert.That(result.Skipped.Single().Name, Is.EqualTo("beta"));
             Assert.That(result.Skipped[0].Reason,
                 Does.Contain("falha no download"));
@@ -287,9 +291,9 @@ public class ImportServicesTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.ImportedSkills, Is.EquivalentTo(
-                new[] { "alfa-skill", "deploy" }));
+                AlfaSkillDeployArray));
             Assert.That(result.ImportedMcps, Is.EquivalentTo(
-                new[] { "web", "local", "com-headers" }));
+                WebLocalComHeadersArray));
             var skippedNames = result.Skipped.Select(s => s.Name).ToList();
             Assert.That(skippedNames, Does.Contain("skills:skills/falta"));
             Assert.That(skippedNames, Does.Contain("commands:commands/ausente.md"));
@@ -339,7 +343,7 @@ public class ImportServicesTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(result.ImportedSkills, Is.EqualTo(new[] { "alfa-skill" }));
+            Assert.That(result.ImportedSkills, Is.EqualTo(AlfaSkillArray));
             var web = _db.McpServers.Single(m => m.Name == "web");
             Assert.That(web.Url, Is.EqualTo("https://v2.test"),
                 "update troca a URL do existente");

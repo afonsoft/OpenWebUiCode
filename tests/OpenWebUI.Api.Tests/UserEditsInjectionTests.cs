@@ -14,6 +14,13 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public sealed class UserEditsInjectionTests
 {
+    private static readonly string[] ACsBCsCCsArray = new[] { "a.cs", "b.cs", "c.cs" };
+    private static readonly string[] EditadoPeloUsuarioCsArray = new[] { "editado-pelo-usuario.cs" };
+    private static readonly string[] NbIpynbArray = new[] { "nb.ipynb" };
+    private static readonly string[] NovoCsVelhoCsRenomeadoCsMortoCsArray = new[] { "novo.cs", "velho.cs", "renomeado.cs", "morto.cs" };
+    private static readonly string[] RealCsArray = new[] { "real.cs" };
+    private static readonly string[] SrcACsArray = new[] { "src/A.cs" };
+
     private string _dir = null!;
     private static readonly string[] Expected = new[] { "src/App.cs" };
 
@@ -49,7 +56,7 @@ public sealed class UserEditsInjectionTests
         w.Track(toolFile); // FSW viu a escrita — mas é nossa.
         w.Track(Path.Join(_dir, "editado-pelo-usuario.cs"));
         Assert.That(w.Drain(),
-            Is.EqualTo(new[] { "editado-pelo-usuario.cs" }));
+            Is.EqualTo(EditadoPeloUsuarioCsArray));
     }
 
     [Test]
@@ -65,7 +72,7 @@ public sealed class UserEditsInjectionTests
         w.Track(Path.Join(_dir, "swap.swp"));
         w.Track(Path.Join(_dir, "backup~"));
         w.Track(Path.Join(_dir, "real.cs"));
-        Assert.That(w.Drain(), Is.EqualTo(new[] { "real.cs" }));
+        Assert.That(w.Drain(), Is.EqualTo(RealCsArray));
     }
 
     [Test]
@@ -98,7 +105,7 @@ public sealed class UserEditsInjectionTests
     {
         var paths = ChatPipeline.ExtractWrittenPaths(
             """{"path":"src/A.cs"}""");
-        Assert.That(paths, Is.EqualTo(new[] { "src/A.cs" }));
+        Assert.That(paths, Is.EqualTo(SrcACsArray));
     }
 
     [Test]
@@ -106,7 +113,7 @@ public sealed class UserEditsInjectionTests
     {
         var paths = ChatPipeline.ExtractWrittenPaths(
             """{"notebook_path":"nb.ipynb","cell_number":0}""");
-        Assert.That(paths, Is.EqualTo(new[] { "nb.ipynb" }));
+        Assert.That(paths, Is.EqualTo(NbIpynbArray));
     }
 
     [Test]
@@ -120,7 +127,7 @@ public sealed class UserEditsInjectionTests
             new { patch });
         var paths = ChatPipeline.ExtractWrittenPaths(argsJson);
         Assert.That(paths, Is.EqualTo(
-            new[] { "novo.cs", "velho.cs", "renomeado.cs", "morto.cs" }));
+            NovoCsVelhoCsRenomeadoCsMortoCsArray));
     }
 
     [Test]
@@ -130,7 +137,7 @@ public sealed class UserEditsInjectionTests
             "*** Add File: a.cs\n*** Delete File: b.cs\n*** Move to: c.cs\nfoo").ToList();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(targets, Is.EqualTo(new[] { "a.cs", "b.cs", "c.cs" }));
+            Assert.That(targets, Is.EqualTo(ACsBCsCCsArray));
             Assert.That(ChatPipeline.ExtractPatchTargets(null), Is.Empty);
             Assert.That(ChatPipeline.ExtractPatchTargets(""), Is.Empty);
         }
