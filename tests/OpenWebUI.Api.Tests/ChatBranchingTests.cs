@@ -298,7 +298,7 @@ public class ChatBranchingTests
         {
             Assert.That(ok, Is.True);
             Assert.That(tracked.LeafMessageId, Is.EqualTo(alt.Id));
-            Assert.That(await service.GetBranchSummaryAsync("c1", oldLeaf, default), Is.Null);
+            Assert.That(await service.GetBranchSummaryAsync("c1", oldLeaf, CancellationToken.None), Is.Null);
         }
     }
 
