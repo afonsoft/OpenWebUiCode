@@ -299,6 +299,16 @@ public class GatewayInboundTests
             new { platform = "telegram", botToken = "t", toolsPolicy = "root" });
         Assert.That(badPolicy.StatusCode,
             Is.EqualTo(HttpStatusCode.BadRequest));
+        var slackSecretNoTelegram = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
+            new { platform = "telegram", botToken = "t", signingSecret = "s" });
+        Assert.That(slackSecretNoTelegram.StatusCode,
+            Is.EqualTo(HttpStatusCode.BadRequest),
+            "signingSecret é exclusivo de slack");
+        var teamsCredsNoTelegram = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
+            new { platform = "telegram", botToken = "t", teamsAppId = TeamsAppId });
+        Assert.That(teamsCredsNoTelegram.StatusCode,
+            Is.EqualTo(HttpStatusCode.BadRequest),
+            "credenciais teams são exclusivas de teams");
 
         var ok = await _client.PostAsJsonAsync("/api/v1/gateway/channels",
             new { platform = "telegram", botToken = "123:abc" });
