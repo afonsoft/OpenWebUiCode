@@ -112,10 +112,14 @@ public sealed class ReadRichBuiltinToolsTests
         var r = await new ReadSqliteBuiltinTool().ExecuteAsync(
             Args("""{"path":"d.db","query":"SELECT id, name FROM t1 ORDER BY id"}"""),
             _ctx, default);
+        var meta = System.Text.Json.JsonSerializer.SerializeToElement(r.Result);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("alpha"));
             Assert.That(r.Text, Does.Contain("beta"));
+            Assert.That(meta.GetProperty("rows").GetInt32(), Is.EqualTo(2));
+            Assert.That(meta.GetProperty("rowTruncated").GetBoolean(), Is.False);
+            Assert.That(meta.GetProperty("truncated").GetBoolean(), Is.False);
         }
     }
 
