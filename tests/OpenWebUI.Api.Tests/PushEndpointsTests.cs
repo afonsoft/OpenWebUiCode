@@ -186,7 +186,8 @@ public sealed class PushEndpointsTests
                 await Task.Delay(150);
             }
         }
-        Assert.That(deleteStatus, Is.EqualTo(HttpStatusCode.NotFound));
+        Assert.That(deleteStatus, Is.EqualTo(HttpStatusCode.NotFound),
+            "subscription morta deve ser prunada pelo notifier");
     }
 
     private sealed class FakeSender(int httpStatus)

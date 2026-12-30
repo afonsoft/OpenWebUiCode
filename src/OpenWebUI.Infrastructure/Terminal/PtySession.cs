@@ -12,7 +12,7 @@ namespace OpenWebUI.Infrastructure.Terminal;
 /// Output vai para <see cref="OutputReceived"/>; input é escrito verbatim no
 /// stdin do shell. Sem pacotes externos.
 /// </summary>
-public sealed class PtySession : IPtySession
+public sealed partial class PtySession : IPtySession
 {
     private readonly string _workingDirectory;
     private readonly ILogger _logger;
@@ -235,12 +235,17 @@ public sealed class PtySession : IPtySession
         _lastRows = rows;
         if (!TryIoctlResize(cols, rows))
         {
-            _logger.LogDebug(
-                "PTY resize para {Cols}x{Rows} ignorado — slave indisponível.", cols, rows);
+            LogPtyResizeIgnored(_logger, cols, rows);
         }
 
         return Task.CompletedTask;
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "PTY resize para {Cols}x{Rows} ignorado — slave indisponível.")]
+    private static partial void LogPtyResizeIgnored(
+        ILogger logger, int cols, int rows);
 
     private const ulong TiocsWinsz = 0x5414;
 

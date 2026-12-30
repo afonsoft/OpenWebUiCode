@@ -16,7 +16,7 @@ namespace OpenWebUI.Api.Notifications;
 /// push service). Subscriptions mortas (404/410) são removidas (RFC 8030 §7.3).
 /// O payload nunca carrega o conteúdo integral — só título do chat + trecho.
 /// </summary>
-public sealed class WebPushChatRunNotifier(
+public sealed partial class WebPushChatRunNotifier(
     AppDbContext db,
     IWebPushSender sender,
     ILogger<WebPushChatRunNotifier> logger) : IChatRunNotifier
@@ -95,8 +95,7 @@ public sealed class WebPushChatRunNotifier(
 
             if (result.HttpStatus is 404 or 410)
             {
-                logger.LogInformation(
-                    "Subscription push morta removida: {Id} ({Status})", sub.Id, result.HttpStatus);
+                LogDeadSubscriptionRemoved(logger, sub.Id, result.HttpStatus);
                 db.ChatPushSubscriptions.Remove(sub);
             }
             else
@@ -109,6 +108,12 @@ public sealed class WebPushChatRunNotifier(
 
         await db.SaveChangesAsync(CancellationToken.None);
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Subscription push morta removida: {Id} ({Status})")]
+    private static partial void LogDeadSubscriptionRemoved(
+        ILogger logger, string id, int? status);
 
     /// <summary>Falha do feed nunca derruba o push nem a run: limpa o
     /// tracker para não envenenar os SaveChanges seguintes no mesmo contexto.
