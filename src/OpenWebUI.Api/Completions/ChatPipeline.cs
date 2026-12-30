@@ -52,6 +52,34 @@ public static partial class ChatPipeline
     private static partial void LogParallelBatch(
         ILogger logger, int count, long elapsed);
 
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "prompt_profile={PromptProfile} model={Model}")]
+    private static partial void LogPromptProfile(ILogger logger, string? promptProfile, string model);
+
+    [LoggerMessage(Level = LogLevel.Debug,
+        Message = "prompt_block sha256={Hash} chars={Chars}")]
+    private static partial void LogPromptBlock(ILogger logger, string hash, int chars);
+
+    [LoggerMessage(Level = LogLevel.Debug,
+        Message = "Anexo {FileId} ilegível — imagem omitida da mensagem.")]
+    private static partial void LogAttachmentUnreadable(ILogger logger, Exception exception, string fileId);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Turno encerrado com {Pending} tarefa(s) pendente(s) — auto-continue {N}/{Max} injetado.")]
+    private static partial void LogPendingTasksAutoContinue(ILogger logger, int pending, int n, int max);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Round vazio: max_tokens elevado para {MaxTokens} no retry.")]
+    private static partial void LogMaxTokensBump(ILogger logger, int maxTokens);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Args da tool {Name} ({Id}) auto-reparados ({Chars} chars).")]
+    private static partial void LogToolArgsRepaired(ILogger logger, string name, string id, int chars);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Lint diagnostics: {Count} erro(s) injetados pós-edição.")]
+    private static partial void LogLintDiagnostics(ILogger logger, int count);
+
     private const string RoleAssistant = "assistant";
     private const string RoleSystem = "system";
     /// <summary>Bloco "identity": postura de agente autônomo (executa,
@@ -139,7 +167,10 @@ public static partial class ChatPipeline
             await CollectSystemPartsAsync(pctx, deps, log);
         if (pctx.PromptProfileId is not null)
         {
-            log?.LogInformation("prompt_profile={PromptProfile} model={Model}", pctx.PromptProfileId, pctx.Model);
+            if (log is not null)
+            {
+                LogPromptProfile(log, pctx.PromptProfileId, pctx.Model);
+            }
         }
 
         var model = pctx.Model;
@@ -264,9 +295,12 @@ public static partial class ChatPipeline
         {
             var stat = string.Join("\n\n", staticParts);
             messages.Insert(0, new ChatCompletionMessage(RoleSystem, stat));
-            log?.LogDebug("prompt_block sha256={Hash} chars={Chars}",
-                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                    System.Text.Encoding.UTF8.GetBytes(stat)))[..16], stat.Length);
+            if (log is not null && log.IsEnabled(LogLevel.Debug))
+            {
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(stat)))[..16];
+                LogPromptBlock(log, hash, stat.Length);
+            }
         }
     }
 
@@ -398,8 +432,10 @@ public static partial class ChatPipeline
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            log?.LogDebug(ex,
-                "Anexo {FileId} ilegível — imagem omitida da mensagem.", fid);
+            if (log is not null)
+            {
+                LogAttachmentUnreadable(log, ex, fid);
+            }
             return null;
         }
     }
@@ -1466,10 +1502,10 @@ public static partial class ChatPipeline
         Microsoft.Extensions.Logging.ILogger? log, CancellationToken ct)
     {
         state.AutoContinues++;
-        log?.LogInformation(
-            "Turno encerrado com {Pending} tarefa(s) pendente(s) — "
-            + "auto-continue {N}/{Max} injetado.",
-            state.PendingTodos, state.AutoContinues, MaxAutoContinues);
+        if (log is not null)
+        {
+            LogPendingTasksAutoContinue(log, state.PendingTodos, state.AutoContinues, MaxAutoContinues);
+        }
         var nudge = new ChatCompletionMessage(
             "user", PendingTasksPrompt(state.PendingTodos));
         // Idem: preserva o texto da rodada no histórico antes do nudge
@@ -1554,9 +1590,10 @@ public static partial class ChatPipeline
         if (bumped is not null)
         {
             state.Request = state.Request with { Params = bumped };
-            log?.LogInformation(
-                "Round vazio: max_tokens elevado para {MaxTokens} no retry.",
-                RetryMaxTokens);
+            if (log is not null)
+            {
+                LogMaxTokensBump(log, RetryMaxTokens);
+            }
         }
         if (log is not null)
         {
@@ -1594,8 +1631,8 @@ public static partial class ChatPipeline
         }
         if (log is not null)
         {
-            LogToolLoopRound(log, state.Round + 1, maxRounds, step.ToolCalls.Count,
-                string.Join(", ", step.ToolCalls.Select(c => c.Name)));
+            var toolNames = string.Join(", ", step.ToolCalls.Select(c => c.Name));
+            LogToolLoopRound(log, state.Round + 1, maxRounds, step.ToolCalls.Count, toolNames);
         }
     }
 
@@ -1922,9 +1959,10 @@ public static partial class ChatPipeline
             {
                 call = call with { ArgumentsJson = fixedJson };
                 repairedIds.Add(call.Id);
-                log?.LogInformation(
-                    "Args da tool {Name} ({Id}) auto-reparados ({Chars} chars).",
-                    call.Name, call.Id, fixedJson.Length);
+                if (log is not null)
+                {
+                    LogToolArgsRepaired(log, call.Name, call.Id, fixedJson.Length);
+                }
             }
             if (ToolArgRepair.ApplySchemaDefaults(
                     call.ArgumentsJson,
@@ -2437,9 +2475,10 @@ public static partial class ChatPipeline
         {
             return; // sem projeto .NET, build falhou ou zero erros.
         }
-        log?.LogInformation(
-            "Lint diagnostics: {Count} erro(s) injetados pós-edição.",
-            diagnostics.Count);
+        if (log is not null)
+        {
+            LogLintDiagnostics(log, diagnostics.Count);
+        }
         var note = new ChatCompletionMessage("user",
             "<lint_diagnostics>\n"
             + "O build do workspace reportou erros após as suas edições — "
