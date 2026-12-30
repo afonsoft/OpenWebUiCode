@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.AddChatJobs;
 
 #nullable disable
 
@@ -7,6 +8,7 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AddChatJobs : Migration
     {
+
         private static readonly string[] columns = new[] { "ChatId", "Status" };
 
         /// <summary>
@@ -51,7 +53,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_ChatJobs_UserId_StartedAt",
                 table: "ChatJobs",
-                columns: new[] { "UserId", "StartedAt" });
+                columns: IndexColumns.UserIdStartedAtColumns);
         }
 
        /// <summary>

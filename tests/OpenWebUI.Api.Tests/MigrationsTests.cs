@@ -63,6 +63,37 @@ public class MigrationsTests
     }
 
     [Test]
+    public async Task Migrate_BancoNovo_CriaIndicesDasMigrations()
+    {
+        // Índices cujas colunas foram extraídas para campos static readonly
+        // (CA1861) continuam criados com os mesmos nomes/colunas.
+        await using var db = CreateContext();
+        await DatabaseMigrator.MigrateAsync(db);
+
+        var indexes = new List<string>();
+        var connection = db.Database.GetDbConnection();
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT name FROM sqlite_master WHERE type='index'";
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                indexes.Add(reader.GetString(0));
+            }
+        }
+        await connection.CloseAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(indexes, Does.Contain("IX_RepoWikiPages_RepoSlug_Slug"),
+                "índice do RepoWiki ausente");
+            Assert.That(indexes, Does.Contain("IX_RepoWikiSuggestions_Status_CreatedAt"),
+                "índice de suggestions ausente");
+        }
+    }
+
+    [Test]
     public async Task Migrate_BaseLegadaPreMigrations_AplicaMigracoesPosteriores()
     {
         const string initialMigration = "20261001211231_InitialSchema";

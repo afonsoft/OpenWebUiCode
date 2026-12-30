@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.Instincts;
 
 #nullable disable
 
@@ -7,6 +8,7 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class Instincts : Migration
     {
+
         private static readonly string[] columns = new[] { "UserId", "Scope", "WorkspaceId" };
 
         /// <summary>
@@ -46,7 +48,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Instincts_UserId_Status",
                 table: "Instincts",
-                columns: new[] { "UserId", "Status" });
+                columns: IndexColumns.UserIdStatusColumns);
         }
 
        /// <summary>

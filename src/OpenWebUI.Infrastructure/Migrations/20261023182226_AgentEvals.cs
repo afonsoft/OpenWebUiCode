@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.AgentEvals;
 
 #nullable disable
 
@@ -7,6 +8,7 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AgentEvals : Migration
     {
+
         private static readonly string[] columns = new[] { "UserId", "Name" };
 
         /// <summary>
@@ -142,12 +144,12 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_EvalDatasets_UserId_CreatedAt",
                 table: "EvalDatasets",
-                columns: new[] { "UserId", "CreatedAt" });
+                columns: IndexColumns.UserIdCreatedAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_EvalResults_EvalRunId_CaseId",
                 table: "EvalResults",
-                columns: new[] { "EvalRunId", "CaseId" });
+                columns: IndexColumns.EvalRunIdCaseIdColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_EvalRuns_Status",
@@ -157,7 +159,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_EvalRuns_UserId_StartedAt",
                 table: "EvalRuns",
-                columns: new[] { "UserId", "StartedAt" });
+                columns: IndexColumns.UserIdStartedAtColumns);
         }
 
        /// <summary>

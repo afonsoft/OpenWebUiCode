@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.AgentPersonas;
 
 #nullable disable
 
@@ -7,6 +8,7 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AgentPersonas : Migration
     {
+
         private static readonly string[] columns = new[] { "UserId", "Name" };
 
         /// <summary>
@@ -77,13 +79,13 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_AgentPersonaSessions_PersonaId_ChatKey",
                 table: "AgentPersonaSessions",
-                columns: new[] { "PersonaId", "ChatKey" },
+                columns: IndexColumns.PersonaIdChatKeyColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_AgentTurns_PersonaId_Timestamp",
                 table: "AgentTurns",
-                columns: new[] { "PersonaId", "Timestamp" });
+                columns: IndexColumns.PersonaIdTimestampColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_AgentTurns_RunId",

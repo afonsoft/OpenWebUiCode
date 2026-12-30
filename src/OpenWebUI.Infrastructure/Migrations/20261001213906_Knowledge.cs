@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.Knowledge;
 
 #nullable disable
 
@@ -7,6 +8,7 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class Knowledge : Migration
     {
+
         private static readonly string[] columns = new[] { "UserId", "FileId" };
 
         /// <summary>
@@ -81,13 +83,13 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_KnowledgeCollections_UserId_Name",
                 table: "KnowledgeCollections",
-                columns: new[] { "UserId", "Name" },
+                columns: IndexColumns.UserIdNameColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_KnowledgeFiles_CollectionId_FileId",
                 table: "KnowledgeFiles",
-                columns: new[] { "CollectionId", "FileId" },
+                columns: IndexColumns.CollectionIdFileIdColumns,
                 unique: true);
         }
 

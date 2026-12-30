@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.AgentMemory;
 
 #nullable disable
 
@@ -7,6 +8,7 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AgentMemory : Migration
     {
+
         private static readonly string[] columns = new[] { "UserId", "RepoSlug" };
 
         /// <summary>
@@ -40,7 +42,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_AgentMemories_UserId_Scope",
                 table: "AgentMemories",
-                columns: new[] { "UserId", "Scope" });
+                columns: IndexColumns.UserIdScopeColumns);
         }
 
        /// <summary>

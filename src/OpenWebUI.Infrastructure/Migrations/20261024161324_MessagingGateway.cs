@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.MessagingGateway;
 
 #nullable disable
 
@@ -7,6 +8,7 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class MessagingGateway : Migration
     {
+
         private static readonly string[] columns = new[] { "OwnerUserId", "Platform" };
 
         /// <summary>
@@ -99,12 +101,12 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_GatewayDeliveries_ChannelId_CreatedAt",
                 table: "GatewayDeliveries",
-                columns: new[] { "ChannelId", "CreatedAt" });
+                columns: IndexColumns.ChannelIdCreatedAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_GatewayPeers_ChannelId_ExternalChatId_ExternalUserId",
                 table: "GatewayPeers",
-                columns: new[] { "ChannelId", "ExternalChatId", "ExternalUserId" },
+                columns: IndexColumns.ChannelIdExternalChatIdExternalUserIdColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(

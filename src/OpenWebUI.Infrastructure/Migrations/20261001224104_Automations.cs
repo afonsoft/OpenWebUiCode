@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.Automations;
 
 #nullable disable
 
@@ -7,6 +8,7 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class Automations : Migration
     {
+
         private static readonly string[] columns = new[] { "AutomationId", "StartedAt" };
 
         /// <summary>
@@ -74,12 +76,12 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Automations_Enabled_NextRunAt",
                 table: "Automations",
-                columns: new[] { "Enabled", "NextRunAt" });
+                columns: IndexColumns.EnabledNextRunAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Automations_UserId_UpdatedAt",
                 table: "Automations",
-                columns: new[] { "UserId", "UpdatedAt" });
+                columns: IndexColumns.UserIdUpdatedAtColumns);
         }
 
        /// <summary>

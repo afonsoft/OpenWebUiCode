@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.InitialSchema;
 
 #nullable disable
 
@@ -7,6 +8,7 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class InitialSchema : Migration
     {
+
         private static readonly string[] columns = new[] { "ChatId", "Position" };
 
         /// <summary>
@@ -260,17 +262,17 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Chats_UserId_FolderId",
                 table: "Chats",
-                columns: new[] { "UserId", "FolderId" });
+                columns: IndexColumns.UserIdFolderIdColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Chats_UserId_UpdatedAt",
                 table: "Chats",
-                columns: new[] { "UserId", "UpdatedAt" });
+                columns: IndexColumns.UserIdUpdatedAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Feedbacks_UserId_MessageId",
                 table: "Feedbacks",
-                columns: new[] { "UserId", "MessageId" },
+                columns: IndexColumns.UserIdMessageIdColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -301,7 +303,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Prompts_UserId_Command",
                 table: "Prompts",
-                columns: new[] { "UserId", "Command" },
+                columns: IndexColumns.UserIdCommandColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(

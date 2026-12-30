@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.RunArtifacts;
 
 #nullable disable
 
@@ -7,6 +8,7 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class RunArtifacts : Migration
     {
+
         private static readonly string[] columns = new[] { "ArtifactId", "CreatedAt" };
 
         /// <summary>
@@ -77,12 +79,12 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_RunArtifacts_ChatId_ArtifactKey_Version",
                 table: "RunArtifacts",
-                columns: new[] { "ChatId", "ArtifactKey", "Version" });
+                columns: IndexColumns.ChatIdArtifactKeyVersionColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_RunArtifacts_UserId_ChatId_RunId_UpdatedAt",
                 table: "RunArtifacts",
-                columns: new[] { "UserId", "ChatId", "RunId", "UpdatedAt" });
+                columns: IndexColumns.UserIdChatIdRunIdUpdatedAtColumns);
         }
 
        /// <summary>
