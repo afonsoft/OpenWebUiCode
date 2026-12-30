@@ -108,19 +108,7 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
             context = await sessions.NewVerificationContextAsync(videoTmp, verifyCt);
             page = await context.NewPageAsync();
             page.SetDefaultTimeout(stepTimeoutMs);
-            page.Console += (_, msg) => AddConsole(console, msg.Type, msg.Text);
-            page.PageError += (_, err) => AddConsole(console, "pageerror", err);
-            page.RequestFailed += (_, request) => network.Add(new BrowserNetworkFailure(
-                request.Method, SanitizeUrl(request.Url), null,
-                Clip(RedactSecrets(request.Failure ?? "request failed"))));
-            page.Response += (_, response) =>
-            {
-                if (response.Status >= 400)
-                {
-                    network.Add(new BrowserNetworkFailure(
-                        response.Request.Method, SanitizeUrl(response.Url), response.Status, null));
-                }
-            };
+            WirePageObservers(page, console, network);
             if (wantTrace)
             {
                 await context.Tracing.StartAsync(new TracingStartOptions
@@ -144,28 +132,8 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
 
             var stepArray = args.TryGetProperty("steps", out var st) && st.ValueKind == JsonValueKind.Array
                 ? st.EnumerateArray().ToArray() : [];
-            for (var i = 0; i < stepArray.Length; i++)
-            {
-                verifyCt.ThrowIfCancellationRequested();
-                var step = stepArray[i];
-                var action = Prop(step, "act") ?? Prop(step, "action") ?? "";
-                var target = Prop(step, "selector") ?? Prop(step, "key") ?? "";
-                try
-                {
-                    if (!sessions.TryConsumeAction(runId))
-                    {
-                        throw new InvalidOperationException(
-                            $"Budget de ações de browser esgotado ({sessions.MaxActionsPerRun}/run).");
-                    }
-                    await RunStepAsync(page, step, action, stepTimeoutMs).WaitAsync(verifyCt);
-                    steps.Add(new BrowserStepResult(i, action, target, true, null));
-                }
-                catch (Exception ex) when (ex is PlaywrightException or InvalidOperationException or TimeoutException)
-                {
-                    steps.Add(new BrowserStepResult(i, action, target, false, Clip(ex.Message)));
-                    throw;
-                }
-            }
+            await RunScenarioStepsAsync(
+                page, stepArray, runId, stepTimeoutMs, steps, verifyCt);
 
             try
             {
@@ -247,6 +215,59 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
             JsonSerializer.Serialize(report, CachedJsonSerializerOptions), ct);
         await File.WriteAllTextAsync(Path.Join(absDir, "report.md"), Markdown(report), ct);
         return report;
+    }
+
+    /// <summary>Liga os observadores de console/network na página: erros de
+    /// console/pageerror viram entradas clipadas, falhas de request e
+    /// respostas >= 400 viram falhas de rede com URL sanitizada e segredos
+    /// redigidos.</summary>
+    private static void WirePageObservers(
+        IPage page, List<BrowserConsoleEntry> console, List<BrowserNetworkFailure> network)
+    {
+        page.Console += (_, msg) => AddConsole(console, msg.Type, msg.Text);
+        page.PageError += (_, err) => AddConsole(console, "pageerror", err);
+        page.RequestFailed += (_, request) => network.Add(new BrowserNetworkFailure(
+            request.Method, SanitizeUrl(request.Url), null,
+            Clip(RedactSecrets(request.Failure ?? "request failed"))));
+        page.Response += (_, response) =>
+        {
+            if (response.Status >= 400)
+            {
+                network.Add(new BrowserNetworkFailure(
+                    response.Request.Method, SanitizeUrl(response.Url), response.Status, null));
+            }
+        };
+    }
+
+    /// <summary>Executa os passos do cenário consumindo budget de ações por
+    /// passo: falha registra o passo com a mensagem clipada e relança para o
+    /// fluxo de erro do verify.</summary>
+    private async Task RunScenarioStepsAsync(
+        IPage page, JsonElement[] stepArray, string runId, int stepTimeoutMs,
+        List<BrowserStepResult> steps, CancellationToken verifyCt)
+    {
+        for (var i = 0; i < stepArray.Length; i++)
+        {
+            verifyCt.ThrowIfCancellationRequested();
+            var step = stepArray[i];
+            var action = Prop(step, "act") ?? Prop(step, "action") ?? "";
+            var target = Prop(step, "selector") ?? Prop(step, "key") ?? "";
+            try
+            {
+                if (!sessions.TryConsumeAction(runId))
+                {
+                    throw new InvalidOperationException(
+                        $"Budget de ações de browser esgotado ({sessions.MaxActionsPerRun}/run).");
+                }
+                await RunStepAsync(page, step, action, stepTimeoutMs).WaitAsync(verifyCt);
+                steps.Add(new BrowserStepResult(i, action, target, true, null));
+            }
+            catch (Exception ex) when (ex is PlaywrightException or InvalidOperationException or TimeoutException)
+            {
+                steps.Add(new BrowserStepResult(i, action, target, false, Clip(ex.Message)));
+                throw;
+            }
+        }
     }
 
     /// <summary>
