@@ -18,7 +18,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// SSRF guard). As entradas entram no <see cref="SkillDiscoveryService.Scan"/>
 /// com <c>Scope="remote"</c> e precedência abaixo das locais.
 /// </summary>
-public sealed class RemoteSkillCatalog(
+public sealed partial class RemoteSkillCatalog(
     IHttpClientFactory httpFactory, ILogger<RemoteSkillCatalog>? logger = null)
 {
     /// <summary>Kv das raízes remotas (<c>List&lt;string&gt;</c> de URLs https://).</summary>
@@ -119,11 +119,20 @@ public sealed class RemoteSkillCatalog(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger?.LogDebug(ex, "Skill catalog remoto {Root} falhou no refresh.", key);
+                if (logger is not null)
+                {
+                    LogRemoteCatalogRefreshFailure(logger, ex, key);
+                }
             }
         }
         return refreshed;
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Skill catalog remoto {Root} falhou no refresh.")]
+    private static partial void LogRemoteCatalogRefreshFailure(
+        ILogger logger, Exception exception, string root);
 
     /// <summary>Seam de teste: estado interno por raiz (para asserts).</summary>
     internal bool HasRoot(string root) => _roots.ContainsKey(root.TrimEnd('/'));
