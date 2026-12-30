@@ -215,35 +215,8 @@ public partial class McpClientService(
                     tags: ["mcp"], cancellationToken: timeout.Token);
             }
 
-            var stale = await db.Tools
-                .Where(t => t.Url.StartsWith($"{VirtualUrlPrefix}{server.Id}/"))
-                .ToListAsync(timeout.Token);
-            db.Tools.RemoveRange(stale);
-
-            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            // Tools virtuais herdam o dono do server (SPEC-20261014-config-
-            // layers RF-002): globais ficam null (visíveis a todos); de
-            // usuário carregam o userId e só entram no catálogo dele.
-            var virtualTools = tools.Select(t => new Tool
-            {
-                UserId = server.UserId,
-                Name = t.Name,
-                Description = t.Description,
-                SpecJson = BuildSpecJson(server, t),
-                Url = $"{VirtualUrlPrefix}{server.Id}/{t.Name}",
-                Enabled = true,
-                CreatedAt = now,
-                UpdatedAt = now,
-            }).ToList();
-            if (capabilities.Tools && resources is not null)
-            {
-                virtualTools.Add(BuildReadResourceTool(server, now));
-            }
-            if (capabilities.Tools && templates is not null)
-            {
-                virtualTools.Add(BuildReadResourceTemplateTool(server, now, templates));
-            }
-            db.Tools.AddRange(virtualTools);
+            var (virtualTools, now) = await MaterializeVirtualToolsAsync(
+                server, tools, resources, templates, capabilities, timeout.Token);
 
             server.CapabilitiesJson = capabilitiesJson;
             server.LastError = null;
@@ -351,33 +324,8 @@ public partial class McpClientService(
                     server, client, args, timeout.Token, applyLegacyOutputCap);
             }
 
-            // Lê o resultado como JSON leniente: blocos de versões futuras do
-            // protocolo não podem derrubar a desserialização da chamada inteira.
-            var raw = await client.SendRequestAsync<Dictionary<string, object?>, JsonElement>(
-                ModelContextProtocol.Protocol.RequestMethods.ToolsCall,
-                new Dictionary<string, object?>
-                {
-                    ["name"] = toolName,
-                    ["arguments"] = args.ToDictionary(
-                        pair => pair.Key,
-                        pair => pair.Value is JsonElement json
-                            ? json
-                            : JsonSerializer.SerializeToElement(pair.Value, JsonOptions)),
-                },
-                serializerOptions: JsonOptions,
-                cancellationToken: timeout.Token);
-            var result = McpToolResultNormalizer.ParseResult(raw);
-
-            var text = McpToolResultNormalizer.SerializeResult(result);
-            var isError = result.IsError;
-            var finalText = isError ? $"Erro: {text}" : text;
-            var payload = McpToolResultNormalizer.StructuredPayload(result);
-            return applyLegacyOutputCap
-                ? ToolTextOutcome.Bounded(
-                    finalText, MaxOutputChars, isError ? "mcp_tool_error" : null,
-                    result: payload)
-                : ToolTextOutcome.Complete(
-                    finalText, isError ? "mcp_tool_error" : null, result: payload);
+            return await ExecuteProtocolCallAsync(
+                client, toolName, args, applyLegacyOutputCap, timeout.Token);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -399,6 +347,82 @@ public partial class McpClientService(
                 $"Erro ao executar a tool MCP '{toolName}': {ex.Message}",
                 "mcp_protocol_error");
         }
+    }
+
+    /// <summary>Executa o <c>tools/call</c> do protocolo e normaliza o
+    /// resultado no outcome final. Lê o resultado como JSON leniente:
+    /// blocos de versões futuras do protocolo não podem derrubar a
+    /// desserialização da chamada inteira.</summary>
+    private static async Task<ToolTextOutcome> ExecuteProtocolCallAsync(
+        McpClient client, string toolName, IReadOnlyDictionary<string, object?> args,
+        bool applyLegacyOutputCap, CancellationToken ct)
+    {
+        var raw = await client.SendRequestAsync<Dictionary<string, object?>, JsonElement>(
+            ModelContextProtocol.Protocol.RequestMethods.ToolsCall,
+            new Dictionary<string, object?>
+            {
+                ["name"] = toolName,
+                ["arguments"] = args.ToDictionary(
+                    pair => pair.Key,
+                    pair => pair.Value is JsonElement json
+                        ? json
+                        : JsonSerializer.SerializeToElement(pair.Value, JsonOptions)),
+            },
+            serializerOptions: JsonOptions,
+            cancellationToken: ct);
+        var result = McpToolResultNormalizer.ParseResult(raw);
+
+        var text = McpToolResultNormalizer.SerializeResult(result);
+        var isError = result.IsError;
+        var finalText = isError ? $"Erro: {text}" : text;
+        var payload = McpToolResultNormalizer.StructuredPayload(result);
+        return applyLegacyOutputCap
+            ? ToolTextOutcome.Bounded(
+                finalText, MaxOutputChars, isError ? "mcp_tool_error" : null,
+                result: payload)
+            : ToolTextOutcome.Complete(
+                finalText, isError ? "mcp_tool_error" : null, result: payload);
+    }
+
+    /// <summary>Substitui as tools virtuais stale do server pelas recém
+    /// descobertas, adicionando as tools read-only de resources/templates
+    /// quando a capacidade foi anunciada e o probe materializou dados.
+    /// Tools virtuais herdam o dono do server (SPEC-20261014-config-
+    /// layers RF-002): globais ficam null (visíveis a todos); de
+    /// usuário carregam o userId e só entram no catálogo dele.</summary>
+    private async Task<(List<Tool> VirtualTools, long Now)> MaterializeVirtualToolsAsync(
+        McpServer server, IList<McpClientTool> tools,
+        List<McpResourceDescriptor>? resources,
+        List<McpResourceTemplateDescriptor>? templates,
+        McpServerCapabilitiesResponse capabilities, CancellationToken ct)
+    {
+        var stale = await db.Tools
+            .Where(t => t.Url.StartsWith($"{VirtualUrlPrefix}{server.Id}/"))
+            .ToListAsync(ct);
+        db.Tools.RemoveRange(stale);
+
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var virtualTools = tools.Select(t => new Tool
+        {
+            UserId = server.UserId,
+            Name = t.Name,
+            Description = t.Description,
+            SpecJson = BuildSpecJson(server, t),
+            Url = $"{VirtualUrlPrefix}{server.Id}/{t.Name}",
+            Enabled = true,
+            CreatedAt = now,
+            UpdatedAt = now,
+        }).ToList();
+        if (capabilities.Tools && resources is not null)
+        {
+            virtualTools.Add(BuildReadResourceTool(server, now));
+        }
+        if (capabilities.Tools && templates is not null)
+        {
+            virtualTools.Add(BuildReadResourceTemplateTool(server, now, templates));
+        }
+        db.Tools.AddRange(virtualTools);
+        return (virtualTools, now);
     }
 
     /// <summary>Nome da tool virtual de leitura de resources (RF-003).</summary>
