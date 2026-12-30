@@ -22,13 +22,11 @@ internal sealed class SanitizingHttpActivityProcessor : BaseProcessor<Activity>
         activity.SetTag("http.path", "/");
         activity.SetTag("url.query", null);
         activity.SetTag("http.query", null);
-        foreach (var path in concretePaths)
+        foreach (var path in concretePaths.Where(
+                     path => activity.DisplayName.Contains(path, StringComparison.Ordinal)))
         {
-            if (activity.DisplayName.Contains(path, StringComparison.Ordinal))
-            {
-                activity.DisplayName = activity.DisplayName.Replace(
-                    path, "/", StringComparison.Ordinal);
-            }
+            activity.DisplayName = activity.DisplayName.Replace(
+                path, "/", StringComparison.Ordinal);
         }
     }
 
