@@ -189,6 +189,36 @@ public class AutomationSchedulerRobustnessTests
         Assert.That(automation.ConsecutiveFailures, Is.Zero);
     }
 
+    [Test]
+    public async Task CircuitBreaker_SessionLoopDesabilitaCom3Falhas_MesmoComThresholdGlobalMaior()
+    {
+        // RF-004: loops de sessão pausam em 3 falhas consecutivas mesmo
+        // quando o threshold global é maior.
+        var handler = new SequenceHandler(HttpStatusCode.InternalServerError);
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Automation:CircuitBreakerThreshold"] = "8",
+            }).Build();
+        await using var db = NewDb();
+        var service = NewService(db, new StubFactory(handler), config);
+        var automation = await PersistAsync(db, NewAutomation("webhook",
+            "{\"url\":\"https://api.exemplo.com/hook\"}"));
+        automation.IsSessionLoop = true;
+        await db.SaveChangesAsync();
+
+        for (var i = 0; i < 3; i++)
+        {
+            await service.RunNowAsync(automation);
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(automation.ConsecutiveFailures, Is.EqualTo(3));
+            Assert.That(automation.Enabled, Is.False);
+        }
+    }
+
     // ---------- RF-005: jitter ----------
 
     [Test]
