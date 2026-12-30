@@ -210,6 +210,7 @@ public class ReasoningEffortProviderTests
         var telemetry = string.Join('\n', logger.Messages);
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(telemetry, Does.Contain("reasoning_effort_decision"));
             Assert.That(telemetry, Does.Contain("degraded"));
             Assert.That(telemetry, Does.Contain("xhigh"));
             Assert.That(telemetry, Does.Contain("high"));
