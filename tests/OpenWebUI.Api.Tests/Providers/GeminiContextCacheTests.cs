@@ -221,6 +221,7 @@ public class GeminiContextCacheTests
         var last = http.Requests[^1];
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(http.Requests, Has.Count.EqualTo(3));
             Assert.That(last.Method, Is.EqualTo("DELETE"));
             Assert.That(last.Url,
                 Is.EqualTo("https://goog.test/cachedContents/xyz"));

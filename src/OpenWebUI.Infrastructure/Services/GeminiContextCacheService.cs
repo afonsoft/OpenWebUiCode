@@ -185,7 +185,7 @@ public sealed class GeminiContextCacheService(
         ProviderConnection connection, HttpMethod method, string url,
         JsonObject? body, CancellationToken ct)
     {
-        var request = new HttpRequestMessage(method, url);
+        using var request = new HttpRequestMessage(method, url);
         if (body is not null)
         {
             request.Content = JsonContent.Create(body);
