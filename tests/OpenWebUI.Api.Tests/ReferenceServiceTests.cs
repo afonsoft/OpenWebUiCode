@@ -302,7 +302,7 @@ public class ReferenceServiceTests
         await db.SaveChangesAsync();
 
         var resolved = await refs.ResolveAsync("u1", "ghost", default);
-        Assert.That(resolved, Is.Null);
+        Assert.That(resolved, Is.Null, "falha de clone deve retornar referência não resolvida");
     }
 
     // ---------- Jail / listing / tools ----------
