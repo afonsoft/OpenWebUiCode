@@ -60,6 +60,42 @@ public sealed class HashlineEditBuiltinTool(
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
     /// </summary>
+    private (string? Full, string? Rel, string? Error) ValidateTarget(
+        string path, BuiltinToolContext context)
+    {
+        if (ReferenceService.TrySplitRef(path, out _, out _))
+        {
+            return (null, null, "ref:// é somente-leitura — edição negada.");
+        }
+
+        var full = WorkspaceFiles.ResolveInsideOrExternal(
+            context.WorkspacePath, path, external, context.RunId, out var error);
+        if (full is null)
+        {
+            return (null, null, error);
+        }
+        var rel = WorkspaceFiles.RelativeOf(context.WorkspacePath, full);
+        if (SecretPathGuard.IsSecretPath(rel))
+        {
+            return (null, null, SecretPathGuard.BlockMessage(rel));
+        }
+        if (!File.Exists(full))
+        {
+            return (null, null, $"Arquivo '{path}' não existe — use file_write para criar.");
+        }
+        if (new FileInfo(full).Length > WorkspaceFiles.MaxFileBytes)
+        {
+            return (null, null,
+                $"Arquivo '{path}' excede {WorkspaceFiles.MaxFileBytes / 1024}KB — edição hashline negada.");
+        }
+        if (WorkspaceFiles.LooksBinary(full))
+        {
+            return (null, null, $"Arquivo '{path}' parece binário — edição negada.");
+        }
+
+        return (full, rel, null);
+    }
+
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -72,37 +108,14 @@ public sealed class HashlineEditBuiltinTool(
             return new BuiltinToolResult(
                 "Parâmetros 'path', 'snapshot' e 'operations' são obrigatórios.");
         }
-        if (ReferenceService.TrySplitRef(path, out _, out _))
+
+        var (full, rel, targetError) = ValidateTarget(path, context);
+        if (targetError is not null)
         {
-            return new BuiltinToolResult("ref:// é somente-leitura — edição negada.");
+            return new BuiltinToolResult(targetError);
         }
 
-        var full = WorkspaceFiles.ResolveInsideOrExternal(
-            context.WorkspacePath, path, external, context.RunId, out var error);
-        if (full is null)
-        {
-            return new BuiltinToolResult(error);
-        }
-        var rel = WorkspaceFiles.RelativeOf(context.WorkspacePath, full);
-        if (SecretPathGuard.IsSecretPath(rel))
-        {
-            return new BuiltinToolResult(SecretPathGuard.BlockMessage(rel));
-        }
-        if (!File.Exists(full))
-        {
-            return new BuiltinToolResult($"Arquivo '{path}' não existe — use file_write para criar.");
-        }
-        if (new FileInfo(full).Length > WorkspaceFiles.MaxFileBytes)
-        {
-            return new BuiltinToolResult(
-                $"Arquivo '{path}' excede {WorkspaceFiles.MaxFileBytes / 1024}KB — edição hashline negada.");
-        }
-        if (WorkspaceFiles.LooksBinary(full))
-        {
-            return new BuiltinToolResult($"Arquivo '{path}' parece binário — edição negada.");
-        }
-
-        var oldText = await File.ReadAllTextAsync(full, ct);
+        var oldText = await File.ReadAllTextAsync(full!, ct);
         var currentSnapshot = HashlineSnapshot.Compute(oldText);
         if (!HashlineSnapshot.Matches(snapshot, currentSnapshot))
         {

@@ -404,6 +404,13 @@ public sealed class HashlineEditingTests
     }
 
     [Test]
+    public async Task HashlineEdit_SnapshotEmBranco_ERejeitadoComoObrigatorio()
+    {
+        var result = await HashlineEdit("a.txt", "   ", [new { op = "delete", start = 1, end = 1 }]);
+        Assert.That(result.Text, Does.Contain("obrigatórios"));
+    }
+
+    [Test]
     public async Task HashlineEdit_ArquivoGrandeDemais_ERejeitadoAntesDeLer()
     {
         var path = Path.Join(_workdir, "large.txt");
