@@ -13,7 +13,7 @@ namespace OpenWebUI.Infrastructure.ChatTools;
 /// erro não-bloqueante. Ambiente mínimo <c>OPENWEBUI_*</c>, sem secrets;
 /// cwd = workspace da run.
 /// </summary>
-public sealed class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
+public sealed partial class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
 {
     /// <summary>Shell usado para o comando (testável).</summary>
     /// <summary>Seam de teste para o shell do comando.</summary>
@@ -57,8 +57,10 @@ public sealed class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
             sandboxScope);
         if (raw.TimedOut)
         {
-            log?.LogWarning("Hook {Source} timeout após {S}s — ignorado.",
-                hook.Source, hook.TimeoutSeconds);
+            if (log is not null)
+            {
+                LogHookTimeout(log, hook.Source, hook.TimeoutSeconds);
+            }
             return HookOutcome.ApproveNone with
             {
                 Sandboxed = raw.UsedSandbox,
@@ -87,6 +89,18 @@ public sealed class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
             SandboxMode = raw.SandboxMode,
         };
     }
+
+        [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Hook {Source} fechou stdin antes do write.")]
+    private static partial void LogHookStdinClosed(
+        ILogger logger, Exception exception, string source);
+
+[LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Hook {Source} timeout após {TimeoutSeconds}s — ignorado.")]
+    private static partial void LogHookTimeout(
+        ILogger logger, string source, int timeoutSeconds);
 
     /// <summary>Roda o processo coletando stdout/stderr com timeout.</summary>
     public async Task<RawResult> ExecAsync(
@@ -210,9 +224,10 @@ public sealed class CommandHookRunner(ILogger<CommandHookRunner>? log = null)
                 {
                     // Comando que não lê stdin pode sair antes do write —
                     // broken pipe não é falha do hook.
-                    log?.LogDebug(ex,
-                        "Hook {Source} fechou stdin antes do write.",
-                        hook.Source);
+                    if (log is not null)
+                    {
+                        LogHookStdinClosed(log, ex, hook.Source);
+                    }
                 }
                 var stdout = proc.StandardOutput.ReadToEndAsync(ct);
                 var stderr = proc.StandardError.ReadToEndAsync(ct);

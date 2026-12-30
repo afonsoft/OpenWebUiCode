@@ -581,4 +581,40 @@ public class HookSandboxTests
         }
     }
 
+    [Test]
+    public async Task Runner_TimeoutComLogger_NaoBloqueia()
+    {
+        await InstallFakeBwrapAsync();
+        var runner = new CommandHookRunner(NullLogger<CommandHookRunner>.Instance);
+        var hook = new HookDefinition("PreToolUse", null, "command",
+            "sleep 2", 1, "test");
+
+        var outcome = await runner.RunAsync(hook,
+            EmptyPayload(), _dir, null, null, CancellationToken.None,
+            sandboxScope: new SandboxScope([], [], [], [], NetworkEnabled: false));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
+            Assert.That(outcome.Sandboxed, Is.True);
+            Assert.That(outcome.SandboxMode, Is.EqualTo("sandboxed"));
+        }
+    }
+
+    [Test]
+    public async Task Runner_StdinFechadoComLogger_NaoFalha()
+    {
+        var runner = new CommandHookRunner(NullLogger<CommandHookRunner>.Instance);
+        var hook = new HookDefinition("PreToolUse", null, "command",
+            "true", 10, "test");
+        using var doc = JsonDocument.Parse(
+            "{\"data\":\"" + new string('x', 2_000_000) + "\"}");
+
+        var outcome = await runner.RunAsync(hook,
+            doc.RootElement, _dir, null, null, CancellationToken.None);
+
+        Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
+    }
+
+
 }
