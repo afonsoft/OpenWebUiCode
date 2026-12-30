@@ -22,7 +22,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// <c>client-controlled</c> reabilita e <c>provider-managed</c>/<c>disabled</c>
 /// desabilita warming. Off por default — kv ausente/vazio desliga tudo.
 /// </summary>
-public sealed class ModelWarmer(
+public sealed partial class ModelWarmer(
     AppDbContext db,
     ConfigService config,
     ProviderService providers,
@@ -161,7 +161,10 @@ public sealed class ModelWarmer(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger?.LogDebug(ex, "Warming: ping em {Model} falhou.", modelId);
+                if (logger is not null)
+                {
+                    LogWarmingPingFailure(logger, ex, modelId);
+                }
             }
         }
         return sent;
@@ -179,6 +182,12 @@ public sealed class ModelWarmer(
         return urls.Count > 0
             && urls.All(u => u.Contains("omniroute", StringComparison.OrdinalIgnoreCase));
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Warming: ping em {Model} falhou.")]
+    private static partial void LogWarmingPingFailure(
+        ILogger logger, Exception exception, string model);
 }
 
 /// <summary>

@@ -161,7 +161,7 @@ public class AgentPolishTests
             NullLogger<ProviderService>.Instance,
             TestCache.Create(), new ConfigurationBuilder().Build());
         return (new ModelWarmer(db, config, providers,
-            executionProfiles: new ModelExecutionProfileResolver(config)), handler);
+            NullLogger<ModelWarmer>.Instance, executionProfiles: new ModelExecutionProfileResolver(config)), handler);
     }
 
     private async Task SeedRunAsync(string model, long startedAt)
@@ -373,7 +373,7 @@ public class AgentPolishTests
     }
 
     private RemoteSkillCatalog NewCatalog(CatalogHandler handler) =>
-        new(new StubFactory(handler));
+        new(new StubFactory(handler), NullLogger<RemoteSkillCatalog>.Instance);
 
     private async Task SeedRemoteRootAsync(ConfigService config, string root)
     {
