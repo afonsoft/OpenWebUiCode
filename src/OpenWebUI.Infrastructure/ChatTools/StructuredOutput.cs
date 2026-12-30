@@ -223,7 +223,7 @@ public static class StructuredOutput
         using (outputDoc)
         {
             using var schemaDoc = JsonDocument.Parse(schemaJson);
-            var errors = new List<string>();
+            List<string> errors = [];
             ValidateValue(schemaDoc.RootElement, outputDoc.RootElement, "$", errors);
             if (errors.Count > 0)
             {
@@ -680,7 +680,7 @@ public static class StructuredOutput
             var matches = 0;
             foreach (var child in composition.EnumerateArray())
             {
-                var childErrors = new List<string>();
+                List<string> childErrors = [];
                 ValidateValue(child, value, path, childErrors);
                 if (childErrors.Count == 0)
                 {
