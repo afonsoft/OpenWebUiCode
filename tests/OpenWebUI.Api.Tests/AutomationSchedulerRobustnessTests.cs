@@ -287,7 +287,7 @@ public class AutomationSchedulerRobustnessTests
         await PersistAsync(db, disabled);
         var service = NewService(db);
         var (scheduler, provider) = NewScheduler(db, service);
-        using (provider)
+        await using (provider)
         {
             await InvokeTickAsync(scheduler);
         }
@@ -426,7 +426,7 @@ public class AutomationSchedulerRobustnessTests
                 .GetValue(scheduler)!;
         inFlight.TryAdd(automation.Id, 0);
 
-        using (provider)
+        await using (provider)
         {
             await InvokeTickAsync(scheduler);
         }
