@@ -72,13 +72,13 @@ public class ToolSearchTests
         Assert.That(index.SplitDeferred(tools), Is.Empty);
     }
 
-    private static readonly string[] Expected = new[] { "file_read", "file_grep" };
+    private static readonly string[] Expected = ["file_read", "file_grep", "file_write"];
 
     [Test]
     public void Split_CsvDefereNomeados_NuncaLoaderOuModo()
     {
         var index = IndexWith(("BuiltinTools:Deferred",
-            "file_read, builtin:file_grep, builtin_tool_search, plan_exit"));
+            "file_read, builtin:file_grep, builtin_file_write, builtin_tool_search, plan_exit"));
         var tools = new List<Tool>
         {
             BuiltinTool("file_read"), BuiltinTool("file_grep"),

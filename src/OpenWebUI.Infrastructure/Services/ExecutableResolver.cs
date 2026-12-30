@@ -46,18 +46,8 @@ internal static class ExecutableResolver
         var candidates = OperatingSystem.IsWindows() && !Path.HasExtension(name)
             ? new[] { name + ".exe", name + ".cmd", name + ".bat", name }
             : new[] { name };
-        foreach (var dir in pathEnv.Split(
-            Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            foreach (var candidate in candidates)
-            {
-                var full = Path.Join(dir, candidate);
-                if (File.Exists(full))
-                {
-                    return full;
-                }
-            }
-        }
-        return null;
+        return pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .SelectMany(dir => candidates.Select(candidate => Path.Join(dir, candidate)))
+            .FirstOrDefault(File.Exists);
     }
 }
