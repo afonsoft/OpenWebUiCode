@@ -177,58 +177,12 @@ public sealed class DelegateTaskBuiltinTool(
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
-        var prompt = ReadString(args, "prompt", MaxPromptChars);
-        if (string.IsNullOrWhiteSpace(prompt))
+        var (validated, validationError) = ValidateDelegationArgs(args);
+        if (validationError is not null)
         {
-            return new BuiltinToolResult("Parâmetro 'prompt' é obrigatório.");
+            return validationError;
         }
-
-        var modelArg = ReadString(args, "model", MaxModelRefChars + 1);
-        if (modelArg is not null && !IsValidDirectModelRef(modelArg))
-        {
-            return new BuiltinToolResult(
-                "delegate_model_invalid: model deve ser uma ref sem "
-                    + "whitespace/control, sem prefixo role: e com até 256 chars.");
-        }
-
-        var rawEffort = ReadString(args, "effort", int.MaxValue);
-        string? effortArg = null;
-        if (rawEffort is not null)
-        {
-            effortArg = rawEffort.Trim().ToLowerInvariant();
-            if (!ValidEfforts.Contains(effortArg))
-            {
-                return new BuiltinToolResult(
-                    "delegate_effort_invalid: effort inválido — use "
-                        + "low, medium, high, xhigh ou max.");
-            }
-        }
-
-        var fullPrompt = BuildFullPrompt(args, prompt);
-
-        // SPEC-20261204-structured-subagent-output RF-001/RF-002: schema
-        // inválido falha antes de criar qualquer chat/run filho; schema
-        // válido vira contrato explícito no prompt e no MetaJson da run.
-        if (!StructuredOutput.TryReadContract(args, out var outputContract, out var schemaError))
-        {
-            return new BuiltinToolResult(schemaError!);
-        }
-        if (outputContract is not null)
-        {
-            fullPrompt += StructuredOutput.BuildPromptContract(outputContract.SchemaJson);
-        }
-
-        // SPEC-20261103-subagent-fork RF-001: `subagent_type` escolhe o
-        // modo do filho — fresh (default, comportamento atual), fork
-        // (herda o transcript do pai) ou fork-background (fork + wait=false).
-        var subagentType = ReadString(args, "subagent_type", 30)
-            ?.Trim().ToLowerInvariant() ?? SubagentFresh;
-        if (!SubagentIsolationMatrix.IsPublicSpawnType(subagentType))
-        {
-            return new BuiltinToolResult(
-                $"subagent_type '{subagentType}' inválido — use "
-                    + "fresh, fork ou fork-background.");
-        }
+        var (prompt, modelArg, effortArg, fullPrompt, subagentType, outputContract) = validated!;
 
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -285,6 +239,72 @@ public sealed class DelegateTaskBuiltinTool(
                 personaSkill, prompt, fullPrompt, subagentType,
                 outputContract), ct);
     }
+
+    /// <summary>Valida e normaliza os argumentos escalar/contrato da
+    /// delegação antes de qualquer chat/run filho ser criado.</summary>
+    private static (DelegationArgs? Args, BuiltinToolResult? Error) ValidateDelegationArgs(
+        JsonElement args)
+    {
+        var prompt = ReadString(args, "prompt", MaxPromptChars);
+        if (string.IsNullOrWhiteSpace(prompt))
+        {
+            return (null, new BuiltinToolResult("Parâmetro 'prompt' é obrigatório."));
+        }
+
+        var modelArg = ReadString(args, "model", MaxModelRefChars + 1);
+        if (modelArg is not null && !IsValidDirectModelRef(modelArg))
+        {
+            return (null, new BuiltinToolResult(
+                "delegate_model_invalid: model deve ser uma ref sem "
+                    + "whitespace/control, sem prefixo role: e com até 256 chars."));
+        }
+
+        var rawEffort = ReadString(args, "effort", int.MaxValue);
+        string? effortArg = null;
+        if (rawEffort is not null)
+        {
+            effortArg = rawEffort.Trim().ToLowerInvariant();
+            if (!ValidEfforts.Contains(effortArg))
+            {
+                return (null, new BuiltinToolResult(
+                    "delegate_effort_invalid: effort inválido — use "
+                        + "low, medium, high, xhigh ou max."));
+            }
+        }
+
+        var fullPrompt = BuildFullPrompt(args, prompt);
+
+        // SPEC-20261204-structured-subagent-output RF-001/RF-002: schema
+        // inválido falha antes de criar qualquer chat/run filho; schema
+        // válido vira contrato explícito no prompt e no MetaJson da run.
+        if (!StructuredOutput.TryReadContract(args, out var outputContract, out var schemaError))
+        {
+            return (null, new BuiltinToolResult(schemaError!));
+        }
+        if (outputContract is not null)
+        {
+            fullPrompt += StructuredOutput.BuildPromptContract(outputContract.SchemaJson);
+        }
+
+        // SPEC-20261103-subagent-fork RF-001: `subagent_type` escolhe o
+        // modo do filho — fresh (default, comportamento atual), fork
+        // (herda o transcript do pai) ou fork-background (fork + wait=false).
+        var subagentType = ReadString(args, "subagent_type", 30)
+            ?.Trim().ToLowerInvariant() ?? SubagentFresh;
+        if (!SubagentIsolationMatrix.IsPublicSpawnType(subagentType))
+        {
+            return (null, new BuiltinToolResult(
+                $"subagent_type '{subagentType}' inválido — use "
+                    + "fresh, fork ou fork-background."));
+        }
+
+        return (new DelegationArgs(
+            prompt, modelArg, effortArg, fullPrompt, subagentType, outputContract), null);
+    }
+
+    private sealed record DelegationArgs(
+        string Prompt, string? ModelArg, string? EffortArg, string FullPrompt,
+        string SubagentType, StructuredOutputContract? OutputContract);
 
     /// <summary>
     /// Constrói completo prompt.

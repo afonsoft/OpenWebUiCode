@@ -5244,6 +5244,17 @@ public class BuiltinToolsTests
     }
 
     [Test]
+    public async Task Delegate_EffortMaiusculo_NormalizaEAceita()
+    {
+        SeedParentChatRun();
+        var res = await NovaDelegateTool().ExecuteAsync(
+            Args("""{"prompt":"resuma","wait":false,"model":"m/strong","effort":" HIGH "}"""),
+            Ctx(), CancellationToken.None);
+
+        Assert.That(res.Text, Does.Not.Contain("delegate_effort_invalid"), res.Text);
+    }
+
+    [Test]
     public async Task Delegate_ModelInvalido_NaoCriaRunFilha()
     {
         // Covers RF-001/AC-05: refs com whitespace/control, role: ou
