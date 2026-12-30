@@ -129,6 +129,48 @@ public static class ChatRunEndpoints
     /// Persiste a mensagem do usuário, cria a run queued e enfileira no
     /// dispatcher. Responde 202 + snapshot da run (o cliente abre o attach).
     /// </summary>
+    /// <summary>SPEC-20261122-mode-transitions RF-004: texto começando com um
+    /// slash de modo (/plan, /build, /code, /chat) troca o modo do chat —
+    /// cobre clientes que digitam o comando sem usar o picker.</summary>
+    private static async Task<EnqueueChatRunRequest> ApplyModeSlashAsync(
+        EnqueueRunDeps deps, Chat chat, EnqueueChatRunRequest request, CancellationToken ct)
+    {
+        if (TryModeSlash(request.Content) is not { } modeSlash)
+        {
+            return request;
+        }
+        if (!string.Equals(chat.Mode, modeSlash.Target, StringComparison.Ordinal))
+        {
+            chat.Mode = modeSlash.Target;
+            _ = await ChatModeTransitions.ApplyEntryPresetAsync(
+                deps.Config, chat, modeSlash.Target, ct);
+        }
+        return request with { Content = modeSlash.Remainder };
+    }
+
+    /// <summary>Constraints de delegação/steps do agente do command — mesmo
+    /// contrato kv que delegate_task usa para sub-runs. O contrato explícito
+    /// de um agente builtin (ex.: /review e /security-review read-only)
+    /// também limita os acréscimos posteriores do executor — Fusion não pode
+    /// reabrir a run para team/todo só porque o modelo escolhido é fusion:*.</summary>
+    private static async Task ApplyCommandAgentConstraintsAsync(
+        EnqueueRunDeps deps, ChatRun run, AgentDefinition cad, CancellationToken ct)
+    {
+        if (cad.Source == "builtin" && cad.Tools is not null
+            && !cad.Tools.Contains("*"))
+        {
+            await deps.Config.SetAsync(
+                $"r:{run.Id}:agent.stricttools", true, ct);
+        }
+        await deps.Config.SetAsync(
+            $"r:{run.Id}:agent.spawns", string.Join(",", cad.Spawns), ct);
+        await deps.Config.SetAsync($"r:{run.Id}:agent.depth", cad.MaxDepth, ct);
+        if (cad.Steps is { } steps)
+        {
+            await deps.Config.SetAsync($"r:{run.Id}:agent.steps", steps, ct);
+        }
+    }
+
     /// <summary>Enfileira mensagem + run — reusado pelo JSON-RPC runs.start.</summary>
     internal static async Task<IResult> EnqueueMessageAsync(
         string id,
@@ -178,16 +220,7 @@ public static class ChatRunEndpoints
         // SPEC-20261122-mode-transitions RF-004: texto começando com um
         // slash de modo (/plan, /build, /code, /chat) troca o modo do
         // chat — cobre clientes que digitam o comando sem usar o picker.
-        if (TryModeSlash(request.Content) is { } modeSlash)
-        {
-            if (!string.Equals(chat.Mode, modeSlash.Target, StringComparison.Ordinal))
-            {
-                chat.Mode = modeSlash.Target;
-                _ = await ChatModeTransitions.ApplyEntryPresetAsync(
-                    deps.Config, chat, modeSlash.Target, ct);
-            }
-            request = request with { Content = modeSlash.Remainder };
-        }
+        request = await ApplyModeSlashAsync(deps, chat, request, ct);
 
         // SPEC-20261016-commands-v2 RF-003/RF-004: submit via command — o
         // servidor expande o template (a mensagem persistida mostra o texto
@@ -296,23 +329,7 @@ public static class ChatRunEndpoints
         // contrato kv que delegate_task usa para sub-runs.
         if (commandAgentDef is { } cad)
         {
-            if (cad.Source == "builtin" && cad.Tools is not null
-                && !cad.Tools.Contains("*"))
-            {
-                // Contrato explícito de um agente builtin (ex.: /review e
-                // /security-review read-only) também limita os acréscimos
-                // posteriores do executor — Fusion não pode reabrir a run
-                // para team/todo só porque o modelo escolhido é fusion:*.
-                await deps.Config.SetAsync(
-                    $"r:{run.Id}:agent.stricttools", true, ct);
-            }
-            await deps.Config.SetAsync(
-                $"r:{run.Id}:agent.spawns", string.Join(",", cad.Spawns), ct);
-            await deps.Config.SetAsync($"r:{run.Id}:agent.depth", cad.MaxDepth, ct);
-            if (cad.Steps is { } steps)
-            {
-                await deps.Config.SetAsync($"r:{run.Id}:agent.steps", steps, ct);
-            }
+            await ApplyCommandAgentConstraintsAsync(deps, run, cad, ct);
         }
 
         if (!deps.Dispatcher.Enqueue(run.Id))

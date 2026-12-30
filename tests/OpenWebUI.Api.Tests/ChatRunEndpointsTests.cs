@@ -1167,7 +1167,7 @@ public class ChatRunEndpointsTests
         File.WriteAllText(Path.Join(cmdDir, "zz-steps.md"),
             "---\nagent: zz-steps\n---\nRode $ARGUMENTS\n");
         File.WriteAllText(Path.Join(agentDir, "zz-steps.agent.md"),
-            "---\nname: zz-steps\ndescription: t\nsteps: 7\n---\nVocê é um agente.\n");
+            "---\nname: zz-steps\ndescription: t\nsteps: 7\nmaxDepth: 2\nspawns: [filho-a]\n---\nVocê é um agente.\n");
         SkillDiscoveryService.Invalidate("");
         try
         {
@@ -1185,7 +1185,18 @@ public class ChatRunEndpointsTests
                 .GetRequiredService<ConfigService>();
             var steps = await config.GetAsync<int?>(
                 $"r:{mae.Id}:agent.steps", null, CancellationToken.None);
-            Assert.That(steps, Is.EqualTo(7));
+            // Constraints do helper extraído (S3776 slice): spawns/depth
+            // também entram no contrato kv da run.
+            var depth = await config.GetAsync<int?>(
+                $"r:{mae.Id}:agent.depth", null, CancellationToken.None);
+            var spawns = await config.GetAsync<string>(
+                $"r:{mae.Id}:agent.spawns", null, CancellationToken.None);
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(steps, Is.EqualTo(7));
+                Assert.That(depth, Is.EqualTo(2));
+                Assert.That(spawns, Is.EqualTo("filho-a"));
+            }
         }
         finally
         {
