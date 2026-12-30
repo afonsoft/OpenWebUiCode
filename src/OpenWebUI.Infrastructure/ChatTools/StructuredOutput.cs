@@ -755,7 +755,7 @@ public static class StructuredOutput
             }
         }
 
-        var declared = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> declared = [];
         if (schema.TryGetProperty(PropertiesKey, out var properties))
         {
             foreach (var prop in properties.EnumerateObject())
