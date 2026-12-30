@@ -1014,6 +1014,33 @@ public class PromptBudgetEnforcementTests
             .Select(m => m.Content), Does.Contain("INVALID-CONTENT"));
     }
 
+    // Covers RF-005 edge: contributor que lança na contribuição é omitido
+    // sem derrubar a composição nem os demais contributors.
+    [Test]
+    public async Task Pipeline_ContributorLancaExcecao_SecaoOmitidaSemQuebrarComposicao()
+    {
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")]);
+
+        var effective = await ChatPipeline.EnrichRequestAsync(
+            request, Usuario,
+            Deps(
+                new ThrowingContributeContributor(1),
+                new ConfigurableContributor(2, "SURVIVING-CONTENT")),
+            CancellationToken.None);
+
+        var systemContents = effective.Messages
+            .Where(m => m.Role == "system")
+            .Select(m => m.Content)
+            .ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(systemContents, Does.Contain("SURVIVING-CONTENT"));
+            Assert.That(systemContents.Any(c => c.Contains("throwing-contribute")),
+                Is.False);
+        }
+    }
+
     // Covers RF-005 edge: mandatory em fit exato é incluída; opcionais ficam
     // sem budget e não causam falso overflow por separadores.
     [Test]
@@ -1153,6 +1180,14 @@ public class PromptBudgetEnforcementTests
         public int MaxChars => 1;
         public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx) =>
             Task.FromResult<IReadOnlyList<string>>(["INVALID-CONTENT"]);
+    }
+
+    private sealed class ThrowingContributeContributor(int order) : ISystemPromptContributor
+    {
+        public int Order => order;
+        public string ContributorId => $"throwing-contribute-{order}";
+        public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx) =>
+            throw new InvalidOperationException("contribute boom");
     }
 
     private sealed class ThrowingCatalogContributor(int order, string content)
