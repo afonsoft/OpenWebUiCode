@@ -410,4 +410,33 @@ public class AutomationSchedulerRobustnessTests
                 Content = new StringContent("{}", Encoding.UTF8, "application/json"),
             });
     }
+    [Test]
+    public async Task Tick_AutomationEmVoo_PulaSemExecutar()
+    {
+        await using var db = NewDb();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var automation = NewAutomation("run");
+        automation.NextRunAt = now - 5;
+        await PersistAsync(db, automation);
+        var service = NewService(db);
+        var (scheduler, provider) = NewScheduler(db, service);
+        var inFlight = (System.Collections.Concurrent.ConcurrentDictionary<string, byte>)
+            typeof(AutomationScheduler)
+                .GetField("_inFlight", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .GetValue(scheduler)!;
+        inFlight.TryAdd(automation.Id, 0);
+
+        using (provider)
+        {
+            await InvokeTickAsync(scheduler);
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await db.AutomationRuns.CountAsync(), Is.Zero);
+            Assert.That(automation.NextRunAt, Is.EqualTo(now - 5));
+        }
+    }
+
+
 }
