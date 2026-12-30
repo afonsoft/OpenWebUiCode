@@ -38,6 +38,30 @@ public sealed class HierarchicalContextService(ConfigService? config = null)
     /// </summary>
     /// <param name="content">Conteúdo markdown da regra.</param>
     /// <returns>Padrões declarados ou lista vazia.</returns>
+    /// <summary>Consome uma linha de item da lista YAML <c>paths:</c>;
+    /// devolve true quando a linha foi tratada como parte da lista. Ao sair
+    /// da lista (linha sem '-'), marca <paramref name="inPathsList"/> como
+    /// false e devolve false para a linha ser reprocessada.</summary>
+    private static bool ConsumePathsListItem(
+        string trimmed, List<string> result, ref bool inPathsList)
+    {
+        if (!inPathsList)
+        {
+            return false;
+        }
+        if (trimmed.Length == 0)
+        {
+            return true;
+        }
+        if (trimmed.StartsWith('-'))
+        {
+            AddPattern(result, trimmed[1..].Trim());
+            return true;
+        }
+        inPathsList = false;
+        return false;
+    }
+
     public static IReadOnlyList<string> ParsePathScopes(string content)
     {
         var lines = content.Replace("\r\n", "\n").Split('\n');
@@ -57,20 +81,9 @@ public sealed class HierarchicalContextService(ConfigService? config = null)
                 break;
             }
 
-            if (inPathsList)
+            if (ConsumePathsListItem(trimmed, result, ref inPathsList))
             {
-                if (trimmed.Length == 0)
-                {
-                    continue;
-                }
-
-                if (trimmed.StartsWith('-'))
-                {
-                    AddPattern(result, trimmed[1..].Trim());
-                    continue;
-                }
-
-                inPathsList = false;
+                continue;
             }
 
             if (!trimmed.StartsWith("paths:", StringComparison.OrdinalIgnoreCase))
@@ -367,14 +380,10 @@ public sealed class HierarchicalContextService(ConfigService? config = null)
         }
     }
 
-    private static IEnumerable<string> HierarchicalInstructionFiles(string workspace, string fullPath)
+    /// <summary>Sobe a cadeia de diretórios a partir de <paramref name="start"/>
+    /// enquanto cada nível permanecer dentro da raiz confinada.</summary>
+    private static List<DirectoryInfo> WalkDirectoriesInside(string root, DirectoryInfo start)
     {
-        var root = Path.GetFullPath(workspace)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var isDirectory = Directory.Exists(fullPath);
-        var start = isDirectory
-            ? new DirectoryInfo(fullPath)
-            : new DirectoryInfo(Path.GetDirectoryName(fullPath) ?? root);
         var dirs = new List<DirectoryInfo>();
         for (var current = start;
              current is not null
@@ -384,6 +393,18 @@ public sealed class HierarchicalContextService(ConfigService? config = null)
         {
             dirs.Add(current);
         }
+        return dirs;
+    }
+
+    private static IEnumerable<string> HierarchicalInstructionFiles(string workspace, string fullPath)
+    {
+        var root = Path.GetFullPath(workspace)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var isDirectory = Directory.Exists(fullPath);
+        var start = isDirectory
+            ? new DirectoryInfo(fullPath)
+            : new DirectoryInfo(Path.GetDirectoryName(fullPath) ?? root);
+        var dirs = WalkDirectoriesInside(root, start);
 
         foreach (var dir in dirs)
         {
