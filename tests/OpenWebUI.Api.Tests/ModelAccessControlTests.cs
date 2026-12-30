@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Services;
@@ -8,7 +9,7 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ModelAccessControlTests
 {
-    private static readonly HashSet<string> NoGroups = [];
+    private static readonly FrozenSet<string> NoGroups = Enumerable.Empty<string>().ToFrozenSet();
 
     private static readonly User RegularUser = new()
     {
