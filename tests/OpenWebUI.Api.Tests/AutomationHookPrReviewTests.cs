@@ -1258,11 +1258,39 @@ public class AutomationHookPrReviewTests
         return (await created.Content.ReadFromJsonAsync<AutomationHookResponse>())!;
     }
 
+    /// <summary>Ref com path traversal (..) é adulteração estrutural rejeitada —
+    /// cobre o ramo IsSimpleRef do helper extraído (S3776 slice).</summary>
+    [Test]
+    public async Task PrReview_Fire_RefComPathTraversal_RejeitaSemCriarRun()
+    {
+        var auth = await SignUpAsync("R", $"r-{Guid.NewGuid():N}@prreview.local");
+        UseToken(auth.Token);
+        var hook = await CriarHookPrReviewAsync();
+        var payload = PullRequestPayload(headRef: "feature/../../etc");
+
+        var response = await FireRawAsync(hook.Url, payload,
+            [("X-GitHub-Event", "pull_request"), ("X-GitHub-Delivery", "pr-ref-traversal"),
+             ("X-Hub-Signature-256", Sign("segredo", payload))]);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity),
+            await response.Content.ReadAsStringAsync());
+        UseToken(auth.Token);
+        var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
+            $"/api/v1/hooks/{hook.Id}/deliveries");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(deliveries!.Single(d => d.DeliveryKey == "pr-ref-traversal").Status,
+                Is.EqualTo("rejected"));
+            Assert.That(deliveries!.Count(d => d.Status == "accepted"), Is.Zero);
+        }
+    }
+
     private static string PullRequestPayload(
         string action = "opened", string repo = "owner/repo", int number = 7,
         string headSha = "abcdef0123456789abcdef0123456789abcdef01",
         string baseSha = "0123456789abcdef0123456789abcdef01234567",
-        string[]? labels = null)
+        string[]? labels = null,
+        string headRef = "feature/parser", string baseRef = "main")
     {
         var labelsJson = string.Join(",", (labels ?? ["ready-for-review"])
             .Select(label => $"{{\"name\":\"{label}\"}}"));
@@ -1273,8 +1301,8 @@ public class AutomationHookPrReviewTests
           "pull_request": {
             "number": {{number}},
             "title": "Corrige parser",
-            "head": { "sha": "{{headSha}}", "ref": "feature/parser" },
-            "base": { "sha": "{{baseSha}}", "ref": "main" },
+            "head": { "sha": "{{headSha}}", "ref": "{{headRef}}" },
+            "base": { "sha": "{{baseSha}}", "ref": "{{baseRef}}" },
             "labels": [{{labelsJson}}]
           },
           "repository": { "full_name": "{{repo}}" }

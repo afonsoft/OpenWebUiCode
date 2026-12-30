@@ -795,6 +795,48 @@ public static class AutomationHookEndpoints
         string Status, PullRequestReviewMeta? Meta, string? Error,
         string? MetadataJson);
 
+    /// <summary>Valida SHAs/refs/labels do PR, o filtro de labels do hook e
+    /// o conflito estrutural com o signing secret; devolve o resultado aceito
+    /// com a metadata serializada quando tudo passa.</summary>
+    private static PrReviewParseResult ValidatePrReviewStructure(
+        JsonElement pr, string action, string repo, int number,
+        AutomationHook hook, string? signingSecret)
+    {
+        if (!TryString(pr, "head", out var headSha, "sha") || !IsHexSha(headSha)
+            || !TryString(pr, "base", out var baseSha, "sha") || !IsHexSha(baseSha))
+        {
+            return RejectedPr("head/base SHA ausente ou inválido.");
+        }
+        if (!TryString(pr, "head", out var headRef, "ref") || !IsSimpleRef(headRef)
+            || !TryString(pr, "base", out var baseRef, "ref") || !IsSimpleRef(baseRef))
+        {
+            return RejectedPr("head/base ref ausente ou inválida.");
+        }
+        if (!TryLabels(pr, out var labels, out var labelsError))
+        {
+            return RejectedPr(labelsError!);
+        }
+        var filter = ParseLabels(hook.LabelsJson) ?? [];
+        if (filter.Length > 0
+            && !labels.Any(l => filter.Contains(l, StringComparer.OrdinalIgnoreCase)))
+        {
+            return FilteredPr("PR não contém nenhuma label configurada.");
+        }
+
+        if (signingSecret is { Length: > 0 }
+            && (repo.Contains(signingSecret, StringComparison.Ordinal)
+                || number.ToString(CultureInfo.InvariantCulture)
+                    .Contains(signingSecret, StringComparison.Ordinal)))
+        {
+            return RejectedPr("metadata estrutural do PR conflita com a credencial de assinatura.");
+        }
+        var meta = new PullRequestReviewMeta(
+            action, repo, number, headSha, baseSha, headRef, baseRef, labels);
+        return new PrReviewParseResult(
+            DeliveryStatusAccepted, meta, null,
+            SerializePrReviewMeta(meta, hook, signingSecret));
+    }
+
     /// <summary>Extrai e valida metadata de <c>pull_request</c> sem tratar o payload como instrução.</summary>
     private static PrReviewParseResult ParsePullRequestReview(
         string raw, AutomationHook hook, string? signingSecret)
@@ -834,50 +876,21 @@ public static class AutomationHookEndpoints
             {
                 return RejectedPr("número do PR ausente, inválido ou divergente.");
             }
-            if (!TryString(pr, "head", out var headSha, "sha") || !IsHexSha(headSha)
-                || !TryString(pr, "base", out var baseSha, "sha") || !IsHexSha(baseSha))
-            {
-                return RejectedPr("head/base SHA ausente ou inválido.");
-            }
-            if (!TryString(pr, "head", out var headRef, "ref") || !IsSimpleRef(headRef)
-                || !TryString(pr, "base", out var baseRef, "ref") || !IsSimpleRef(baseRef))
-            {
-                return RejectedPr("head/base ref ausente ou inválida.");
-            }
-            if (!TryLabels(pr, out var labels, out var labelsError))
-            {
-                return RejectedPr(labelsError!);
-            }
-            var filter = ParseLabels(hook.LabelsJson) ?? [];
-            if (filter.Length > 0
-                && !labels.Any(l => filter.Contains(l, StringComparer.OrdinalIgnoreCase)))
-            {
-                return FilteredPr("PR não contém nenhuma label configurada.");
-            }
-
-            if (signingSecret is { Length: > 0 }
-                && (repo.Contains(signingSecret, StringComparison.Ordinal)
-                    || number.ToString(CultureInfo.InvariantCulture)
-                        .Contains(signingSecret, StringComparison.Ordinal)))
-            {
-                return RejectedPr("metadata estrutural do PR conflita com a credencial de assinatura.");
-            }
-            var meta = new PullRequestReviewMeta(
-                action, repo, number, headSha, baseSha, headRef, baseRef, labels);
-            return new PrReviewParseResult(
-                DeliveryStatusAccepted, meta, null,
-                SerializePrReviewMeta(meta, hook, signingSecret));
+            return ValidatePrReviewStructure(
+                pr, action, repo, number, hook, signingSecret);
         }
         catch (JsonException)
         {
             return RejectedPr("payload pull_request malformado.");
         }
 
-        static PrReviewParseResult RejectedPr(string error) =>
-            new(DeliveryStatusRejected, null, error, null);
-        static PrReviewParseResult FilteredPr(string reason) =>
-            new(DeliveryStatusFiltered, null, reason, null);
     }
+
+    private static PrReviewParseResult RejectedPr(string error) =>
+        new(DeliveryStatusRejected, null, error, null);
+
+    private static PrReviewParseResult FilteredPr(string reason) =>
+        new(DeliveryStatusFiltered, null, reason, null);
 
     /// <summary>Extrai string obrigatória de objeto/propriedade aninhada simples.</summary>
     private static bool TryString(
@@ -1054,16 +1067,14 @@ public static class AutomationHookEndpoints
         string? DeliveryKey, string? EventType, string? SecurityWarning,
         string? IdempotencyKey = null, string? PayloadMetaJson = null);
 
-    /// <summary>Monta a mensagem + a run do hook (persona vira system),
-    /// persiste tudo, grava a delivery "accepted" e enfileira.</summary>
-    private static async Task<IResult> EnqueueHookRunAsync(
-        HookFireDeps deps, AppDbContext db, HookRunRequest req,
-        CancellationToken ct)
+    /// <summary>Resolve os agentes canônicos da pipeline pr-review e grava a
+    /// delivery failed quando algum está indisponível.</summary>
+    private static async Task<(AgentDefinition? Review, AgentDefinition? Security, IResult? Error)>
+        ResolvePrReviewAgentsAsync(
+            HookFireDeps deps, AppDbContext db, AutomationHook hook, bool isPrReview,
+            string? deliveryKey, string? eventType, string? securityWarning,
+            string? idempotencyKey, string? payloadMetaJson, CancellationToken ct)
     {
-        var (hook, content, model, deliveryKey, eventType, securityWarning,
-            idempotencyKey, payloadMetaJson) = req;
-        var isPrReview = string.Equals(
-            hook.Pipeline, PrReviewPipelineName, StringComparison.OrdinalIgnoreCase);
         var reviewAgent = isPrReview
             ? deps.Agents.FindBuiltin("review-orchestrator")
             : null;
@@ -1073,10 +1084,10 @@ public static class AutomationHookEndpoints
                 hook, deliveryKey, eventType, DeliveryStatusFailed, null,
                 "agente canônico review-orchestrator indisponível",
                 securityWarning, idempotencyKey, payloadMetaJson), ct);
-            return Results.UnprocessableEntity(new
+            return (null, null, Results.UnprocessableEntity(new
             {
                 detail = "agente canônico review-orchestrator indisponível.",
-            });
+            }));
         }
         var securityAgent = isPrReview && hook.SecurityReview
             ? deps.Agents.FindBuiltin("security-review-orchestrator")
@@ -1087,10 +1098,30 @@ public static class AutomationHookEndpoints
                 hook, deliveryKey, eventType, DeliveryStatusFailed, null,
                 "agente canônico security-review-orchestrator indisponível",
                 securityWarning, idempotencyKey, payloadMetaJson), ct);
-            return Results.UnprocessableEntity(new
+            return (null, null, Results.UnprocessableEntity(new
             {
                 detail = "agente canônico security-review-orchestrator indisponível.",
-            });
+            }));
+        }
+        return (reviewAgent, securityAgent, null);
+    }
+
+    /// <summary>Monta a mensagem + a run do hook (persona vira system),
+    /// persiste tudo, grava a delivery "accepted" e enfileira.</summary>
+    private static async Task<IResult> EnqueueHookRunAsync(
+        HookFireDeps deps, AppDbContext db, HookRunRequest req,
+        CancellationToken ct)
+    {
+        var (hook, content, model, deliveryKey, eventType, securityWarning,
+            idempotencyKey, payloadMetaJson) = req;
+        var isPrReview = string.Equals(
+            hook.Pipeline, PrReviewPipelineName, StringComparison.OrdinalIgnoreCase);
+        var (reviewAgent, securityAgent, agentError) = await ResolvePrReviewAgentsAsync(
+            deps, db, hook, isPrReview, deliveryKey, eventType,
+            securityWarning, idempotencyKey, payloadMetaJson, ct);
+        if (agentError is not null)
+        {
+            return agentError;
         }
         if (hook.AgentMode is { Length: > 0 } mode)
         {
