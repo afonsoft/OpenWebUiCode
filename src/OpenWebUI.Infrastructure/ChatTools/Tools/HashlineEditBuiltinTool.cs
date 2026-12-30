@@ -224,26 +224,37 @@ public sealed class HashlineEditBuiltinTool(
             {
                 return (null, $"Operação {order}: use 'before' ou 'after', nunca os dois.");
             }
-            var needsRange = op is ReplaceOperation or DeleteOperation or MoveOperation;
-            if (needsRange && (!start.HasValue || !end.HasValue))
+            var shapeError = ValidateOperationShape(op, start, end, before, after, text, order);
+            if (shapeError is not null)
             {
-                return (null, $"Operação {order}: '{op}' exige start/end.");
-            }
-            if (!needsRange && (start.HasValue || end.HasValue))
-            {
-                return (null, $"Operação {order}: '{op}' não aceita start/end.");
-            }
-            if (op is InsertOperation or MoveOperation && !before.HasValue && !after.HasValue)
-            {
-                return (null, $"Operação {order}: '{op}' exige before ou after.");
-            }
-            if (op is ReplaceOperation or InsertOperation && text is null)
-            {
-                return (null, $"Operação {order}: '{op}' exige text.");
+                return (null, shapeError);
             }
             operations.Add(new Operation(op, start, end, before, after, text, order));
         }
         return (operations, null);
+    }
+
+    private static string? ValidateOperationShape(
+        string op, int? start, int? end, int? before, int? after, string? text, int order)
+    {
+        var needsRange = op is ReplaceOperation or DeleteOperation or MoveOperation;
+        if (needsRange && (!start.HasValue || !end.HasValue))
+        {
+            return $"Operação {order}: '{op}' exige start/end.";
+        }
+        if (!needsRange && (start.HasValue || end.HasValue))
+        {
+            return $"Operação {order}: '{op}' não aceita start/end.";
+        }
+        if (op is InsertOperation or MoveOperation && !before.HasValue && !after.HasValue)
+        {
+            return $"Operação {order}: '{op}' exige before ou after.";
+        }
+        if (op is ReplaceOperation or InsertOperation && text is null)
+        {
+            return $"Operação {order}: '{op}' exige text.";
+        }
+        return null;
     }
 
     /// <summary>
@@ -296,17 +307,10 @@ public sealed class HashlineEditBuiltinTool(
             }
         }
 
-        foreach (var range in ranges)
+        var rangeError = FindRangeConflict(ranges);
+        if (rangeError is not null)
         {
-            if (range.Start > range.End)
-            {
-                return (null, $"Operação {range.Order}: start deve ser <= end.");
-            }
-            if (ranges.Any(other => other.Order != range.Order
-                && range.Start <= other.End && other.Start <= range.End))
-            {
-                return (null, $"Operação {range.Order}: intervalo {range.Start}-{range.End} sobrepõe outra operação.");
-            }
+            return (null, rangeError);
         }
 
         foreach (var op in operations)
@@ -383,6 +387,24 @@ public sealed class HashlineEditBuiltinTool(
     /// <summary>
     /// Valida intervalo.
     /// </summary>
+    private static string? FindRangeConflict(
+        IReadOnlyList<(int Start, int End, int Order)> ranges)
+    {
+        foreach (var range in ranges)
+        {
+            if (range.Start > range.End)
+            {
+                return $"Operação {range.Order}: start deve ser <= end.";
+            }
+            if (ranges.Any(other => other.Order != range.Order
+                && range.Start <= other.End && other.Start <= range.End))
+            {
+                return $"Operação {range.Order}: intervalo {range.Start}-{range.End} sobrepõe outra operação.";
+            }
+        }
+        return null;
+    }
+
     private static bool ValidateRange(Operation op, int lineCount, out string? error)
     {
         error = null;
