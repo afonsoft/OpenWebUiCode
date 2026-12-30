@@ -14,7 +14,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// resolução tenta a cadeia do usuário primeiro, depois a global, e por
 /// fim cai no modelo do chat (comportamento original).
 /// </summary>
-public sealed class ModelRoleResolver(
+public sealed partial class ModelRoleResolver(
     AppDbContext db,
     ConfigService config,
     Func<CancellationToken, Task<List<Application.Contracts.ModelInfo>>> listModels,
@@ -63,7 +63,7 @@ public sealed class ModelRoleResolver(
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex, "Falha ao listar modelos para resolver papel {Role}.", role);
+            LogListModelsFailure(logger, ex, role);
             return fallbackModel;
         }
         var known = catalog.Select(m => m.Id)
@@ -105,7 +105,7 @@ public sealed class ModelRoleResolver(
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex, "Falha ao listar modelos para resolver papel {Role}.", role);
+            LogListModelsFailure(logger, ex, role);
             catalog = [];
         }
         var known = catalog.Select(m => m.Id)
@@ -123,6 +123,12 @@ public sealed class ModelRoleResolver(
         }
         return null;
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Falha ao listar modelos para resolver papel {Role}.")]
+    private static partial void LogListModelsFailure(
+        ILogger logger, Exception exception, string role);
 
     /// <summary>Lê <c>modelRoles</c> do <c>SettingsJson</c> do usuário.</summary>
     public async Task<Dictionary<string, List<string>>> GetRolesAsync(

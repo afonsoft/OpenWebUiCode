@@ -70,6 +70,24 @@ public class ModelRolesTests
     }
 
     [Test]
+    public async Task Resolve_CatalogoFalha_CaiNoFallback()
+    {
+        await using var db = NewDb();
+        db.Users.Add(NewUser("u1",
+            """{"modelRoles":{"tasks":["tiny"]}}"""));
+        await db.SaveChangesAsync();
+        var roles = new ModelRoleResolver(db,
+            new ConfigService(db, TestCache.Create()),
+            _ => throw new InvalidOperationException("catálogo indisponível"),
+            NullLogger<ModelRoleResolver>.Instance);
+
+        var resolved = await roles.ResolveAsync(
+            "tasks", "u1", "chat-model", CancellationToken.None);
+
+        Assert.That(resolved, Is.EqualTo("chat-model"));
+    }
+
+    [Test]
     public async Task Resolve_ChainComoStringUnica_MantemCompatibilidade()
     {
         await using var db = NewDb();
