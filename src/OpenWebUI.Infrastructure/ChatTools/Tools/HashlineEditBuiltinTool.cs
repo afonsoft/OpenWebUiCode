@@ -60,6 +60,42 @@ public sealed class HashlineEditBuiltinTool(
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
     /// </summary>
+    private (string? Full, string? Rel, string? Error) ValidateTarget(
+        string path, BuiltinToolContext context)
+    {
+        if (ReferenceService.TrySplitRef(path, out _, out _))
+        {
+            return (null, null, "ref:// é somente-leitura — edição negada.");
+        }
+
+        var full = WorkspaceFiles.ResolveInsideOrExternal(
+            context.WorkspacePath, path, external, context.RunId, out var error);
+        if (full is null)
+        {
+            return (null, null, error);
+        }
+        var rel = WorkspaceFiles.RelativeOf(context.WorkspacePath, full);
+        if (SecretPathGuard.IsSecretPath(rel))
+        {
+            return (null, null, SecretPathGuard.BlockMessage(rel));
+        }
+        if (!File.Exists(full))
+        {
+            return (null, null, $"Arquivo '{path}' não existe — use file_write para criar.");
+        }
+        if (new FileInfo(full).Length > WorkspaceFiles.MaxFileBytes)
+        {
+            return (null, null,
+                $"Arquivo '{path}' excede {WorkspaceFiles.MaxFileBytes / 1024}KB — edição hashline negada.");
+        }
+        if (WorkspaceFiles.LooksBinary(full))
+        {
+            return (null, null, $"Arquivo '{path}' parece binário — edição negada.");
+        }
+
+        return (full, rel, null);
+    }
+
     public async Task<BuiltinToolResult> ExecuteAsync(
         JsonElement args, BuiltinToolContext context, CancellationToken ct)
     {
@@ -72,37 +108,14 @@ public sealed class HashlineEditBuiltinTool(
             return new BuiltinToolResult(
                 "Parâmetros 'path', 'snapshot' e 'operations' são obrigatórios.");
         }
-        if (ReferenceService.TrySplitRef(path, out _, out _))
+
+        var (full, rel, targetError) = ValidateTarget(path, context);
+        if (targetError is not null)
         {
-            return new BuiltinToolResult("ref:// é somente-leitura — edição negada.");
+            return new BuiltinToolResult(targetError);
         }
 
-        var full = WorkspaceFiles.ResolveInsideOrExternal(
-            context.WorkspacePath, path, external, context.RunId, out var error);
-        if (full is null)
-        {
-            return new BuiltinToolResult(error);
-        }
-        var rel = WorkspaceFiles.RelativeOf(context.WorkspacePath, full);
-        if (SecretPathGuard.IsSecretPath(rel))
-        {
-            return new BuiltinToolResult(SecretPathGuard.BlockMessage(rel));
-        }
-        if (!File.Exists(full))
-        {
-            return new BuiltinToolResult($"Arquivo '{path}' não existe — use file_write para criar.");
-        }
-        if (new FileInfo(full).Length > WorkspaceFiles.MaxFileBytes)
-        {
-            return new BuiltinToolResult(
-                $"Arquivo '{path}' excede {WorkspaceFiles.MaxFileBytes / 1024}KB — edição hashline negada.");
-        }
-        if (WorkspaceFiles.LooksBinary(full))
-        {
-            return new BuiltinToolResult($"Arquivo '{path}' parece binário — edição negada.");
-        }
-
-        var oldText = await File.ReadAllTextAsync(full, ct);
+        var oldText = await File.ReadAllTextAsync(full!, ct);
         var currentSnapshot = HashlineSnapshot.Compute(oldText);
         if (!HashlineSnapshot.Matches(snapshot, currentSnapshot))
         {
@@ -124,9 +137,9 @@ public sealed class HashlineEditBuiltinTool(
             return new BuiltinToolResult(applyError);
         }
 
-        await File.WriteAllTextAsync(full, newText!, ct);
+        await File.WriteAllTextAsync(full!, newText!, ct);
         var newSnapshot = HashlineSnapshot.Compute(newText!);
-        var diff = UnifiedDiff.Compute(rel, oldText, newText!);
+        var diff = UnifiedDiff.Compute(rel!, oldText, newText!);
         var text = $"Arquivo '{rel}' editado (+{diff.Added}/-{diff.Removed} linhas); match_strategy=hashline.";
         if (diff.Text.Length > 0)
         {
@@ -134,14 +147,14 @@ public sealed class HashlineEditBuiltinTool(
         }
 
         var formatWarning = formatHook is null ? null : await formatHook.RunForUserAsync(
-            context.UserId, context.WorkspacePath, [rel], ct, context.ChatId);
+            context.UserId, context.WorkspacePath, [rel!], ct, context.ChatId);
         if (formatWarning is not null)
         {
             text += $"\n[format] {formatWarning}";
         }
 
         (string Text, object Details)? lspFeedback = lsp is null ? null : await PostEditLspDiagnostics.CollectAsync(
-            lsp, context.WorkspacePath, [full], ct);
+            lsp, context.WorkspacePath, [full!], ct);
         if (!string.IsNullOrEmpty(lspFeedback?.Text))
         {
             text += "\n" + lspFeedback.Value.Text;
