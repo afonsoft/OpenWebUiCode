@@ -73,6 +73,60 @@ public sealed class ShellExecBuiltinTool(
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Exec;
 
+    /// <summary>Parse e validação dos parâmetros de shell (persistent/session/
+    /// reset/background/wait_for) com as regras cruzadas — jobs duráveis sem
+    /// session/reset e session/reset exigindo persistent. Devolve o erro
+    /// tipado ou os valores já validados.</summary>
+    private static (BuiltinToolResult? Error, bool Persistent, string SessionName,
+            bool Reset, bool Background, string? WaitFor) ParseShellParams(JsonElement args)
+    {
+        var hasPersistent = args.TryGetProperty("persistent", out var persistentEl);
+        if (hasPersistent && persistentEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return (new BuiltinToolResult("Parâmetro 'persistent' inválido: esperado boolean."), false, string.Empty, false, false, null);
+        }
+        var persistent = !hasPersistent || persistentEl.ValueKind is JsonValueKind.True;
+        var hasSession = args.TryGetProperty("session", out var sessionEl);
+        if (hasSession && sessionEl.ValueKind != JsonValueKind.String)
+        {
+            return (new BuiltinToolResult("Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-]."), false, string.Empty, false, false, null);
+        }
+        var sessionName = hasSession
+            ? sessionEl.GetString() ?? string.Empty
+            : "default";
+        var hasReset = args.TryGetProperty("reset", out var resetEl);
+        if (hasReset && resetEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return (new BuiltinToolResult("Parâmetro 'reset' inválido: esperado boolean."), false, string.Empty, false, false, null);
+        }
+        var reset = hasReset && resetEl.ValueKind is JsonValueKind.True;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(
+                sessionName, "^[A-Za-z0-9._-]{1,64}$",
+                System.Text.RegularExpressions.RegexOptions.None, RegexDefaults.MatchTimeout))
+        {
+            return (new BuiltinToolResult("Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-]."), false, string.Empty, false, false, null);
+        }
+
+        var background = args.TryGetProperty("background", out var b)
+            && b.ValueKind is JsonValueKind.True;
+        // SPEC-20261124-devin-parity-batch2 RF-001 (Devin wait_for):
+        // comando sobe como job e a call volta no primeiro match de
+        // readiness — servidor/dev-server fica pronto antes do próximo
+        // passo em vez de dormir um tempo chutado.
+        var waitFor = args.TryGetProperty("wait_for", out var w)
+            && w.ValueKind == JsonValueKind.String
+            ? w.GetString() : null;
+        if ((background || !string.IsNullOrEmpty(waitFor)) && (hasSession || hasReset))
+        {
+            return (new BuiltinToolResult("Parâmetros 'session'/'reset' não se aplicam a background/wait_for; use jobs duráveis sem esses parâmetros."), false, string.Empty, false, false, null);
+        }
+        if (!persistent && (hasSession || hasReset))
+        {
+            return (new BuiltinToolResult("Parâmetros 'session'/'reset' exigem persistent=true."), false, string.Empty, false, false, null);
+        }
+        return (null, persistent, sessionName, reset, background, waitFor);
+    }
+
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
     /// </summary>
@@ -121,58 +175,13 @@ public sealed class ShellExecBuiltinTool(
             return branchRefuse;
         }
 
-        var hasPersistent = args.TryGetProperty("persistent", out var persistentEl);
-        if (hasPersistent && persistentEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        var (paramError, persistent, sessionName, reset, background, waitFor) =
+            ParseShellParams(args);
+        if (paramError is not null)
         {
-            return new BuiltinToolResult(
-                "Parâmetro 'persistent' inválido: esperado boolean.");
+            return paramError;
         }
-        var persistent = !hasPersistent || persistentEl.ValueKind is JsonValueKind.True;
-        var hasSession = args.TryGetProperty("session", out var sessionEl);
-        if (hasSession && sessionEl.ValueKind != JsonValueKind.String)
-        {
-            return new BuiltinToolResult(
-                "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");
-        }
-        var sessionName = hasSession
-            ? sessionEl.GetString() ?? string.Empty
-            : "default";
-        var hasReset = args.TryGetProperty("reset", out var resetEl);
-        if (hasReset && resetEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-        {
-            return new BuiltinToolResult(
-                "Parâmetro 'reset' inválido: esperado boolean.");
-        }
-        var reset = hasReset && resetEl.ValueKind is JsonValueKind.True;
-        if (!System.Text.RegularExpressions.Regex.IsMatch(
-                sessionName, "^[A-Za-z0-9._-]{1,64}$",
-                System.Text.RegularExpressions.RegexOptions.None, RegexDefaults.MatchTimeout))
-        {
-            return new BuiltinToolResult(
-                "Parâmetro 'session' inválido: use até 64 caracteres [A-Za-z0-9._-].");
-        }
-
-        var background = args.TryGetProperty("background", out var b)
-            && b.ValueKind is JsonValueKind.True;
         var timeout = ResolveTimeout(args);
-
-        // SPEC-20261124-devin-parity-batch2 RF-001 (Devin wait_for):
-        // comando sobe como job e a call volta no primeiro match de
-        // readiness — servidor/dev-server fica pronto antes do próximo
-        // passo em vez de dormir um tempo chutado.
-        var waitFor = args.TryGetProperty("wait_for", out var w)
-            && w.ValueKind == JsonValueKind.String
-            ? w.GetString() : null;
-        if ((background || !string.IsNullOrEmpty(waitFor)) && (hasSession || hasReset))
-        {
-            return new BuiltinToolResult(
-                "Parâmetros 'session'/'reset' não se aplicam a background/wait_for; use jobs duráveis sem esses parâmetros.");
-        }
-        if (!persistent && (hasSession || hasReset))
-        {
-            return new BuiltinToolResult(
-                "Parâmetros 'session'/'reset' exigem persistent=true.");
-        }
         // SPEC-20261210-token-optimization: rewrite fica depois de todos os
         // gates de risco/aprovação e antes de qualquer spawn de shell. O
         // comando original continua sendo a fonte das políticas acima; o RTK

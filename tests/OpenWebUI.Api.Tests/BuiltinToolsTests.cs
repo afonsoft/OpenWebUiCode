@@ -455,6 +455,32 @@ public class BuiltinToolsTests
         }
     }
 
+    /// <summary>Covers validação cruzada dos parâmetros de shell extraída
+    /// para ParseShellParams: boolean inválido, session com caracteres
+    /// inválidos e session/reset exigindo persistent=true.</summary>
+    [Test]
+    public async Task ShellExec_ParametrosDeSessaoInvalidos_SaoRejeitadosComMensagemClara()
+    {
+        var tool = new ShellExecBuiltinTool(NewJobService());
+
+        var persistentInvalido = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo x\",\"persistent\":\"yes\"}"), Ctx(), default);
+        var sessionInvalida = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo x\",\"session\":\"com espaço!\"}"), Ctx(), default);
+        var sessionSemPersistent = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo x\",\"persistent\":false,\"session\":\"s1\"}"), Ctx(), default);
+        var backgroundComSession = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo x\",\"background\":true,\"session\":\"s1\"}"), Ctx(), default);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(persistentInvalido.Text, Does.Contain("'persistent' inválido"));
+            Assert.That(sessionInvalida.Text, Does.Contain("'session' inválido"));
+            Assert.That(sessionSemPersistent.Text, Does.Contain("exigem persistent=true"));
+            Assert.That(backgroundComSession.Text, Does.Contain("não se aplicam a background"));
+        }
+    }
+
     [Test]
     public async Task ShellExec_ComandoInexistenteSugereInstalarTool()
     {
@@ -4265,7 +4291,7 @@ public class BuiltinToolsTests
 
         var tool = new RunResultBuiltinTool(NewDb(), wt, _fakeDispatcher);
         var res = await tool.ExecuteAsync(
-            Args("""{"run_id":"r-wt4"}"""), Ctx(), default);
+            Args("""{"run_id":"r-wt4"}"""), Ctx(), CancellationToken.None);
 
         Assert.That(res.Text, Does.Contain("worktree"), res.Text);
         var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
@@ -4284,7 +4310,7 @@ public class BuiltinToolsTests
 
         var tool = new RunResultBuiltinTool(NewDb(), wt, _fakeDispatcher);
         var res = await tool.ExecuteAsync(
-            Args("""{"run_id":"r-wt-commit-result"}"""), Ctx(), default);
+            Args("""{"run_id":"r-wt-commit-result"}"""), Ctx(), CancellationToken.None);
 
         var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
             JsonSerializer.Serialize(res.Result))!;
@@ -4307,12 +4333,12 @@ public class BuiltinToolsTests
         var tool = new MemorySaveBuiltinTool(NewDb(), Repos());
         var r1 = await tool.ExecuteAsync(
             Args("""{"title":"test-cmd","content":"dotnet test t/"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(r1.Text, Does.Contain("global"));
 
         await tool.ExecuteAsync(
             Args("""{"title":"test-cmd","content":"novo comando"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         using var db = NewDb();
         var rows = db.AgentMemories.Where(m => m.UserId == "u1").ToList();
         using (Assert.EnterMultipleScope())
