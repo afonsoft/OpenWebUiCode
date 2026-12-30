@@ -161,23 +161,10 @@ public sealed class RunResultBuiltinTool(
             {
                 return LegacyResult(current, hasChanges, reviewHint);
             }
-            if (current.Status is ChatRunStatus.Queued or ChatRunStatus.Running or ChatRunStatus.Paused)
+            if (ResultForNonCompleted(initial, current, hasChanges,
+                    contract.RetryOf is null, contract.Mode) is { } early)
             {
-                var runningPayload = Payload(initial, current, hasChanges,
-                    null, contract.RetryOf is null ? "pending" : "correcting",
-                    null, contract.Mode);
-                return new BuiltinToolResult(
-                    $"Run ainda '{current.Status}' — chame builtin_run_result novamente mais tarde.",
-                    runningPayload);
-            }
-            if (current.Status != ChatRunStatus.Completed)
-            {
-                var failedPayload = Payload(initial, current, hasChanges,
-                    null, "unavailable", current.Error, contract.Mode);
-                return new BuiltinToolResult(
-                    $"Run terminou como '{current.Status}'"
-                        + (current.Error is { } e ? $": {Truncate(e, 500)}" : string.Empty),
-                    failedPayload);
+                return early;
             }
 
             var validation = StructuredOutput.Validate(
@@ -210,21 +197,8 @@ public sealed class RunResultBuiltinTool(
                 }
             }
 
-            var invalidPayload = Payload(initial, current, hasChanges,
-                null, "invalid", validation.Error, contract.Mode);
-            string invalidText;
-            if (contract.Mode == StructuredOutput.Strict)
-            {
-                invalidText = $"Structured output validation failed: {validation.Error}";
-            }
-            else
-            {
-                AddOutputAccounting(invalidPayload, firstInvalidOutput);
-                invalidText = $"{Truncate(firstInvalidOutput, MaxResultChars)}\n\n"
-                    + $"⚠️ structured output validation failed: {validation.Error}";
-            }
-
-            return new BuiltinToolResult(invalidText + reviewHint, invalidPayload);
+            return InvalidOutcome(initial, current, hasChanges, reviewHint,
+                validation.Error!, firstInvalidOutput, contract.Mode);
         }
 
         var fallback = Payload(initial, current, hasChanges,
@@ -232,6 +206,58 @@ public sealed class RunResultBuiltinTool(
         return new BuiltinToolResult(
             $"Structured output validation failed: {firstValidationError}",
             fallback);
+    }
+
+    /// <summary>Resultado para run ainda não concluída: pendente/corrigindo
+    /// quando em execução e indisponível quando terminou sem sucesso.
+    /// Devolve null quando a run está Completed e segue para validação.</summary>
+    private static BuiltinToolResult? ResultForNonCompleted(
+        RunSnapshot initial, RunSnapshot current, bool hasChanges,
+        bool isFirstAttempt, string mode)
+    {
+        if (current.Status is ChatRunStatus.Queued or ChatRunStatus.Running or ChatRunStatus.Paused)
+        {
+            var runningPayload = Payload(initial, current, hasChanges,
+                null, isFirstAttempt ? "pending" : "correcting", null, mode);
+            return new BuiltinToolResult(
+                $"Run ainda '{current.Status}' — chame builtin_run_result novamente mais tarde.",
+                runningPayload);
+        }
+        if (current.Status != ChatRunStatus.Completed)
+        {
+            var failedPayload = Payload(initial, current, hasChanges,
+                null, "unavailable", current.Error, mode);
+            return new BuiltinToolResult(
+                $"Run terminou como '{current.Status}'"
+                    + (current.Error is { } e ? $": {Truncate(e, 500)}" : string.Empty),
+                failedPayload);
+        }
+        return null;
+    }
+
+    /// <summary>Resultado de output inválido: strict devolve só o erro de
+    /// validação; permissive devolve o conteúdo truncado com aviso e
+    /// contabilidade de cap.</summary>
+    private static BuiltinToolResult InvalidOutcome(
+        RunSnapshot initial, RunSnapshot current, bool hasChanges,
+        string reviewHint, string validationError,
+        string firstInvalidOutput, string mode)
+    {
+        var invalidPayload = Payload(initial, current, hasChanges,
+            null, "invalid", validationError, mode);
+        string invalidText;
+        if (mode == StructuredOutput.Strict)
+        {
+            invalidText = $"Structured output validation failed: {validationError}";
+        }
+        else
+        {
+            AddOutputAccounting(invalidPayload, firstInvalidOutput);
+            invalidText = $"{Truncate(firstInvalidOutput, MaxResultChars)}\n\n"
+                + $"⚠️ structured output validation failed: {validationError}";
+        }
+
+        return new BuiltinToolResult(invalidText + reviewHint, invalidPayload);
     }
 
     /// <summary>
