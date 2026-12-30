@@ -11,7 +11,7 @@ namespace OpenWebUI.Infrastructure.Runs;
 /// estruturado. Estado em memória por instância do escopo da run —
 /// best-effort, nunca lança.
 /// </summary>
-public sealed class TelemetryObserver(ILogger<TelemetryObserver> logger)
+public sealed partial class TelemetryObserver(ILogger<TelemetryObserver> logger)
     : IAgentRunObserver
 {
     private int _steps;
@@ -28,9 +28,7 @@ public sealed class TelemetryObserver(ILogger<TelemetryObserver> logger)
             switch (e.Type)
             {
                 case "run.started":
-                    logger.LogInformation(
-                        "run.telemetry started run={RunId} chat={ChatId} user={UserId}",
-                        e.RunId, e.ChatId, e.UserId);
+                    LogRunStarted(logger, e.RunId, e.ChatId, e.UserId);
                     break;
                 case "step_started":
                     _steps++;
@@ -47,25 +45,46 @@ public sealed class TelemetryObserver(ILogger<TelemetryObserver> logger)
                     if (TryGet(e.PayloadJson, "callId", out var doneId)
                         && _toolStartedAt.Remove(doneId!, out var startedAt))
                     {
-                        logger.LogInformation(
-                            "run.telemetry tool_latency run={RunId} call={CallId} ms={Ms}",
-                            e.RunId, doneId,
+                        LogToolLatency(
+                            logger, e.RunId, doneId!,
                             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - startedAt);
                     }
                     break;
                 case "run.completed" or "run.failed" or "run.stopped":
-                    logger.LogInformation(
-                        "run.telemetry finished run={RunId} type={Type} steps={Steps} tools={Tools}",
-                        e.RunId, e.Type, _steps, _toolCalls);
+                    LogRunFinished(logger, e.RunId, e.Type, _steps, _toolCalls);
                     break;
             }
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex, "TelemetryObserver ignorou evento {Type}.", e.Type);
+            LogEventIgnored(logger, ex, e.Type);
         }
         return Task.CompletedTask;
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "run.telemetry started run={RunId} chat={ChatId} user={UserId}")]
+    private static partial void LogRunStarted(
+        ILogger logger, string runId, string? chatId, string? userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "run.telemetry tool_latency run={RunId} call={CallId} ms={Ms}")]
+    private static partial void LogToolLatency(
+        ILogger logger, string runId, string callId, long ms);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "run.telemetry finished run={RunId} type={Type} steps={Steps} tools={Tools}")]
+    private static partial void LogRunFinished(
+        ILogger logger, string runId, string type, int steps, int tools);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "TelemetryObserver ignorou evento {Type}.")]
+    private static partial void LogEventIgnored(
+        ILogger logger, Exception exception, string type);
 
     /// <summary>
     /// Tenta executar get e indica se a operação foi bem-sucedida.
