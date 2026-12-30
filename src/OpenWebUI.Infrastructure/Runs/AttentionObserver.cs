@@ -16,10 +16,16 @@ namespace OpenWebUI.Infrastructure.Runs;
 /// Usa um scope independente: salvar no <see cref="AppDbContext"/>
 /// compartilhado da run flusharia estado intermediário por acidente.
 /// </summary>
-public sealed class AttentionObserver(
+public sealed partial class AttentionObserver(
     IServiceScopeFactory scopes,
     ILogger<AttentionObserver> logger) : IAgentRunObserver
 {
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "attention {Kind} levantado para run {RunId}.")]
+    private static partial void LogAttentionRaised(
+        ILogger logger, string kind, string runId);
+
     /// <summary>
     /// Processa um evento da execução de forma assíncrona.
     /// </summary>
@@ -45,7 +51,6 @@ public sealed class AttentionObserver(
 
         await AttentionService.RaiseAsync(
             db, e.UserId, $"run:{e.RunId}", kind, title, e.ChatId, ct);
-        logger.LogDebug("attention {Kind} levantado para run {RunId}.",
-            kind, e.RunId);
+        LogAttentionRaised(logger, kind, e.RunId);
     }
 }

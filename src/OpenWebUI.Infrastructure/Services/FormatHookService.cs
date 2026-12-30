@@ -16,7 +16,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// (exit≠0, timeout, spawn) NUNCA quebra a tool — vira texto de warning
 /// que o chamador anexa ao tool_result.
 /// </summary>
-public sealed class FormatHookService(
+public sealed partial class FormatHookService(
     WorkspaceRepoService repos,
     IConfiguration configuration,
     ILogger<FormatHookService> logger,
@@ -204,9 +204,8 @@ public sealed class FormatHookService(
 
             var (outText, errText) = (await stdout, await stderr);
             // RF-003: {formatter, files, exit, durationMs} no run log.
-            logger.LogDebug(
-                "format hook {Formatter} files={Files} exit={Exit} ms={Ms}",
-                entry.Name, fileCount, process.ExitCode, sw.ElapsedMilliseconds);
+            LogFormatHookCompleted(
+                logger, entry.Name, fileCount, process.ExitCode, sw.ElapsedMilliseconds);
             if (process.ExitCode == 0)
             {
                 return null;
@@ -231,6 +230,12 @@ public sealed class FormatHookService(
         new((configuration["Format:Disabled"] ?? "")
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             StringComparer.OrdinalIgnoreCase);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "format hook {Formatter} files={Files} exit={Exit} ms={Ms}")]
+    private static partial void LogFormatHookCompleted(
+        ILogger logger, string formatter, int files, int exit, long ms);
 
     /// <summary>Detecção real de binário via `command -v` (POSIX).</summary>
     private static async Task<bool> DefaultBinaryProbe(
