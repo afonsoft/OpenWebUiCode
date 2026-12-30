@@ -371,7 +371,8 @@ public class RunCoverageTests
 
         var run = await EnfileirarAsync(chat.Id, "oi", model: "pipeline:naoexiste");
         var final = await AguardarFinalAsync(chat.Id, run.Id);
-        Assert.That(final.Status, Is.EqualTo("completed"));
+        Assert.That(final.Status, Is.EqualTo("completed"),
+            "pipe inexistente deve encerrar a run sem travar o executor");
 
         // O erro sai no stream de attach (replay do backlog).
         using var response = await _client.GetAsync(

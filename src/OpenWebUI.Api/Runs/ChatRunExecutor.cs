@@ -54,12 +54,30 @@ public sealed record ChatRunLifecycleDeps(
     BudgetPolicyService Budgets, LifecycleHookService Hooks,
     SmartPermissionClassifier SmartJudge, RunArtifactService Artifacts);
 
-public sealed class ChatRunExecutor(
+public sealed partial class ChatRunExecutor(
     ChatRunPipelineDeps pipeline,
     ChatRunToolsDeps tools,
     ChatRunLifecycleDeps lifecycle,
     ILogger<ChatRunExecutor> logger)
 {
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Run {RunId}: model={Model}, tools={ToolCount}, mensagens={MessageCount}, chat={ChatId}.")]
+    private static partial void LogRunStart(
+        ILogger logger, string runId, string model, int toolCount, int messageCount, string chatId);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Run {RunId} concluída em {Elapsed}ms: {Chars} chars, {ToolMessages} msgs de tool.")]
+    private static partial void LogRunCompleted(
+        ILogger logger, string runId, long elapsed, int chars, int toolMessages);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Run {RunId}: tool call {Name} ({Id}), args {Chars} chars.")]
+    private static partial void LogRunToolCall(
+        ILogger logger, string runId, string name, string id, int chars);
+
     private readonly AppDbContext db = pipeline.Db;
     private readonly ConfigService config = pipeline.Config;
     private readonly ProviderService providers = pipeline.Providers;
@@ -496,9 +514,8 @@ public sealed class ChatRunExecutor(
 
         var runTools = await LoadRunToolsAsync(run, request, user, ct);
         await PublishPhaseAsync(run, "connecting_model", null);
-        logger.LogInformation(
-            "Run {RunId}: model={Model}, tools={ToolCount}, mensagens={MessageCount}, chat={ChatId}.",
-            run.Id, effective.Model, runTools?.Count ?? 0,
+        LogRunStart(
+            logger, run.Id, effective.Model, runTools?.Count ?? 0,
             effective.Messages.Count, run.ChatId);
         if (runTools is { Count: > 0 })
         {
@@ -2476,9 +2493,8 @@ public sealed class ChatRunExecutor(
             await combos.ReportAsync(comboRef, request.Model, ok: true,
                 ct: CancellationToken.None);
         }
-        logger.LogInformation(
-            "Run {RunId} concluída em {Elapsed}ms: {Chars} chars, {ToolMessages} msgs de tool.",
-            run.Id, sw.ElapsedMilliseconds, content.Length,
+        LogRunCompleted(
+            logger, run.Id, sw.ElapsedMilliseconds, content.Length,
             toolMessages?.Count ?? 0);
     }
 
@@ -2846,9 +2862,8 @@ public sealed class ChatRunExecutor(
     /// <summary>Publica o evento <c>tool_call</c> com preview higienizado dos args.</summary>
     private Task PublishToolCallAsync(ChatRun run, ProviderToolCall call)
     {
-        logger.LogInformation(
-            "Run {RunId}: tool call {Name} ({Id}), args {Chars} chars.",
-            run.Id, call.Name, call.Id, call.ArgumentsJson.Length);
+        LogRunToolCall(
+            logger, run.Id, call.Name, call.Id, call.ArgumentsJson.Length);
         broadcaster.Publish(run.Id,
             $"event: tool_call\ndata: {JsonSerializer.Serialize(new RunToolCallEvent(call.Id, call.Name, Scrub(Truncate(call.ArgumentsJson, PreviewChars))), JsonOptions)}");
         return Task.CompletedTask;
