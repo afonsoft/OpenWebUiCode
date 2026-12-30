@@ -273,8 +273,7 @@ public class JsonRpcPeerTests
         // request do servidor já cai no canal quebrado.
         await peer.NotifyAsync("initialized", null, CancellationToken.None);
         await LspFraming.WriteAsync(input.Writer.AsStream(),
-            Encoding.UTF8.GetBytes(
-                "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"client/registerCapability\",\"params\":{}}"),
+            "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"client/registerCapability\",\"params\":{}}"u8.ToArray(),
             CancellationToken.None);
 
         for (var i = 0; i < 40 && throwing.WriteAttempts < 3; i++)
