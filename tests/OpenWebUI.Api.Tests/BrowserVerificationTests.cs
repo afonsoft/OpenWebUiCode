@@ -95,6 +95,7 @@ public class BrowserVerificationTests
         {
             Assert.That(report.Status, Is.EqualTo("failed"));
             Assert.That(report.Assertions.Single().Passed, Is.False);
+            Assert.That(report.ConsoleEntries.Count(e => e.Type == "error"), Is.EqualTo(1));
             Assert.That(json, Does.Contain("[redacted]"));
             Assert.That(json, Does.Not.Contain("abc123"));
             Assert.That(json, Does.Not.Contain("super-secret"));

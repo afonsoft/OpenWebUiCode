@@ -33,12 +33,14 @@ public sealed record BrowserVerificationReport(
     IReadOnlyList<BrowserNetworkFailure> NetworkFailures,
     BrowserVerificationArtifacts Artifacts, string? Error)
 {
+    internal const string ConsoleErrorType = "error";
+
     /// <summary>Resumo compacto para o resultado estruturado da tool.</summary>
     public object Summary() => new
     {
         steps = Steps.Count,
         assertions = Assertions.Count,
-        consoleErrors = ConsoleEntries.Count(e => e.Type is "error" or "pageerror"),
+        consoleErrors = ConsoleEntries.Count(e => e.Type is ConsoleErrorType or "pageerror"),
         networkFailures = NetworkFailures.Count,
     };
 }
@@ -299,7 +301,7 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
             {
                 case "no_console_errors":
                 {
-                    var errors = console.Where(e => e.Type is "error" or "pageerror").ToList();
+                    var errors = console.Where(e => e.Type is BrowserVerificationReport.ConsoleErrorType or "pageerror").ToList();
                     return new(type, "", errors.Count == 0,
                         errors.Count == 0 ? "sem erros de console" : string.Join(" | ", errors.Take(3).Select(e => e.Text)));
                 }
@@ -422,7 +424,7 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
         sb.AppendLine($"- Final URL: {report.FinalUrl ?? "(não alcançada)"}");
         if (report.Error is not null) sb.AppendLine($"- Error: {report.Error}");
         sb.AppendLine($"- Assertions: {report.Assertions.Count(a => a.Passed)}/{report.Assertions.Count} passed");
-        sb.AppendLine($"- Console errors: {report.ConsoleEntries.Count(e => e.Type is "error" or "pageerror")}");
+        sb.AppendLine($"- Console errors: {report.ConsoleEntries.Count(e => e.Type is BrowserVerificationReport.ConsoleErrorType or "pageerror")}");
         sb.AppendLine($"- Network failures: {report.NetworkFailures.Count}");
         sb.AppendLine();
         sb.AppendLine("## Assertions");
