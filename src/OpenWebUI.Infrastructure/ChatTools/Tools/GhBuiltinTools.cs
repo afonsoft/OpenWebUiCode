@@ -162,7 +162,7 @@ public sealed class GhViewBuiltinTool(GitHubService github, WorkspaceRepoService
             metadata);
     }
     private static (string Text, object Metadata) RenderPullDetail(
-        string slug, OpenWebUI.Application.Contracts.WorkspacePullResponse pr, OpenWebUI.Application.Contracts.WorkspacePullDetailResponse resp, int number)
+        string slug, Application.Contracts.WorkspacePullResponse pr, Application.Contracts.WorkspacePullDetailResponse resp, int number)
     {
         var checks = pr.Checks is { } c
             ? $"ci:{c.State} ({c.Passing}✓ {c.Failing}✗ {c.Pending}⏳ de {c.Total})"
