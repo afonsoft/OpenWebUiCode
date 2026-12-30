@@ -15,6 +15,7 @@ public class PrReviewInlineCommentServiceTests
         -old eleven
         +new eleven
         +added twelve
+        \ No newline at end of file
          context thirteen
         """;
 
