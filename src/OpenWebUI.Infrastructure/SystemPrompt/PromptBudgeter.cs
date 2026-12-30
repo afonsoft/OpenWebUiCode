@@ -288,17 +288,29 @@ public static class PromptBudgeter
         var included = !state.UsesCatalog
             && state.Allocated == section.Content.Length
             && section.Content.Length <= section.MaxChars;
-        var decision = included
-            ? PromptAllocationDecision.Included
-            : state is { UsesCatalog: true, Allocated: > 0 }
-                ? PromptAllocationDecision.DegradedToCatalogOnly
-                : state.Allocated > 0
-                    ? section.Eviction is PromptEvictionPolicy.TruncateMiddle
-                        ? PromptAllocationDecision.TruncatedMiddle
-                        : PromptAllocationDecision.TruncatedTail
-                    : IsMandatory(section)
-                        ? PromptAllocationDecision.MandatoryOverflow
-                        : PromptAllocationDecision.Omitted;
+        PromptAllocationDecision decision;
+        if (included)
+        {
+            decision = PromptAllocationDecision.Included;
+        }
+        else if (state is { UsesCatalog: true, Allocated: > 0 })
+        {
+            decision = PromptAllocationDecision.DegradedToCatalogOnly;
+        }
+        else if (state.Allocated > 0)
+        {
+            decision = section.Eviction is PromptEvictionPolicy.TruncateMiddle
+                ? PromptAllocationDecision.TruncatedMiddle
+                : PromptAllocationDecision.TruncatedTail;
+        }
+        else if (IsMandatory(section))
+        {
+            decision = PromptAllocationDecision.MandatoryOverflow;
+        }
+        else
+        {
+            decision = PromptAllocationDecision.Omitted;
+        }
         var reason = included
             ? PromptAllocationReason.Included
             : state.Reason ?? PromptAllocationReason.BudgetExhausted;

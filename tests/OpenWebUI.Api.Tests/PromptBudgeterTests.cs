@@ -47,6 +47,24 @@ public class PromptBudgeterTests
     }
 
 
+    [Test]
+    public void Allocate_TruncamentoCabeNoBudget_DecisaoTruncatedTail()
+    {
+        var result = PromptBudgeter.Allocate(
+            [
+                Section("opt", 0, PromptPriority.OptionalHeuristics, "1234567890",
+                    eviction: PromptEvictionPolicy.TruncateTail),
+            ],
+            budgetChars: 5);
+
+        using (Assert.EnterMultipleScope())
+        {
+            var sec = result.Sections.Single();
+            Assert.That(sec.Decision, Is.EqualTo(PromptAllocationDecision.TruncatedTail));
+            Assert.That(sec.AllocatedChars, Is.LessThan(sec.OriginalChars));
+        }
+    }
+
     // Covers AC-02/RF-002: conteúdo obrigatório acima do orçamento falha fechado.
     [Test]
     public void Allocate_ObrigatorioExcedeBudget_MandatoryOverflow()
