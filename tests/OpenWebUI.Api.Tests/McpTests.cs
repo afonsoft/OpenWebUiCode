@@ -450,6 +450,27 @@ public class McpTests
         }
     }
 
+    // Covers SPEC-20261226-mcp-capability-negotiation RF-003 edge:
+    // probe de templates falhando degrada para cache vazio sem derrubar o refresh.
+    [Test]
+    public async Task Refresh_FalhaTemplatesList_DegradaSemDerrubar()
+    {
+        using var failing = new FakeMcpServer { FailResourceTemplatesList = true };
+        failing.Start();
+        var server = await CreateServerAsync(new McpServerUpsertRequest(
+            $"tmplfail-{Guid.NewGuid():N}", "http", Url: failing.Url,
+            Headers: new Dictionary<string, string> { ["X-Token"] = "segredo" }));
+
+        await RefreshAsync(server.Id);
+
+        using var listDoc = await _client.GetFromJsonAsync<JsonDocument>("/api/v1/mcp/servers/");
+        var found = listDoc!.RootElement.EnumerateArray()
+            .First(e => e.GetProperty("id").GetString() == server.Id);
+        Assert.That(found.GetProperty("lastError").ValueKind,
+            Is.EqualTo(JsonValueKind.Null),
+            "falha no probe de templates não pode virar LastError do server");
+    }
+
     // Covers SPEC-20261226-mcp-capability-negotiation RF-002 edge:
     // JSON legado/corrompido não derruba endpoint e vira capabilities null.
     [Test]
