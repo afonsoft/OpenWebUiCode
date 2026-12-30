@@ -180,7 +180,7 @@ public class LoopCommandTests
         var (user, chat) = await LoadAsync(db);
         var service = new LoopService(db);
 
-        await service.HandleAsync(user, chat, "5m first loop", "fake:1", default);
+        await service.HandleAsync(user, chat, "5m first loop", "fake:1", CancellationToken.None);
         var list = await service.HandleAsync(user, chat, "list", "fake:1", default);
         using (Assert.EnterMultipleScope())
         {
@@ -206,7 +206,7 @@ public class LoopCommandTests
         var (user, chat) = await LoadAsync(db);
         var service = new LoopService(db);
 
-        var outcome = await service.HandleAsync(user, chat, "cancel deadbeef", "fake:1", default);
+        var outcome = await service.HandleAsync(user, chat, "cancel deadbeef", "fake:1", CancellationToken.None);
         Assert.That(outcome.Kind, Is.EqualTo("error"));
     }
 
@@ -217,10 +217,10 @@ public class LoopCommandTests
         var (user, chat) = await LoadAsync(db);
         var service = new LoopService(db);
 
-        var cancelEmpty = await service.HandleAsync(user, chat, "cancel", "fake:1", default);
-        var cancelUnknown = await service.HandleAsync(user, chat, "cancel deadbeef", "fake:1", default);
-        var resumeEmpty = await service.HandleAsync(user, chat, "resume", "fake:1", default);
-        var resumeUnknown = await service.HandleAsync(user, chat, "resume deadbeef", "fake:1", default);
+        var cancelEmpty = await service.HandleAsync(user, chat, "cancel", "fake:1", CancellationToken.None);
+        var cancelUnknown = await service.HandleAsync(user, chat, "cancel deadbeef", "fake:1", CancellationToken.None);
+        var resumeEmpty = await service.HandleAsync(user, chat, "resume", "fake:1", CancellationToken.None);
+        var resumeUnknown = await service.HandleAsync(user, chat, "resume deadbeef", "fake:1", CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -246,9 +246,9 @@ public class LoopCommandTests
         var (user, chat) = await LoadAsync(db);
         var service = new LoopService(db);
 
-        await service.HandleAsync(user, chat, "5m first loop", "fake:1", default);
+        await service.HandleAsync(user, chat, "5m first loop", "fake:1", CancellationToken.None);
         var other = await db.Chats.FirstAsync(c => c.Id == "c2");
-        var list = await service.HandleAsync(user, other, "list", "fake:1", default);
+        var list = await service.HandleAsync(user, other, "list", "fake:1", CancellationToken.None);
         Assert.That(list.Loops, Is.Empty);
     }
 
@@ -358,7 +358,7 @@ public class LoopCommandTests
     [Test]
     public async Task RunNow_NonLoopAutomation_NoPrefix()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         var automation = new Automation
         {
             UserId = "u1", Name = "auto comum", Prompt = "faça algo",
