@@ -69,7 +69,6 @@ public class ModelRolesTests
             CancellationToken.None), Is.EqualTo("tiny"));
     }
 
-
     [Test]
     public async Task Resolve_ChainComoStringUnica_MantemCompatibilidade()
     {
@@ -346,6 +345,7 @@ public class ModelRolesTests
             : new ContextSummary(result, [], [], []));
         }
     }
+
     [Test]
     public async Task Resolve_CatalogoFalha_CaiNoFallback()
     {

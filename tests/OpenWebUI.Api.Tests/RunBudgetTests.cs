@@ -344,7 +344,8 @@ public class RunBudgetTests
         Assert.That(resolved, Is.Null);
     }
 
-
+    // Covers RF-004: maxTier null preserva o comportamento original da
+    // resolução (primeiro da cadeia conhecido).
     [Test]
     public async Task ResolveForTier_NoTier_BehavesLikeResolve()
     {
@@ -694,8 +695,5 @@ public class RunBudgetTests
 
         Assert.That(resolved, Is.EqualTo("fallback"));
     }
-
-    // Covers RF-004: maxTier null preserva o comportamento original da
-    // resolução (primeiro da cadeia conhecido).
 
 }
