@@ -773,7 +773,7 @@ public class InstinctTests
     [Test]
     public async Task Contributor_ScanCap_Respeitado_E_Injeta()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         var workdir = Path.Join(_root, "wd-many");
         Directory.CreateDirectory(workdir);
         for (var n = 0; n < 210; n++)
@@ -782,7 +782,7 @@ public class InstinctTests
                 Path.Join(workdir, $"f{n}.cs"), "//");
         }
         db.Instincts.Add(Seed(trigger: "t-cap", conf: 0.9));
-        db.SaveChanges();
+        await db.SaveChangesAsync();
         var config = new ConfigService(db, TestCache.Create());
 
         var sections = await new InstinctContributor(NewService(db), config)
@@ -801,7 +801,7 @@ public class InstinctTests
         }
         await db.SaveChangesAsync();
         var config = new ConfigService(db, TestCache.Create());
-        await config.SetAsync("instincts.maxInjected", 2, default);
+        await config.SetAsync("instincts.maxInjected", 2, CancellationToken.None);
 
         var sections = await new InstinctContributor(NewService(db), config)
             .ContributeAsync(Ctx());
