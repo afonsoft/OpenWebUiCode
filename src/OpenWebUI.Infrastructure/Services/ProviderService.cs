@@ -117,6 +117,54 @@ public partial class ProviderService(
         ILogger logger, string status, string provider, string model,
         string requested, string effective, string source, string reason);
 
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Falha ao listar modelos do Ollama em {BaseUrl}.")]
+    private static partial void LogOllamaModelsFailure(
+        ILogger logger, Exception exception, string baseUrl);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Timeout ao listar modelos do Ollama em {BaseUrl}.")]
+    private static partial void LogOllamaModelsTimeout(
+        ILogger logger, Exception exception, string baseUrl);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Falha ao listar modelos OpenAI em {BaseUrl}.")]
+    private static partial void LogOpenAiModelsFailure(
+        ILogger logger, Exception exception, string baseUrl);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Timeout ao listar modelos OpenAI em {BaseUrl}.")]
+    private static partial void LogOpenAiModelsTimeout(
+        ILogger logger, Exception exception, string baseUrl);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Falha ao listar modelos Anthropic em {BaseUrl}.")]
+    private static partial void LogAnthropicModelsFailure(
+        ILogger logger, Exception exception, string baseUrl);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Timeout ao listar modelos Anthropic em {BaseUrl}.")]
+    private static partial void LogAnthropicModelsTimeout(
+        ILogger logger, Exception exception, string baseUrl);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Falha ao listar modelos Google em {BaseUrl}.")]
+    private static partial void LogGoogleModelsFailure(
+        ILogger logger, Exception exception, string baseUrl);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Timeout ao listar modelos Google em {BaseUrl}.")]
+    private static partial void LogGoogleModelsTimeout(
+        ILogger logger, Exception exception, string baseUrl);
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     // Cache curto da lista de modelos: sem ele, cada mensagem de chat
@@ -272,12 +320,12 @@ public partial class ProviderService(
         catch (HttpRequestException ex)
         {
             // Provedor indisponível: ignora e segue para o próximo.
-            logger.LogDebug(ex, "Falha ao listar modelos do Ollama em {BaseUrl}.", baseUrl);
+            LogOllamaModelsFailure(logger, ex, baseUrl);
         }
         catch (TaskCanceledException ex)
         {
             // Timeout na conexão: ignora e segue para o próximo.
-            logger.LogDebug(ex, "Timeout ao listar modelos do Ollama em {BaseUrl}.", baseUrl);
+            LogOllamaModelsTimeout(logger, ex, baseUrl);
         }
         return models;
     }
@@ -324,12 +372,12 @@ public partial class ProviderService(
         catch (HttpRequestException ex)
         {
             // Provedor indisponível: ignora e segue para o próximo.
-            logger.LogDebug(ex, "Falha ao listar modelos OpenAI em {BaseUrl}.", baseUrl);
+            LogOpenAiModelsFailure(logger, ex, baseUrl);
         }
         catch (TaskCanceledException ex)
         {
             // Timeout na conexão: ignora e segue para o próximo.
-            logger.LogDebug(ex, "Timeout ao listar modelos OpenAI em {BaseUrl}.", baseUrl);
+            LogOpenAiModelsTimeout(logger, ex, baseUrl);
         }
         return models;
     }
@@ -375,12 +423,12 @@ public partial class ProviderService(
         catch (HttpRequestException ex)
         {
             // Provedor indisponível: ignora e segue para o próximo.
-            logger.LogDebug(ex, "Falha ao listar modelos Anthropic em {BaseUrl}.", baseUrl);
+            LogAnthropicModelsFailure(logger, ex, baseUrl);
         }
         catch (TaskCanceledException ex)
         {
             // Timeout na conexão: ignora e segue para o próximo.
-            logger.LogDebug(ex, "Timeout ao listar modelos Anthropic em {BaseUrl}.", baseUrl);
+            LogAnthropicModelsTimeout(logger, ex, baseUrl);
         }
         return models;
     }
@@ -430,12 +478,12 @@ public partial class ProviderService(
         catch (HttpRequestException ex)
         {
             // Provedor indisponível: ignora e segue para o próximo.
-            logger.LogDebug(ex, "Falha ao listar modelos Google em {BaseUrl}.", baseUrl);
+            LogGoogleModelsFailure(logger, ex, baseUrl);
         }
         catch (TaskCanceledException ex)
         {
             // Timeout na conexão: ignora e segue para o próximo.
-            logger.LogDebug(ex, "Timeout ao listar modelos Google em {BaseUrl}.", baseUrl);
+            LogGoogleModelsTimeout(logger, ex, baseUrl);
         }
         return models;
     }
