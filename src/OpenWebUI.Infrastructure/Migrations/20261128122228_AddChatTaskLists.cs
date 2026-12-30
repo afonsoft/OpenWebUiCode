@@ -7,6 +7,8 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AddChatTaskLists : Migration
     {
+        private static readonly string[] WorkdirCreatedAtColumns = new[] {"Workdir", "CreatedAt"};
+
         private static readonly string[] columns = new[] { "ChatId", "RunId", "Seq" };
 
         /// <summary>
@@ -40,7 +42,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_ChatTaskLists_Workdir_CreatedAt",
                 table: "ChatTaskLists",
-                columns: new[] { "Workdir", "CreatedAt" });
+                columns: WorkdirCreatedAtColumns);
         }
 
        /// <summary>

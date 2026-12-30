@@ -7,6 +7,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AgentPersonas : Migration
     {
+        private static readonly string[] PersonaIdChatKeyColumns = new[] {"PersonaId", "ChatKey"};
+        private static readonly string[] PersonaIdTimestampColumns = new[] {"PersonaId", "Timestamp"};
+
         private static readonly string[] columns = new[] { "UserId", "Name" };
 
         /// <summary>
@@ -77,13 +80,13 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_AgentPersonaSessions_PersonaId_ChatKey",
                 table: "AgentPersonaSessions",
-                columns: new[] { "PersonaId", "ChatKey" },
+                columns: PersonaIdChatKeyColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_AgentTurns_PersonaId_Timestamp",
                 table: "AgentTurns",
-                columns: new[] { "PersonaId", "Timestamp" });
+                columns: PersonaIdTimestampColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_AgentTurns_RunId",

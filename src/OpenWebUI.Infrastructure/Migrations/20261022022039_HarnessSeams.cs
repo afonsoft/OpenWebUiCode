@@ -7,6 +7,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class HarnessSeams : Migration
     {
+        private static readonly string[] HookIdReceivedAtColumns = new[] {"HookId", "ReceivedAt"};
+        private static readonly string[] TeamIdStatusColumns = new[] {"TeamId", "Status"};
+
         private static readonly string[] columns = new[] { "HookId", "DeliveryKey" };
 
         /// <summary>
@@ -120,7 +123,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_AutomationHookDeliveries_HookId_ReceivedAt",
                 table: "AutomationHookDeliveries",
-                columns: new[] { "HookId", "ReceivedAt" });
+                columns: HookIdReceivedAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_TeamTasks_AssigneeChatId",
@@ -130,7 +133,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_TeamTasks_TeamId_Status",
                 table: "TeamTasks",
-                columns: new[] { "TeamId", "Status" });
+                columns: TeamIdStatusColumns);
         }
 
        /// <summary>

@@ -7,6 +7,10 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AgentEvals : Migration
     {
+        private static readonly string[] EvalRunIdCaseIdColumns = new[] {"EvalRunId", "CaseId"};
+        private static readonly string[] UserIdCreatedAtColumns = new[] {"UserId", "CreatedAt"};
+        private static readonly string[] UserIdStartedAtColumns = new[] {"UserId", "StartedAt"};
+
         private static readonly string[] columns = new[] { "UserId", "Name" };
 
         /// <summary>
@@ -142,12 +146,12 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_EvalDatasets_UserId_CreatedAt",
                 table: "EvalDatasets",
-                columns: new[] { "UserId", "CreatedAt" });
+                columns: UserIdCreatedAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_EvalResults_EvalRunId_CaseId",
                 table: "EvalResults",
-                columns: new[] { "EvalRunId", "CaseId" });
+                columns: EvalRunIdCaseIdColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_EvalRuns_Status",
@@ -157,7 +161,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_EvalRuns_UserId_StartedAt",
                 table: "EvalRuns",
-                columns: new[] { "UserId", "StartedAt" });
+                columns: UserIdStartedAtColumns);
         }
 
        /// <summary>

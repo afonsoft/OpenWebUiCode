@@ -7,6 +7,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class Automations : Migration
     {
+        private static readonly string[] EnabledNextRunAtColumns = new[] {"Enabled", "NextRunAt"};
+        private static readonly string[] UserIdUpdatedAtColumns = new[] {"UserId", "UpdatedAt"};
+
         private static readonly string[] columns = new[] { "AutomationId", "StartedAt" };
 
         /// <summary>
@@ -74,12 +77,12 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Automations_Enabled_NextRunAt",
                 table: "Automations",
-                columns: new[] { "Enabled", "NextRunAt" });
+                columns: EnabledNextRunAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Automations_UserId_UpdatedAt",
                 table: "Automations",
-                columns: new[] { "UserId", "UpdatedAt" });
+                columns: UserIdUpdatedAtColumns);
         }
 
        /// <summary>

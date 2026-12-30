@@ -7,6 +7,9 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class MessagingGateway : Migration
     {
+        private static readonly string[] ChannelIdCreatedAtColumns = new[] {"ChannelId", "CreatedAt"};
+        private static readonly string[] ChannelIdExternalChatIdExternalUserIdColumns = new[] {"ChannelId", "ExternalChatId", "ExternalUserId"};
+
         private static readonly string[] columns = new[] { "OwnerUserId", "Platform" };
 
         /// <summary>
@@ -99,12 +102,12 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_GatewayDeliveries_ChannelId_CreatedAt",
                 table: "GatewayDeliveries",
-                columns: new[] { "ChannelId", "CreatedAt" });
+                columns: ChannelIdCreatedAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_GatewayPeers_ChannelId_ExternalChatId_ExternalUserId",
                 table: "GatewayPeers",
-                columns: new[] { "ChannelId", "ExternalChatId", "ExternalUserId" },
+                columns: ChannelIdExternalChatIdExternalUserIdColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(

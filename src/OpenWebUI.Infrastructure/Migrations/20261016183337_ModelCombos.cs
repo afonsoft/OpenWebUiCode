@@ -7,6 +7,8 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class ModelCombos : Migration
     {
+        private static readonly string[] UserIdNameColumns = new[] {"UserId", "Name"};
+
         private static readonly string[] columns = new[] { "ComboId", "Position" };
 
         /// <summary>
@@ -62,7 +64,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_ModelCombos_UserId_Name",
                 table: "ModelCombos",
-                columns: new[] { "UserId", "Name" },
+                columns: UserIdNameColumns,
                 unique: true);
         }
 

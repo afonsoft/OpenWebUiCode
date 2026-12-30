@@ -7,6 +7,11 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class RepoWiki : Migration
     {
+        private static readonly string[] RepoSlugSlugColumns = new[] {"RepoSlug", "Slug"};
+        private static readonly string[] RepoSlugSlugStatusColumns = new[] {"RepoSlug", "Slug", "Status"};
+        private static readonly string[] RepoSlugUpdatedAtColumns = new[] {"RepoSlug", "UpdatedAt"};
+        private static readonly string[] StatusCreatedAtColumns = new[] {"Status", "CreatedAt"};
+
         private static readonly string[] columns = new[] { "Status", "UpdatedAt" };
 
         /// <inheritdoc />
@@ -89,23 +94,23 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_RepoWikiPages_RepoSlug_Slug",
                 table: "RepoWikiPages",
-                columns: new[] { "RepoSlug", "Slug" },
+                columns: RepoSlugSlugColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_RepoWikiPages_RepoSlug_UpdatedAt",
                 table: "RepoWikiPages",
-                columns: new[] { "RepoSlug", "UpdatedAt" });
+                columns: RepoSlugUpdatedAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_RepoWikiSuggestions_RepoSlug_Slug_Status",
                 table: "RepoWikiSuggestions",
-                columns: new[] { "RepoSlug", "Slug", "Status" });
+                columns: RepoSlugSlugStatusColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_RepoWikiSuggestions_Status_CreatedAt",
                 table: "RepoWikiSuggestions",
-                columns: new[] { "Status", "CreatedAt" });
+                columns: StatusCreatedAtColumns);
 
             // RepoSlug passa a ser normalizado lowercase em memórias novas;
             // alinha linhas antigas para que o escopo continue casando.

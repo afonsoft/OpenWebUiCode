@@ -7,6 +7,11 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class InitialSchema : Migration
     {
+        private static readonly string[] UserIdCommandColumns = new[] {"UserId", "Command"};
+        private static readonly string[] UserIdFolderIdColumns = new[] {"UserId", "FolderId"};
+        private static readonly string[] UserIdMessageIdColumns = new[] {"UserId", "MessageId"};
+        private static readonly string[] UserIdUpdatedAtColumns = new[] {"UserId", "UpdatedAt"};
+
         private static readonly string[] columns = new[] { "ChatId", "Position" };
 
         /// <summary>
@@ -260,17 +265,17 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Chats_UserId_FolderId",
                 table: "Chats",
-                columns: new[] { "UserId", "FolderId" });
+                columns: UserIdFolderIdColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Chats_UserId_UpdatedAt",
                 table: "Chats",
-                columns: new[] { "UserId", "UpdatedAt" });
+                columns: UserIdUpdatedAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Feedbacks_UserId_MessageId",
                 table: "Feedbacks",
-                columns: new[] { "UserId", "MessageId" },
+                columns: UserIdMessageIdColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -301,7 +306,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Prompts_UserId_Command",
                 table: "Prompts",
-                columns: new[] { "UserId", "Command" },
+                columns: UserIdCommandColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(

@@ -7,6 +7,8 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AddContextSnapshots : Migration
     {
+        private static readonly string[] ChatIdVersionColumns = new[] {"ChatId", "Version"};
+
         private static readonly string[] columns = new[] { "ChatId", "CreatedAt" };
 
         /// <summary>
@@ -43,7 +45,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_ContextSnapshots_ChatId_Version",
                 table: "ContextSnapshots",
-                columns: new[] { "ChatId", "Version" },
+                columns: ChatIdVersionColumns,
                 unique: true);
         }
 

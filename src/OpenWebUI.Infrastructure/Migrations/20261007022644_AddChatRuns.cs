@@ -7,6 +7,8 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AddChatRuns : Migration
     {
+        private static readonly string[] UserIdCreatedAtColumns = new[] {"UserId", "CreatedAt"};
+
         private static readonly string[] columns = new[] { "ChatId", "Status" };
 
         /// <summary>
@@ -49,7 +51,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_ChatRuns_UserId_CreatedAt",
                 table: "ChatRuns",
-                columns: new[] { "UserId", "CreatedAt" });
+                columns: UserIdCreatedAtColumns);
         }
 
        /// <summary>
