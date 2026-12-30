@@ -1125,6 +1125,42 @@ public partial class AutomationScheduler(
         }
     }
 
+    private static async Task<bool> ExpireSessionLoopIfNeededAsync(
+        IServiceScope scope, AppDbContext db, Automation automation, CancellationToken ct)
+    {
+        if (!automation.IsSessionLoop)
+        {
+            return false;
+        }
+        var nowEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var lastRealUserAt = automation.ChatId is { } loopChatId
+            ? await db.ChatMessages
+                .Where(m => m.ChatId == loopChatId && m.Role == "user"
+                    && m.Content != automation.Prompt)
+                .OrderByDescending(m => m.Timestamp)
+                .Select(m => (long?)m.Timestamp)
+                .FirstOrDefaultAsync(ct)
+            : null;
+        if (!LoopService.IsExpired(automation, nowEpoch, lastRealUserAt))
+        {
+            return false;
+        }
+        automation.Enabled = false;
+        automation.NextRunAt = null;
+        await db.SaveChangesAsync(ct);
+        var loops = scope.ServiceProvider.GetService<LoopService>();
+        var chat = automation.ChatId is { } cid
+            ? await db.Chats.FirstOrDefaultAsync(c => c.Id == cid, ct)
+            : null;
+        if (loops is not null && chat is not null)
+        {
+            await loops.PersistSystemMessageAsync(chat,
+                $"Loop {automation.Id[..8]} expirado por inatividade "
+                + "— use \"/loop\" novamente para reagendar.", ct);
+        }
+        return true;
+    }
+
     /// <summary>Executa uma automação em escopo próprio e reagenda sempre
     /// (falha num run não bloqueia as próximas execuções).</summary>
     private async Task RunOneAsync(string automationId, CancellationToken ct)
@@ -1142,34 +1178,9 @@ public partial class AutomationScheduler(
         // SPEC-20261213-loop-command RF-007: loop de sessão expira por
         // inatividade (24h sem mensagem real do usuário no chat) ou por
         // teto absoluto (7 dias) — desabilita e avisa no próprio chat.
-        if (automation.IsSessionLoop)
+        if (await ExpireSessionLoopIfNeededAsync(scope, db, automation, ct))
         {
-            var nowEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            var lastRealUserAt = automation.ChatId is { } loopChatId
-                ? await db.ChatMessages
-                    .Where(m => m.ChatId == loopChatId && m.Role == "user"
-                        && m.Content != automation.Prompt)
-                    .OrderByDescending(m => m.Timestamp)
-                    .Select(m => (long?)m.Timestamp)
-                    .FirstOrDefaultAsync(ct)
-                : null;
-            if (LoopService.IsExpired(automation, nowEpoch, lastRealUserAt))
-            {
-                automation.Enabled = false;
-                automation.NextRunAt = null;
-                await db.SaveChangesAsync(ct);
-                var loops = scope.ServiceProvider.GetService<LoopService>();
-                var chat = automation.ChatId is { } cid
-                    ? await db.Chats.FirstOrDefaultAsync(c => c.Id == cid, ct)
-                    : null;
-                if (loops is not null && chat is not null)
-                {
-                    await loops.PersistSystemMessageAsync(chat,
-                        $"Loop {automation.Id[..8]} expirado por inatividade "
-                        + "— use \"/loop\" novamente para reagendar.", ct);
-                }
-                return;
-            }
+            return;
         }
 
         var overdue = automation.NextRunAt is { } due
