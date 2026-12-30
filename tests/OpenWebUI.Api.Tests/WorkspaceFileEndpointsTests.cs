@@ -1150,4 +1150,31 @@ public class WorkspaceFileEndpointsTests
             }
         }
     }
+
+    [Test]
+    public async Task Mkdir_RegistraAuditoria()
+    {
+        var spy = new SpyLoggerProvider();
+        var dbPath = Path.Join(Path.GetTempPath(), $"openwebui-wf-{Guid.NewGuid():N}.db");
+        Environment.SetEnvironmentVariable("ConnectionStrings__Default", $"Data Source={dbPath}");
+        await using var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(b => b.ConfigureLogging(l => l.AddProvider(spy)));
+        var (client, _, uid) = await SignUpAndBindAsync(factory, dbPath);
+        try
+        {
+            var response = await client.PostAsJsonAsync("/api/v1/workspace/repo/mkdir",
+                new WorkspaceFileMkdirRequest("audit-dir"));
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(
+                spy.Records.Any(r => r.Contains("workspace-file mkdir")
+                    && r.Contains("audit-dir") && r.Contains(uid)),
+                Is.True, $"auditoria ausente; registros: {string.Join(" | ", spy.Records)}");
+        }
+        finally
+        {
+            client.Dispose();
+            CleanupBoundWorkspace(uid);
+        }
+    }
+
 }

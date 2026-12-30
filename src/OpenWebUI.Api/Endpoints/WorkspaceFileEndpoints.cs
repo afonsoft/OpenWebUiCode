@@ -14,7 +14,7 @@ namespace OpenWebUI.Api.Endpoints;
 /// por <see cref="WorkspaceFiles.ResolveInsideFinal"/> (jail + symlink).
 /// Sem repo vinculado: 404 <c>{detail, bound:false}</c> em todas as rotas.
 /// </summary>
-public static class WorkspaceFileEndpoints
+public static partial class WorkspaceFileEndpoints
 {
     /// <summary>Diretórios gerados/volumosos — listados colapsados, sem filhos.</summary>
     private static readonly HashSet<string> CollapsedDirs = new(StringComparer.OrdinalIgnoreCase)
@@ -369,9 +369,8 @@ public static class WorkspaceFileEndpoints
 
         var etag = ETagOf(full, new FileInfo(full).Length);
         var lastModified = File.GetLastWriteTimeUtc(full);
-        deps.Logger.LogInformation(
-            "workspace-file write user={UserId} path={Path} bytes={Bytes}",
-            uid, WorkspaceFiles.RelativeOf(workdir, full), content.Length);
+        LogWorkspaceFileWrite(
+            deps.Logger, uid, WorkspaceFiles.RelativeOf(workdir, full), content.Length);
         return Results.Ok(new WorkspaceFileWriteResponse(
             true, WorkspaceFiles.RelativeOf(workdir, full), etag, lastModified));
     }
@@ -404,8 +403,8 @@ public static class WorkspaceFileEndpoints
         }
 
         Directory.CreateDirectory(full);
-        logger.LogInformation("workspace-file mkdir user={UserId} path={Path}",
-            uid, WorkspaceFiles.RelativeOf(workdir, full));
+        LogWorkspaceFileMkdir(
+            logger, uid, WorkspaceFiles.RelativeOf(workdir, full));
         return Results.Ok(new { ok = true, path = WorkspaceFiles.RelativeOf(workdir, full) });
     }
 
@@ -446,8 +445,8 @@ public static class WorkspaceFileEndpoints
             Directory.Move(from!, to!);
         }
 
-        logger.LogInformation("workspace-file rename user={UserId} from={From} to={To}",
-            uid, WorkspaceFiles.RelativeOf(workdir, from!),
+        LogWorkspaceFileRename(
+            logger, uid, WorkspaceFiles.RelativeOf(workdir, from!),
             WorkspaceFiles.RelativeOf(workdir, to!));
         return Results.Ok(new { ok = true, path = WorkspaceFiles.RelativeOf(workdir, to!) });
     }
@@ -538,8 +537,8 @@ public static class WorkspaceFileEndpoints
             return Results.Conflict(new { ok = false, error = "Não foi possível remover." });
         }
 
-        logger.LogInformation("workspace-file delete user={UserId} path={Path}",
-            uid, WorkspaceFiles.RelativeOf(workdir, full));
+        LogWorkspaceFileDelete(
+            logger, uid, WorkspaceFiles.RelativeOf(workdir, full));
         return Results.Ok(new { ok = true, path = WorkspaceFiles.RelativeOf(workdir, full) });
     }
 
@@ -715,9 +714,39 @@ public static class WorkspaceFileEndpoints
             return Results.Ok(new WorkspaceCommitResponse(
                 false, null, "Commit falhou (nada a commitar ou git indisponível)."));
         }
-        deps.Logger.LogInformation("workspace commit user={UserId} sha={Sha}", uid, head);
+        LogWorkspaceCommit(deps.Logger, uid, head);
         return Results.Ok(new WorkspaceCommitResponse(true, head, null));
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "workspace-file write user={UserId} path={Path} bytes={Bytes}")]
+    private static partial void LogWorkspaceFileWrite(
+        ILogger logger, string? userId, string path, int bytes);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "workspace-file mkdir user={UserId} path={Path}")]
+    private static partial void LogWorkspaceFileMkdir(
+        ILogger logger, string? userId, string path);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "workspace-file rename user={UserId} from={From} to={To}")]
+    private static partial void LogWorkspaceFileRename(
+        ILogger logger, string? userId, string from, string to);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "workspace-file delete user={UserId} path={Path}")]
+    private static partial void LogWorkspaceFileDelete(
+        ILogger logger, string? userId, string path);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "workspace commit user={UserId} sha={Sha}")]
+    private static partial void LogWorkspaceCommit(
+        ILogger logger, string? userId, string sha);
 
     /// <summary>Bundle DI dos endpoints de workspace-file — mantém as
     /// assinaturas dentro do limite de parâmetros (S107).</summary>
