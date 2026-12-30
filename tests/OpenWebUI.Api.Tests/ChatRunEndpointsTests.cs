@@ -1189,7 +1189,7 @@ public class ChatRunEndpointsTests
             // também entram no contrato kv da run.
             var depth = await config.GetAsync<int?>(
                 $"r:{mae.Id}:agent.depth", null, CancellationToken.None);
-            var spawns = await config.GetAsync<string>(
+            var spawns = await config.GetAsync<string?>(
                 $"r:{mae.Id}:agent.spawns", null, CancellationToken.None);
             using (Assert.EnterMultipleScope())
             {
