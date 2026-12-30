@@ -78,6 +78,18 @@ public sealed partial class ChatRunExecutor(
     private static partial void LogRunToolCall(
         ILogger logger, string runId, string name, string id, int chars);
 
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Run {RunId}: auto-chain esgotada ({Index}/{Max}) — encerrando sem filha.")]
+    private static partial void LogAutoChainExhausted(ILogger logger, string runId, int index, int max);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Run {RunId}: cap com {Pending} tarefa(s) pendente(s) — auto-chain {Index}/{Max} enfileirou run filha {ChildId}.")]
+    private static partial void LogAutoChainEnqueued(ILogger logger, string runId, int pending, int index, int max, string childId);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Run {RunId}: {Count} steer(s) queue órfão(s) promovidos — run filha {Child} enfileirada.")]
+    private static partial void LogOrphanSteersPromoted(ILogger logger, string runId, int count, string child);
+
     private readonly AppDbContext db = pipeline.Db;
     private readonly ConfigService config = pipeline.Config;
     private readonly ProviderService providers = pipeline.Providers;
@@ -3199,9 +3211,7 @@ public sealed partial class ChatRunExecutor(
             ? i : 0;
         if (parentIndex >= maxAutoChain)
         {
-            logger.LogInformation(
-                "Run {RunId}: auto-chain esgotada ({Index}/{Max}) — encerrando sem filha.",
-                run.Id, parentIndex, maxAutoChain);
+            LogAutoChainExhausted(logger, run.Id, parentIndex, maxAutoChain);
             return;
         }
         var childIndex = parentIndex + 1;
@@ -3252,10 +3262,7 @@ public sealed partial class ChatRunExecutor(
                 chainIndex = childIndex,
                 chainOf = maxAutoChain,
             }, CancellationToken.None);
-        logger.LogInformation(
-            "Run {RunId}: cap com {Pending} tarefa(s) pendente(s) — "
-            + "auto-chain {Index}/{Max} enfileirou run filha {ChildId}.",
-            run.Id, outcome.PendingTodos, childIndex, maxAutoChain, childRun.Id);
+        LogAutoChainEnqueued(logger, run.Id, outcome.PendingTodos, childIndex, maxAutoChain, childRun.Id);
 
         using var scope = scopes.CreateScope();
         scope.ServiceProvider.GetRequiredService<ChatRunDispatcher>()
@@ -5581,9 +5588,7 @@ public sealed partial class ChatRunExecutor(
             note = $"queue drain: {pending.Count} mensagem(ns) enfileirada(s) → run filha {childRun.Id}",
             childRunId = childRun.Id,
         }, CancellationToken.None);
-        logger.LogInformation(
-            "Run {RunId}: {Count} steer(s) queue órfão(s) promovidos — run filha {Child} enfileirada.",
-            run.Id, pending.Count, childRun.Id);
+        LogOrphanSteersPromoted(logger, run.Id, pending.Count, childRun.Id);
         using var scope = scopes.CreateScope();
         scope.ServiceProvider.GetRequiredService<ChatRunDispatcher>().Enqueue(childRun.Id);
     }
