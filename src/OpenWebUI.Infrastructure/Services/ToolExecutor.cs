@@ -305,17 +305,48 @@ public class ToolExecutor(
             result = WithErrorMetadata(result, outcome.ErrorCode, outcome.ErrorRetryable);
         }
 
+        var truncation = await ResolveBuiltinTruncationAsync(
+            text, result, outcome.Refused, functionName, builtinContext, ct);
+        var outputTruncated = truncation.OutputTruncated;
+        var originalOutputChars = truncation.OriginalOutputChars;
+        result = truncation.Result;
+        text = truncation.Text;
+
+        if (!outcome.Refused && hierarchicalContext is not null)
+        {
+            var lazyContext = await LazyContextFor(
+                argumentsJson, builtinContext, hierarchicalContext, ct);
+            if (!string.IsNullOrWhiteSpace(lazyContext))
+            {
+                text = lazyContext + "\n\n" + text;
+            }
+        }
+
+        return new(text, result, outputTruncated,
+            outputTruncated is true ? originalOutputChars : null);
+    }
+
+    /// <summary>Decide o truncamento do output built-in: self-bounded
+    /// (truncated sem partialResult) respeita o cap da própria tool; com
+    /// política central aplica o BoundAsync; declarado truncado propaga os
+    /// chars originais dos metadados. Devolve texto/result possivelmente
+    /// reescritos junto com as flags.</summary>
+    private async Task<(bool? OutputTruncated, int? OriginalOutputChars,
+            JsonElement? Result, string Text)> ResolveBuiltinTruncationAsync(
+        string text, JsonElement? result, bool refused,
+        string functionName, BuiltinToolContext builtinContext, CancellationToken ct)
+    {
         var declaredTruncated = AlreadyTruncated(result);
         var selfBounded = declaredTruncated && !IsPartialResult(result);
         var metadataOriginalOutputChars = OriginalOutputChars(result);
-        bool? outputTruncated = outcome.Refused ? false : null;
+        bool? outputTruncated = refused ? false : null;
         int? originalOutputChars = null;
-        if (!outcome.Refused && selfBounded)
+        if (!refused && selfBounded)
         {
             outputTruncated = true;
             originalOutputChars = metadataOriginalOutputChars;
         }
-        else if (!outcome.Refused && toolOutputs is not null)
+        else if (!refused && toolOutputs is not null)
         {
             var preBoundChars = text.Length;
             var bound = await toolOutputs.BoundAsync(
@@ -331,31 +362,20 @@ public class ToolExecutor(
                 text = bound.Text;
             }
         }
-        else if (!outcome.Refused && declaredTruncated)
+        else if (!refused && declaredTruncated)
         {
             outputTruncated = true;
             originalOutputChars = metadataOriginalOutputChars;
         }
 
-        if (!outcome.Refused
+        if (!refused
             && outputTruncated is true
             && originalOutputChars is null)
         {
             originalOutputChars = metadataOriginalOutputChars;
         }
 
-        if (!outcome.Refused && hierarchicalContext is not null)
-        {
-            var lazyContext = await LazyContextFor(
-                argumentsJson, builtinContext, hierarchicalContext, ct);
-            if (!string.IsNullOrWhiteSpace(lazyContext))
-            {
-                text = lazyContext + "\n\n" + text;
-            }
-        }
-
-        return new(text, result, outputTruncated,
-            outputTruncated is true ? originalOutputChars : null);
+        return (outputTruncated, originalOutputChars, result, text);
     }
 
     /// <summary>Extrai paths conhecidos dos argumentos e resolve instruções

@@ -275,6 +275,8 @@ public class ToolOutputServiceTests
         await File.WriteAllTextAsync(velho, "velho");
         await File.WriteAllTextAsync(novo, "novo");
         await File.WriteAllTextAsync(estranho, "não é tool");
+        var sidecarRecente = Path.Join(OutputDir, "tool_novo.json");
+        await File.WriteAllTextAsync(sidecarRecente, "{}");
         File.SetLastWriteTimeUtc(velho, DateTime.UtcNow.AddDays(-8));
 
         var removed = await service.CleanupAsync();
@@ -285,6 +287,8 @@ public class ToolOutputServiceTests
             Assert.That(File.Exists(velho), Is.False);
             Assert.That(File.Exists(novo), Is.True);
             Assert.That(File.Exists(estranho), Is.True); // fora do padrão
+            Assert.That(File.Exists(sidecarRecente), Is.True,
+                "sidecar recente com output vivo não é órfão nem expirado");
         }
     }
 
