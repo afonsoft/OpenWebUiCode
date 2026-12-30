@@ -187,7 +187,7 @@ public class ReviewContextToolTests
         await File.WriteAllTextAsync(Path.Join(_workspace, "base.txt"), "base\n");
         await CommitAllAsync("init");
         await File.WriteAllBytesAsync(Path.Join(_workspace, "blob.bin"),
-            [0x41, 0x00, 0x42, 0x43]);
+            "A\0BC"u8.ToArray());
         await File.WriteAllTextAsync(Path.Join(_workspace, "texto.txt"), "legível\n");
 
         var result = await new ReviewContextBuiltinTool().ExecuteAsync(
