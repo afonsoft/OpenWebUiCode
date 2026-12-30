@@ -272,6 +272,29 @@ public class ScmLoopBuiltinToolTests
         }
     }
 
+    /// <summary>Files explícitos com path secreto são recusados antes do add —
+    /// cobre a guarda de lista explícita do helper de staging extraído
+    /// (S3776 slice).</summary>
+    [Test]
+    public async Task ScmLoop_Commit_FilesExplicitosComSecreto_Recusa()
+    {
+        var dir = await NewRepoAsync();
+        var tool = Tool();
+        await tool.ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        await File.WriteAllTextAsync(Path.Join(dir, ".env"), "TOKEN=secret");
+        var before = Git(dir, "rev-parse", "HEAD");
+        var result = await tool.ExecuteAsync(
+            Args("""{"action":"commit","message":"x","files":[".env"]}"""), Ctx(dir), default);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("credenciais"));
+            Assert.That(Git(dir, "rev-parse", "HEAD"), Is.EqualTo(before));
+            Assert.That(Git(dir, "diff", "--cached", "--name-only"), Is.Empty,
+                "nada pode ficar staged quando a guarda recusa");
+        }
+    }
+
     [Test]
     public async Task ScmLoop_BranchProtegida_RecusaCommitEPush()
     {
