@@ -4288,7 +4288,7 @@ public class BuiltinToolsTests
 
         var tool = new RunResultBuiltinTool(NewDb(), wt, _fakeDispatcher);
         var res = await tool.ExecuteAsync(
-            Args("""{"run_id":"r-wt4"}"""), Ctx(), default);
+            Args("""{"run_id":"r-wt4"}"""), Ctx(), CancellationToken.None);
 
         Assert.That(res.Text, Does.Contain("worktree"), res.Text);
         var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
@@ -4307,7 +4307,7 @@ public class BuiltinToolsTests
 
         var tool = new RunResultBuiltinTool(NewDb(), wt, _fakeDispatcher);
         var res = await tool.ExecuteAsync(
-            Args("""{"run_id":"r-wt-commit-result"}"""), Ctx(), default);
+            Args("""{"run_id":"r-wt-commit-result"}"""), Ctx(), CancellationToken.None);
 
         var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
             JsonSerializer.Serialize(res.Result))!;
@@ -4330,12 +4330,12 @@ public class BuiltinToolsTests
         var tool = new MemorySaveBuiltinTool(NewDb(), Repos());
         var r1 = await tool.ExecuteAsync(
             Args("""{"title":"test-cmd","content":"dotnet test t/"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         Assert.That(r1.Text, Does.Contain("global"));
 
         await tool.ExecuteAsync(
             Args("""{"title":"test-cmd","content":"novo comando"}"""),
-            Ctx(), default);
+            Ctx(), CancellationToken.None);
         using var db = NewDb();
         var rows = db.AgentMemories.Where(m => m.UserId == "u1").ToList();
         using (Assert.EnterMultipleScope())
