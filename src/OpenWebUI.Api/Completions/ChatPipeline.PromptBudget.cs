@@ -7,6 +7,11 @@ namespace OpenWebUI.Api.Completions;
 
 public static partial class ChatPipeline
 {
+    [LoggerMessage(Level = LogLevel.Debug,
+        Message = "prompt_budget_shadow status={Status} sections={Sections} originalChars={OriginalChars} allocatedChars={AllocatedChars} truncated={Truncated} omitted={Omitted} degraded={Degraded}")]
+    private static partial void LogPromptBudgetShadow(ILogger logger, PromptBudgetStatus status, int sections,
+        long originalChars, long allocatedChars, int truncated, int omitted, int degraded);
+
     /// <summary>
     /// SPEC-20261021-harness-seams RF-B1/B2: as seções do system prompt
     /// são produzidas por ISystemPromptContributor ordenados — mesma
@@ -297,20 +302,17 @@ public static partial class ChatPipeline
         {
             var result = PromptBudgeter.Allocate(
                 sections, budgetChars, accountTierSeparators: true);
-            log?.LogDebug(
-                "prompt_budget_shadow status={Status} sections={Sections} "
-                    + "originalChars={OriginalChars} allocatedChars={AllocatedChars} "
-                    + "truncated={Truncated} omitted={Omitted} degraded={Degraded}",
-                result.Status,
-                result.Sections.Count,
-                result.OriginalChars,
-                result.AllocatedChars,
-                result.Sections.Count(s => s.Decision
-                    is PromptAllocationDecision.TruncatedTail
-                    or PromptAllocationDecision.TruncatedMiddle),
-                result.Sections.Count(s => s.Decision is PromptAllocationDecision.Omitted),
-                result.Sections.Count(s => s.Decision
-                    is PromptAllocationDecision.DegradedToCatalogOnly));
+            if (log is not null && log.IsEnabled(LogLevel.Debug))
+            {
+                LogPromptBudgetShadow(log, result.Status, result.Sections.Count,
+                    result.OriginalChars, result.AllocatedChars,
+                    result.Sections.Count(s => s.Decision
+                        is PromptAllocationDecision.TruncatedTail
+                        or PromptAllocationDecision.TruncatedMiddle),
+                    result.Sections.Count(s => s.Decision is PromptAllocationDecision.Omitted),
+                    result.Sections.Count(s => s.Decision
+                        is PromptAllocationDecision.DegradedToCatalogOnly));
+            }
             return result;
         }
         catch (ArgumentException ex)

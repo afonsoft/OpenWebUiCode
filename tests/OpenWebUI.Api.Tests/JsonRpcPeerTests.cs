@@ -230,4 +230,20 @@ public class JsonRpcPeerTests
                 TimeSpan.FromMilliseconds(300), CancellationToken.None),
             Throws.InstanceOf<TimeoutException>());
     }
+
+    [Test]
+    public async Task RespostaServidor_CanalFechado_DegradaSemDerrubar()
+    {
+        // Fecha o lado de leitura do pipe de saída: a escrita da resposta a
+        // um request do servidor falha e o catch de canal fechado degrada
+        // sem propagar nem derrubar o peer.
+        await _toServer.Reader.CompleteAsync();
+
+        await WriteToPeerAsync(
+            "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"client/registerCapability\",\"params\":{}}");
+        await Task.Delay(400);
+
+        Assert.That(_peer.Failure, Is.Null,
+            "falha ao responder não pode derrubar o peer");
+    }
 }

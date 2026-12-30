@@ -36,12 +36,16 @@ public sealed record WorktreeMergeResult(
 /// default 168h). Sem git ou sem repo no workdir → fallback
 /// <c>shared</c> com aviso (o executor emite evento status).
 /// </summary>
-public sealed class WorktreeService(
+public sealed partial class WorktreeService(
     IHostEnvironment env,
     IConfiguration configuration,
     IServiceScopeFactory scopeFactory,
     ILogger<WorktreeService> logger)
 {
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Worktree órfão removido: {Dir}")]
+    private static partial void LogOrphanRemoved(ILogger logger, string dir);
+
     private const string WorktreeArg = "worktree";
     private const string RevParseArg = "rev-parse";
     private static readonly TimeSpan GitTimeout = TimeSpan.FromMinutes(1);
@@ -262,7 +266,7 @@ public sealed class WorktreeService(
 
                     mainWorkdir ??= await repos.ResolveWorkdirAsync(userId, ct);
                     await RemoveAsync(mainWorkdir, wtDir, ct);
-                    logger.LogInformation("Worktree órfão removido: {Dir}", wtDir);
+                    LogOrphanRemoved(logger, wtDir);
                 }
             }
         }
