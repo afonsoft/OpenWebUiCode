@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Logging;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
@@ -474,7 +475,8 @@ public class McpTests
         await using var db = CreateContext();
         var row = await db.McpServers.FirstAsync(x => x.Id == server.Id);
         var cache = TestCache.Create();
-        var service = new McpClientService(db, cache);
+        var logger = new ListLogger<McpClientService>();
+        var service = new McpClientService(db, cache, logger: logger);
         var options = service.CreateClientOptions(row);
 
         await cache.SetAsync($"mcp-tools:{server.Id}",
@@ -520,6 +522,14 @@ public class McpTests
             Assert.That(templates, Is.Null);
             Assert.That(cachedServer, Is.Null);
         }
+
+        var throwingService = new McpClientService(db, new ThrowingHybridCache(), logger: logger);
+        var throwingHandlers = throwingService.CreateClientOptions(row)
+            .Handlers.NotificationHandlers!.ToDictionary();
+        await Assert.DoesNotThrowAsync(async () => await throwingHandlers["notifications/tools/list_changed"](
+            new ModelContextProtocol.Protocol.JsonRpcNotification { Method = "notifications/tools/list_changed" },
+            CancellationToken.None));
+        Assert.That(logger.Messages, Has.Some.Contains("Invalidação best-effort do discovery MCP"));
     }
 
     [Test]
@@ -1042,5 +1052,43 @@ public class McpTests
         var html = await resp.Content.ReadAsStringAsync();
         Assert.That(html, Does.Contain("Falha"));
         anon.Dispose();
+    }
+
+    private sealed class ThrowingHybridCache : HybridCache
+    {
+        public override ValueTask<T> GetOrCreateAsync<TState, T>(
+            string key, TState state,
+            Func<TState, CancellationToken, ValueTask<T>> factory,
+            HybridCacheEntryOptions? options = null,
+            IEnumerable<string>? tags = null,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("cache indisponível");
+
+        public override ValueTask SetAsync<T>(
+            string key, T value, HybridCacheEntryOptions? options = null,
+            IEnumerable<string>? tags = null, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("cache indisponível");
+
+        public override ValueTask RemoveAsync(
+            string key, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("cache indisponível");
+
+        public override ValueTask RemoveByTagAsync(
+            string tag, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("cache indisponível");
+    }
+
+    private sealed class ListLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
     }
 }
