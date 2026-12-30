@@ -1642,7 +1642,8 @@ public class AgentLoopAutoChainTests
         var filha2 = runs.Single(r => r.ParentRunId == filha1.Id);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(filha1.MetaJson, Does.Contain("\"index\":1").And.Contain("\"of\":2"));
+            Assert.That(filha1.MetaJson, Does.Contain(""index":1").And.Contain(""of":2"),
+                "filha 1 sem meta de chain");
             Assert.That(filha2.MetaJson, Does.Contain("\"index\":2").And.Contain("\"of\":2"));
             // Prompt sintético vive no RequestJson da filha — nunca no chat.
             Assert.That(filha1.RequestJson,
