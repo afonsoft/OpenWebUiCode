@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.AddContextSnapshots;
 
 #nullable disable
 
@@ -7,7 +8,6 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AddContextSnapshots : Migration
     {
-        private static readonly string[] ChatIdVersionColumns = new[] {"ChatId", "Version"};
 
         private static readonly string[] columns = new[] { "ChatId", "CreatedAt" };
 
@@ -45,7 +45,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_ContextSnapshots_ChatId_Version",
                 table: "ContextSnapshots",
-                columns: ChatIdVersionColumns,
+                columns: IndexColumns.ChatIdVersionColumns,
                 unique: true);
         }
 

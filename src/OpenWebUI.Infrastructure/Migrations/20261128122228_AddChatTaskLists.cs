@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.AddChatTaskLists;
 
 #nullable disable
 
@@ -7,7 +8,6 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class AddChatTaskLists : Migration
     {
-        private static readonly string[] WorkdirCreatedAtColumns = new[] {"Workdir", "CreatedAt"};
 
         private static readonly string[] columns = new[] { "ChatId", "RunId", "Seq" };
 
@@ -42,7 +42,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_ChatTaskLists_Workdir_CreatedAt",
                 table: "ChatTaskLists",
-                columns: WorkdirCreatedAtColumns);
+                columns: IndexColumns.WorkdirCreatedAtColumns);
         }
 
        /// <summary>

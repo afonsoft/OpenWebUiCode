@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.ModelCombos;
 
 #nullable disable
 
@@ -7,7 +8,6 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class ModelCombos : Migration
     {
-        private static readonly string[] UserIdNameColumns = new[] {"UserId", "Name"};
 
         private static readonly string[] columns = new[] { "ComboId", "Position" };
 
@@ -64,7 +64,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_ModelCombos_UserId_Name",
                 table: "ModelCombos",
-                columns: UserIdNameColumns,
+                columns: IndexColumns.UserIdNameColumns,
                 unique: true);
         }
 

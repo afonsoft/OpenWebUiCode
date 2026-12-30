@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using IndexColumns = OpenWebUI.Infrastructure.Data.MigrationIndexColumns.InitialSchema;
 
 #nullable disable
 
@@ -7,10 +8,6 @@ namespace OpenWebUI.Infrastructure.Migrations
     /// <inheritdoc />
     public partial class InitialSchema : Migration
     {
-        private static readonly string[] UserIdCommandColumns = new[] {"UserId", "Command"};
-        private static readonly string[] UserIdFolderIdColumns = new[] {"UserId", "FolderId"};
-        private static readonly string[] UserIdMessageIdColumns = new[] {"UserId", "MessageId"};
-        private static readonly string[] UserIdUpdatedAtColumns = new[] {"UserId", "UpdatedAt"};
 
         private static readonly string[] columns = new[] { "ChatId", "Position" };
 
@@ -265,17 +262,17 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Chats_UserId_FolderId",
                 table: "Chats",
-                columns: UserIdFolderIdColumns);
+                columns: IndexColumns.UserIdFolderIdColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Chats_UserId_UpdatedAt",
                 table: "Chats",
-                columns: UserIdUpdatedAtColumns);
+                columns: IndexColumns.UserIdUpdatedAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Feedbacks_UserId_MessageId",
                 table: "Feedbacks",
-                columns: UserIdMessageIdColumns,
+                columns: IndexColumns.UserIdMessageIdColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -306,7 +303,7 @@ namespace OpenWebUI.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_Prompts_UserId_Command",
                 table: "Prompts",
-                columns: UserIdCommandColumns,
+                columns: IndexColumns.UserIdCommandColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
