@@ -285,7 +285,7 @@ public sealed record CompactionDeps(
     // thresholds independentes legados em construções manuais/testes.
     ContextWindowCoordinator? Window = null);
 
-public sealed class ContextCompactionService(
+public sealed partial class ContextCompactionService(
     AppDbContext db,
     ConfigService config,
     IContextSummarizer summarizer,
@@ -1141,9 +1141,7 @@ public sealed class ContextCompactionService(
                     workdir));
             if (spawned)
             {
-                logger.LogInformation(
-                    "Compactação em background disparada para chat {ChatId} ({Tokens} tokens estimados).",
-                    chatId, estimateTokens);
+                LogCompactionSpawned(logger, chatId, estimateTokens);
             }
             return new SpawnResult(spawned, estimateTokens,
                 Trigger: byAttachments ? "attachments" : "tokens",
@@ -1157,6 +1155,12 @@ public sealed class ContextCompactionService(
             return new SpawnResult(false, 0, "spawn");
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Compactação em background disparada para chat {ChatId} ({Tokens} tokens estimados).")]
+    private static partial void LogCompactionSpawned(
+        ILogger logger, string chatId, int tokens);
 
     /// <summary>
     /// Bytes acumulados de attachments na janela (RF-002):
