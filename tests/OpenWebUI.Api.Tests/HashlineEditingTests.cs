@@ -434,6 +434,7 @@ public sealed class HashlineEditingTests
             (["bad"], "objeto esperado"),
             ([new { op = "bad" }], "inválida"),
             ([new { op = "replace", start = 1, text = "x" }], "exige start/end"),
+            ([new { op = "insert", before = 1, after = 1, text = "x" }], "nunca os dois"),
             ([new { op = "insert", before = 1, start = 1, text = "x" }], "não aceita start/end"),
             ([new { op = "insert", text = "x" }], "exige before ou after"),
             ([new { op = "replace", start = 1, end = 1 }], "exige text"),
