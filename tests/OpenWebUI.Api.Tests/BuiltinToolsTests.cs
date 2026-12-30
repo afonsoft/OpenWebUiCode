@@ -2310,6 +2310,9 @@ public class BuiltinToolsTests
             Assert.That(r.Text, Does.Contain("HTTP 200"));
             Assert.That(r.Text, Does.Contain("destino final público"));
             Assert.That(handler.FinalRequests, Is.EqualTo(1));
+            var metadata = JsonSerializer.SerializeToElement(r.Result);
+            Assert.That(metadata.GetProperty("url").GetString(),
+                Is.EqualTo("http://8.8.8.8/final"));
         }
     }
 

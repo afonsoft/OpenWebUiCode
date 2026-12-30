@@ -46,6 +46,76 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
     public bool SafeInParallel => true;
 
 
+    /// <summary>Baixa a URL seguindo redirects com enforcement por hop:
+    /// limite de redirects, destino http(s) absoluto, sem downgrade de TLS
+    /// e ssrf-guard revalidado a cada hop. Devolve o erro tipado de recusa
+    /// ou o corpo decodificado com status/uri final/content-type.</summary>
+    private static async Task<(BuiltinToolResult? Error, int Status, Uri? FinalUri,
+            string? ContentType, string? Body)> FetchWithRedirectsAsync(
+        HttpClient client, Uri uri, CancellationToken ct)
+    {
+        try
+        {
+            var currentUri = uri;
+            var redirects = 0;
+            while (true)
+            {
+                using var response = await client.GetAsync(currentUri, ct);
+                if (IsRedirect(response.StatusCode) && response.Headers.Location is { } location)
+                {
+                    if (redirects >= MaxRedirects)
+                    {
+                        return (new BuiltinToolResult(
+                            $"Limite de {MaxRedirects} redirects excedido.",
+                            Refused: true,
+                            RefuseReason: "redirect-limit", ErrorCode: "redirect_limit_denied"),
+                            0, null, null, null);
+                    }
+                    var nextUri = ResolveRedirect(currentUri, location);
+                    if (nextUri is null || nextUri.Scheme is not ("http" or "https"))
+                    {
+                        return (new BuiltinToolResult(
+                            "Redirect inválido — destino não é uma URL http(s) absoluta.",
+                            Refused: true,
+                            RefuseReason: "invalid-redirect", ErrorCode: "invalid_redirect_denied"),
+                            0, null, null, null);
+                    }
+                    if (currentUri.Scheme == "https" && nextUri.Scheme == "http")
+                    {
+                        return (new BuiltinToolResult(
+                            "Redirect HTTPS para HTTP bloqueado — downgrade de TLS não é permitido.",
+                            Refused: true,
+                            RefuseReason: "tls-downgrade", ErrorCode: "tls_downgrade_denied"),
+                            0, null, null, null);
+                    }
+                    if (await SsrfGuard.IsBlockedAsync(nextUri.Host, allowLoopback: false, ct))
+                    {
+                        return (new BuiltinToolResult(
+                            $"Host '{nextUri.Host}' resolve para endereço privado/loopback — bloqueado.",
+                            Refused: true,
+                            RefuseReason: "ssrf-guard", ErrorCode: "ssrf_guard_denied"),
+                            0, null, null, null);
+                    }
+                    currentUri = nextUri;
+                    redirects++;
+                    continue;
+                }
+
+                var status = (int)response.StatusCode;
+                var contentType = response.Content.Headers.ContentType?.MediaType;
+                var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+                var charset = response.Content.Headers.ContentType?.CharSet;
+                var encoding = ResolveEncoding(charset);
+                return (null, status, currentUri, contentType, encoding.GetString(bytes));
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return (new BuiltinToolResult($"Falha ao baixar a URL: {ex.Message}"),
+                0, null, null, null);
+        }
+    }
+
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
     /// </summary>
@@ -75,71 +145,16 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
         client.Timeout = Timeout;
         client.DefaultRequestHeaders.UserAgent.ParseAdd("OpenWebUI-Chat/1.0");
 
-        string body;
-        string? contentType;
-        int status;
-        Uri finalUri;
-        try
+        var (fetchError, status, finalUri, contentType, body) =
+            await FetchWithRedirectsAsync(client, uri, ct);
+        if (fetchError is not null)
         {
-            var currentUri = uri;
-            var redirects = 0;
-            while (true)
-            {
-                using var response = await client.GetAsync(currentUri, ct);
-                if (IsRedirect(response.StatusCode) && response.Headers.Location is { } location)
-                {
-                    if (redirects >= MaxRedirects)
-                    {
-                        return new BuiltinToolResult(
-                            $"Limite de {MaxRedirects} redirects excedido.",
-                            Refused: true,
-                            RefuseReason: "redirect-limit", ErrorCode: "redirect_limit_denied");
-                    }
-                    var nextUri = ResolveRedirect(currentUri, location);
-                    if (nextUri is null || nextUri.Scheme is not ("http" or "https"))
-                    {
-                        return new BuiltinToolResult(
-                            "Redirect inválido — destino não é uma URL http(s) absoluta.",
-                            Refused: true,
-                            RefuseReason: "invalid-redirect", ErrorCode: "invalid_redirect_denied");
-                    }
-                    if (currentUri.Scheme == "https" && nextUri.Scheme == "http")
-                    {
-                        return new BuiltinToolResult(
-                            "Redirect HTTPS para HTTP bloqueado — downgrade de TLS não é permitido.",
-                            Refused: true,
-                            RefuseReason: "tls-downgrade", ErrorCode: "tls_downgrade_denied");
-                    }
-                    if (await SsrfGuard.IsBlockedAsync(nextUri.Host, allowLoopback: false, ct))
-                    {
-                        return new BuiltinToolResult(
-                            $"Host '{nextUri.Host}' resolve para endereço privado/loopback — bloqueado.",
-                            Refused: true,
-                            RefuseReason: "ssrf-guard", ErrorCode: "ssrf_guard_denied");
-                    }
-                    currentUri = nextUri;
-                    redirects++;
-                    continue;
-                }
-
-                status = (int)response.StatusCode;
-                finalUri = currentUri;
-                contentType = response.Content.Headers.ContentType?.MediaType;
-                var bytes = await response.Content.ReadAsByteArrayAsync(ct);
-                var charset = response.Content.Headers.ContentType?.CharSet;
-                var encoding = ResolveEncoding(charset);
-                body = encoding.GetString(bytes);
-                break;
-            }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            return new BuiltinToolResult($"Falha ao baixar a URL: {ex.Message}");
+            return fetchError;
         }
 
         var text = contentType?.Contains("html", StringComparison.OrdinalIgnoreCase) == true
-            ? HtmlToText(body)
-            : body;
+            ? HtmlToText(body!)
+            : body!;
 
         var originalOutputChars = text.Length;
         var truncated = false;
@@ -160,7 +175,7 @@ public sealed partial class FetchUrlBuiltinTool(IHttpClientFactory httpFactory) 
         {
             ["status"] = status,
             ["contentType"] = contentType,
-            ["url"] = finalUri.ToString(),
+            ["url"] = finalUri!.ToString(),
             ["truncated"] = truncated,
         };
         if (truncated)
