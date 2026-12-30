@@ -1274,26 +1274,15 @@ public sealed partial class ChatRunExecutor(
         ContextTokens.Estimate(
             tools?.Sum(tool => tool.GetRawText().Length) ?? 0);
 
-    /// <summary>Prepara o contexto da run — compactação, modo do agente,
-    /// fases de busca/memória, enrich, notebook persistente e seed de
-    /// retomada (ou snapshot inicial).</summary>
-    private async Task<(ChatCompletionRequest Request, ChatCompletionRequest Effective,
-        string ChatMode, RunLoopCheckpoint? ResumeSeed)> PrepareRunContextAsync(
-        ChatRun run, ChatCompletionRequest request, User user,
-        string? commandMode, RunResumePlan? resumePlan, CancellationToken ct)
+    /// <summary>Publica as notas de telemetria da compactação 3-tier —
+    /// applied/spawned/hard-wait/failed — sem interferir no fluxo da run.</summary>
+    private async Task PublishCompactionTelemetryAsync(
+        ChatRun run,
+        ContextCompactionService.PendingApplyResult pendingApply,
+        ContextCompactionService.SpawnResult spawn,
+        ContextCompactionService.HardWaitResult hardWait,
+        CancellationToken ct)
     {
-        // SPEC-20261015 RF-005: telemetria de progresso nas etapas
-        // pré-provider — antes a run ficava muda até o primeiro token.
-        // Best-effort: uma falha de publish nunca derruba a run.
-        await PublishPhaseAsync(run, "preparing_context", null);
-
-        // Compactação 3-tier (SPEC-20261102-context-compactor-v2): aplica
-        // pendente pronto na fronteira, dispara spawn na banda
-        // [spawn, hard) sem bloquear e, estourando o hard, espera bounded
-        // pelo resumo em voo antes de cair na compactação síncrona — a
-        // janela ao modelo sai [resumo] + tail.
-        var pendingApply = await compaction.ApplyPendingAsync(
-            run.ChatId, request.Messages.Count, ct);
         if (pendingApply.Applied)
         {
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
@@ -1306,11 +1295,6 @@ public sealed partial class ChatRunExecutor(
                         .ToUnixTimeMilliseconds(),
                 }, ct);
         }
-        var hooksWorkdir = await repos.ResolveWorkdirAsync(user.Id, run.ChatId, ct);
-        var initialWindowMeasurement = CurrentWindowMeasurement(request);
-        var spawn = await compaction.MaybeSpawnAsync(
-            run.ChatId, request.Messages, request.Model, run.UserId, ct,
-            hooksWorkdir, initialWindowMeasurement);
         if (spawn.Spawned)
         {
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
@@ -1336,9 +1320,6 @@ public sealed partial class ChatRunExecutor(
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
                 new { status = "compaction_failed", stage = spawn.FailedStage }, ct);
         }
-        var hardWait = await compaction.HardWaitAsync(
-            run.ChatId, request.Messages, request.Model, ct,
-            initialWindowMeasurement);
         if (hardWait.Waited)
         {
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
@@ -1372,6 +1353,37 @@ public sealed partial class ChatRunExecutor(
                     stage = hardWait.FailedStage,
                 }, ct);
         }
+    }
+
+    /// <summary>Prepara o contexto da run — compactação, modo do agente,
+    /// fases de busca/memória, enrich, notebook persistente e seed de
+    /// retomada (ou snapshot inicial).</summary>
+    private async Task<(ChatCompletionRequest Request, ChatCompletionRequest Effective,
+        string ChatMode, RunLoopCheckpoint? ResumeSeed)> PrepareRunContextAsync(
+        ChatRun run, ChatCompletionRequest request, User user,
+        string? commandMode, RunResumePlan? resumePlan, CancellationToken ct)
+    {
+        // SPEC-20261015 RF-005: telemetria de progresso nas etapas
+        // pré-provider — antes a run ficava muda até o primeiro token.
+        // Best-effort: uma falha de publish nunca derruba a run.
+        await PublishPhaseAsync(run, "preparing_context", null);
+
+        // Compactação 3-tier (SPEC-20261102-context-compactor-v2): aplica
+        // pendente pronto na fronteira, dispara spawn na banda
+        // [spawn, hard) sem bloquear e, estourando o hard, espera bounded
+        // pelo resumo em voo antes de cair na compactação síncrona — a
+        // janela ao modelo sai [resumo] + tail.
+        var pendingApply = await compaction.ApplyPendingAsync(
+            run.ChatId, request.Messages.Count, ct);
+        var hooksWorkdir = await repos.ResolveWorkdirAsync(user.Id, run.ChatId, ct);
+        var initialWindowMeasurement = CurrentWindowMeasurement(request);
+        var spawn = await compaction.MaybeSpawnAsync(
+            run.ChatId, request.Messages, request.Model, run.UserId, ct,
+            hooksWorkdir, initialWindowMeasurement);
+        var hardWait = await compaction.HardWaitAsync(
+            run.ChatId, request.Messages, request.Model, ct,
+            initialWindowMeasurement);
+        await PublishCompactionTelemetryAsync(run, pendingApply, spawn, hardWait, ct);
         if (!hardWait.Applied)
         {
             await compaction.MaybeCompactAsync(

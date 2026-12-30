@@ -740,10 +740,17 @@ public class RunCoverageTests
                 $"chat:{chat.Id}:compaction:pending", null, CancellationToken.None);
             var state = await cfg.GetAsync<JsonElement?>(
                 $"chat:{chat.Id}:compaction", null, CancellationToken.None);
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var notePayloads = await db.ChatRunEvents.AsNoTracking()
+                .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.Note)
+                .Select(e => e.PayloadJson)
+                .ToListAsync();
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(pend, Is.Null);
                 Assert.That(state, Is.Not.Null);
+                Assert.That(notePayloads, Has.Some.Contains("compaction_applied"));
+                Assert.That(notePayloads, Has.Some.Contains("compaction_hard_wait"));
             }
         }
         finally
