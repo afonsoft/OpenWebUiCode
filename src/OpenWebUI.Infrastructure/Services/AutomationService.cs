@@ -815,7 +815,7 @@ public class AutomationService(
 /// default 4) com overlap guard por automação em voo, reschedule com
 /// jitter e flag <see cref="AutomationRun.Missed"/> em atraso grande.
 /// </summary>
-public class AutomationScheduler(
+public partial class AutomationScheduler(
     IServiceScopeFactory scopeFactory,
     IConfiguration configuration,
     ILogger<AutomationScheduler> logger)
@@ -823,6 +823,12 @@ public class AutomationScheduler(
 {
     /// <summary>Automações com run em andamento nesta instância (overlap guard RF-001).</summary>
     private readonly ConcurrentDictionary<string, byte> _inFlight = new();
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Automação {Id} já tem run em andamento — tick pulado.")]
+    private static partial void LogAutomationInFlight(
+        ILogger logger, string id);
 
     /// <inheritdoc />
     protected override TimeSpan Tick => TimeSpan.FromSeconds(15);
@@ -864,9 +870,7 @@ public class AutomationScheduler(
                 // tick (NextRunAt já passou; o próximo tick re-avalia).
                 if (!_inFlight.TryAdd(automationId, 0))
                 {
-                    logger.LogDebug(
-                        "Automação {Id} já tem run em andamento — tick pulado.",
-                        automationId);
+                    LogAutomationInFlight(logger, automationId);
                     return;
                 }
                 try
