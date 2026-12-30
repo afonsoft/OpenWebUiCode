@@ -886,4 +886,16 @@ public class TerminalPtyTests
             throw new InvalidOperationException("escopo indisponível");
         }
     }
+
+    [Test]
+    public async Task Resize_SemProcesso_EhNoOp()
+    {
+        await using var session = new PtySession(
+            Path.GetTempPath(), NullLogger.Instance);
+
+        await session.ResizeAsync(80, 20);
+
+        Assert.That(session.IsRunning, Is.False);
+    }
+
 }
