@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools;
@@ -355,7 +356,8 @@ public class McpTests
 
         await using var db = CreateContext();
         var row = await db.McpServers.AsNoTracking().FirstAsync(x => x.Id == created.Id);
-        var service = new McpClientService(db, TestCache.Create());
+        var service = new McpClientService(db, TestCache.Create(),
+            logger: NullLogger<McpClientService>.Instance);
 
         var resources = await service.ListResourcesAsync(row);
         var prompts = await service.ListPromptsAsync(row);
@@ -398,7 +400,8 @@ public class McpTests
             UpdatedAt = 1,
         };
         await using var db = CreateContext();
-        var service = new McpClientService(db, TestCache.Create());
+        var service = new McpClientService(db, TestCache.Create(),
+            logger: NullLogger<McpClientService>.Instance);
 
         _ = await service.ListResourcesAsync(row);
         _ = await service.ListPromptsAsync(row);
@@ -1090,5 +1093,70 @@ public class McpTests
             LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter) =>
             Messages.Add(formatter(state, exception));
+    }
+
+    [Test]
+    public async Task OperacoesOpcionais_ServerInalcancavel_DegradaSemExcecao()
+    {
+        // Server morto (porta recusada): resources/list, prompts/list e
+        // prompts/get degradam para vazio/null em vez de propagar.
+        var row = new McpServer
+        {
+            Id = $"dead-{Guid.NewGuid():N}",
+            Name = "dead",
+            Transport = "http",
+            Url = "http://127.0.0.1:1",
+            HeadersJson = "{}",
+            Enabled = true,
+            CreatedAt = 1,
+            UpdatedAt = 1,
+        };
+        await using var db = CreateContext();
+        var service = new McpClientService(db, TestCache.Create(),
+            logger: NullLogger<McpClientService>.Instance);
+
+        var resources = await service.ListResourcesAsync(row);
+        var prompts = await service.ListPromptsAsync(row);
+        var prompt = await service.GetPromptAsync(
+            row, "code_review", new Dictionary<string, object?>());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(resources, Is.Empty);
+            Assert.That(prompts, Is.Empty);
+            Assert.That(prompt, Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task Refresh_CapacidadeAnunciadaMasListaFalha_DegradaSemExcecao()
+    {
+        // Server anuncia resources/prompts mas responde -32601 nas listas:
+        // o refresh materializa as tools e degrada as capacidades sem
+        // propagar a falha (caminho dos catches de discovery).
+        using var fake = new FakeMcpServer(toolsOnly: true)
+        {
+            AdvertiseResources = true,
+            AdvertisePrompts = true,
+        };
+        fake.Start();
+        var row = new McpServer
+        {
+            Id = $"adv-{Guid.NewGuid():N}",
+            Name = "adv",
+            Transport = "http",
+            Url = fake.Url,
+            HeadersJson = "{\"X-Token\":\"segredo\"}",
+            Enabled = true,
+            CreatedAt = 1,
+            UpdatedAt = 1,
+        };
+        await using var db = CreateContext();
+        var service = new McpClientService(db, TestCache.Create(),
+            logger: NullLogger<McpClientService>.Instance);
+
+        var count = await service.RefreshToolsAsync(row);
+
+        Assert.That(count, Is.EqualTo(4), "tools reais do fake materializam mesmo com probes falhando");
     }
 }

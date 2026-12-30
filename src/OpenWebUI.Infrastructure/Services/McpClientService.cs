@@ -129,8 +129,10 @@ public partial class McpClientService(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    logger?.LogDebug(ex,
-                        "Server {Server}: resources/list falhou — sem read_resource.", server.Name);
+                    if (logger is not null)
+                    {
+                        LogResourceDiscoveryUnavailable(logger, ex, server.Name);
+                    }
                 }
 
                 try
@@ -180,8 +182,10 @@ public partial class McpClientService(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    logger?.LogDebug(ex,
-                        "Server {Server}: prompts/list falhou — sem slash prompts.", server.Name);
+                    if (logger is not null)
+                    {
+                        LogPromptDiscoveryUnavailable(logger, ex, server.Name);
+                    }
                 }
             }
             else
@@ -416,7 +420,10 @@ public partial class McpClientService(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    logger?.LogDebug(ex, "Server {Server}: resources/list falhou.", server.Name);
+                    if (logger is not null)
+                    {
+                        LogResourceListFailure(logger, ex, server.Name);
+                    }
                     return new List<McpResourceDescriptor>();
                 }
             },
@@ -501,6 +508,36 @@ public partial class McpClientService(
             return [];
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Server {Server}: resources/list falhou — sem read_resource.")]
+    private static partial void LogResourceDiscoveryUnavailable(
+        ILogger logger, Exception exception, string server);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Server {Server}: prompts/list falhou — sem slash prompts.")]
+    private static partial void LogPromptDiscoveryUnavailable(
+        ILogger logger, Exception exception, string server);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Server {Server}: resources/list falhou.")]
+    private static partial void LogResourceListFailure(
+        ILogger logger, Exception exception, string server);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Server {Server}: prompts/list falhou.")]
+    private static partial void LogPromptListFailure(
+        ILogger logger, Exception exception, string server);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Server {Server}: prompts/get falhou.")]
+    private static partial void LogPromptGetFailure(
+        ILogger logger, Exception exception, string server);
 
     [LoggerMessage(
         Level = LogLevel.Debug,
@@ -944,7 +981,10 @@ public partial class McpClientService(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    logger?.LogDebug(ex, "Server {Server}: prompts/list falhou.", server.Name);
+                    if (logger is not null)
+                    {
+                        LogPromptListFailure(logger, ex, server.Name);
+                    }
                     return new List<McpPromptDescriptor>();
                 }
             },
@@ -989,7 +1029,10 @@ public partial class McpClientService(
         catch (Exception ex) when (ex is HttpRequestException or JsonException
             or InvalidOperationException or McpException)
         {
-            logger?.LogDebug(ex, "Server {Server}: prompts/get falhou.", server.Name);
+            if (logger is not null)
+            {
+                LogPromptGetFailure(logger, ex, server.Name);
+            }
             return null;
         }
     }
