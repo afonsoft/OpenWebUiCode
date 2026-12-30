@@ -280,7 +280,7 @@ public class AgentPromptCacheTests
         await ChatPipeline.EnrichRequestAsync(
             request, Usuario,
             Deps(new ModelPromptVariantContributor(variantConfig)),
-            default, log: logger);
+            CancellationToken.None, log: logger);
 
         using (Assert.EnterMultipleScope())
         {
