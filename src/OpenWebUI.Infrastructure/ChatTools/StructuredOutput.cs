@@ -515,27 +515,8 @@ public static class StructuredOutput
             }
         }
 
-        if (schema.TryGetProperty("type", out var type)
-            && !ValidateTypeKeyword(type, path, out error))
+        if (!ValidateScalarKeywords(schema, path, out error))
         {
-            return false;
-        }
-        if (schema.TryGetProperty("nullable", out var nullable)
-            && nullable.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-        {
-            error = $"{path}.nullable: deve ser boolean.";
-            return false;
-        }
-        if (schema.TryGetProperty("required", out var required)
-            && !ValidateStringArray(required, $"{path}.required", out error))
-        {
-            return false;
-        }
-        if (schema.TryGetProperty("enum", out var enumEl)
-            && (enumEl.ValueKind != JsonValueKind.Array
-                || !enumEl.EnumerateArray().Any()))
-        {
-            error = $"{path}.enum: deve ser array não vazio.";
             return false;
         }
         if (schema.TryGetProperty(PropertiesKey, out var properties))
@@ -565,6 +546,47 @@ public static class StructuredOutput
         {
             return false;
         }
+        return ValidateCompositions(schema, path, depth, out error);
+    }
+
+    /// <summary>Valida as keywords escalares do subconjunto (type, nullable,
+    /// required, enum) sem descer na estrutura.</summary>
+    private static bool ValidateScalarKeywords(
+        JsonElement schema, string path, out string? error)
+    {
+        error = null;
+        if (schema.TryGetProperty("type", out var type)
+            && !ValidateTypeKeyword(type, path, out error))
+        {
+            return false;
+        }
+        if (schema.TryGetProperty("nullable", out var nullable)
+            && nullable.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            error = $"{path}.nullable: deve ser boolean.";
+            return false;
+        }
+        if (schema.TryGetProperty("required", out var required)
+            && !ValidateStringArray(required, $"{path}.required", out error))
+        {
+            return false;
+        }
+        if (schema.TryGetProperty("enum", out var enumEl)
+            && (enumEl.ValueKind != JsonValueKind.Array
+                || !enumEl.EnumerateArray().Any()))
+        {
+            error = $"{path}.enum: deve ser array não vazio.";
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>Valida as composições (allOf/anyOf/oneOf) — arrays não vazios
+    /// cujos itens são schemas válidos do subconjunto.</summary>
+    private static bool ValidateCompositions(
+        JsonElement schema, string path, int depth, out string? error)
+    {
+        error = null;
         foreach (var key in CompositionKeys)
         {
             if (!schema.TryGetProperty(key, out var composition))
@@ -633,16 +655,11 @@ public static class StructuredOutput
         return false;
     }
 
-    /// <summary>
-    /// Valida valor.
-    /// </summary>
-    private static void ValidateValue(
+    /// <summary>Conta quantos schemas de cada composição (anyOf/oneOf/allOf)
+    /// o valor satisfaz e registra erro quando a cardinalidade falha.</summary>
+    private static void ValidateCompositionMatches(
         JsonElement schema, JsonElement value, string path, List<string> errors)
     {
-        if (Nullable(schema) && value.ValueKind == JsonValueKind.Null)
-        {
-            return;
-        }
         foreach (var key in CompositionKeys)
         {
             if (!schema.TryGetProperty(key, out var composition))
@@ -668,6 +685,19 @@ public static class StructuredOutput
                 errors.Add($"{path}: corresponde a {matches} schemas de oneOf (esperado 1)");
             }
         }
+    }
+
+    /// <summary>
+    /// Valida valor.
+    /// </summary>
+    private static void ValidateValue(
+        JsonElement schema, JsonElement value, string path, List<string> errors)
+    {
+        if (Nullable(schema) && value.ValueKind == JsonValueKind.Null)
+        {
+            return;
+        }
+        ValidateCompositionMatches(schema, value, path, errors);
 
         if (schema.TryGetProperty("type", out var type)
             && !TypeMatches(type, value, Nullable(schema)))
