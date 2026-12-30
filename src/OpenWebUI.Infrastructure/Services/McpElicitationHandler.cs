@@ -107,6 +107,63 @@ internal static class McpElicitationHandler
         return true;
     }
 
+    /// <summary>Valida e converte uma resposta não-branca contra as restrições
+    /// do campo (comprimento, faixa numérica, tipo booleano, enum de escolhas).
+    /// Devolve false quando qualquer restrição falha.</summary>
+    internal static bool TryBuildFieldValue(
+        McpElicitationField field, string value, out JsonElement typed)
+    {
+        static JsonElement Typed<T>(T v) => JsonSerializer.SerializeToElement(v);
+        typed = default;
+        switch (field.Kind)
+        {
+            case McpElicitationFieldKind.Text:
+                if (field.MinLength is { } minLen && value.Length < minLen)
+                {
+                    return false;
+                }
+                if (field.MaxLength is { } maxLen && value.Length > maxLen)
+                {
+                    return false;
+                }
+                typed = Typed(value);
+                return true;
+            case McpElicitationFieldKind.Number:
+                if (!double.TryParse(value, NumberStyles.Float,
+                        CultureInfo.InvariantCulture, out var number))
+                {
+                    return false;
+                }
+                if (field.Minimum is { } min && number < min)
+                {
+                    return false;
+                }
+                if (field.Maximum is { } max && number > max)
+                {
+                    return false;
+                }
+                typed = JsonSerializer.SerializeToElement(number);
+                return true;
+            case McpElicitationFieldKind.Boolean:
+                if (!bool.TryParse(value, out var boolean))
+                {
+                    return false;
+                }
+                typed = Typed(boolean);
+                return true;
+            case McpElicitationFieldKind.Choice:
+                if (field.Choices is null
+                    || !field.Choices.Contains(value, StringComparer.Ordinal))
+                {
+                    return false;
+                }
+                typed = Typed(value);
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /// <summary>
     /// Valida as respostas cruas contra os campos e monta o content tipado.
     /// Devolve false — sem content — se qualquer restrição falhar
@@ -123,7 +180,6 @@ internal static class McpElicitationHandler
             return false;
         }
         var built = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        static JsonElement Typed<T>(T value) => JsonSerializer.SerializeToElement(value);
         for (var i = 0; i < form.Fields.Count; i++)
         {
             var field = form.Fields[i];
@@ -137,54 +193,11 @@ internal static class McpElicitationHandler
                 }
                 continue;
             }
-            var value = raw!.Trim();
-            switch (field.Kind)
+            if (!TryBuildFieldValue(field, raw!.Trim(), out var typed))
             {
-                case McpElicitationFieldKind.Text:
-                    if (field.MinLength is { } minLen && value.Length < minLen)
-                    {
-                        return false;
-                    }
-                    if (field.MaxLength is { } maxLen && value.Length > maxLen)
-                    {
-                        return false;
-                    }
-                    built[field.Name] = Typed(value);
-                    break;
-                case McpElicitationFieldKind.Number:
-                    if (!double.TryParse(value, NumberStyles.Float,
-                            CultureInfo.InvariantCulture, out var number))
-                    {
-                        return false;
-                    }
-                    if (field.Minimum is { } min && number < min)
-                    {
-                        return false;
-                    }
-                    if (field.Maximum is { } max && number > max)
-                    {
-                        return false;
-                    }
-                    built[field.Name] = JsonSerializer.SerializeToElement(number);
-                    break;
-                case McpElicitationFieldKind.Boolean:
-                    if (!bool.TryParse(value, out var boolean))
-                    {
-                        return false;
-                    }
-                    built[field.Name] = Typed(boolean);
-                    break;
-                case McpElicitationFieldKind.Choice:
-                    if (field.Choices is null
-                        || !field.Choices.Contains(value, StringComparer.Ordinal))
-                    {
-                        return false;
-                    }
-                    built[field.Name] = Typed(value);
-                    break;
-                default:
-                    return false;
+                return false;
             }
+            built[field.Name] = typed;
         }
         content = built;
         return true;
