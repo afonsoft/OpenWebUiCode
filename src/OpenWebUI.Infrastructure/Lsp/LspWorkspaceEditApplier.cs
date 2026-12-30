@@ -32,6 +32,35 @@ internal static class LspWorkspaceEditApplier
         bool Overwrite, bool IgnoreIfExists, bool IgnoreIfNotExists);
     private sealed record Operation(DocumentEdit? Document, ResourceEdit? Resource, string Description);
 
+    /// <summary>Valida renames trailing: ambos os lados precisam ficar dentro
+    /// do workspace e fora de paths secretos; os paths válidos entram na
+    /// lista de estado virtual.</summary>
+    private static void ValidateTrailingRenames(
+        string root, IReadOnlyList<LspFileRenameOperation> trailingRenames,
+        List<string> paths)
+    {
+        foreach (var rename in trailingRenames)
+        {
+            var oldPath = Path.GetFullPath(rename.OldPath);
+            var newPath = Path.GetFullPath(rename.NewPath);
+            if (!CommandRiskClassifier.PathInside(root, oldPath)
+                || !CommandRiskClassifier.PathInside(root, newPath))
+            {
+                throw new LspWorkspaceEditException(
+                    "Rename de arquivo aponta para fora do workspace.");
+            }
+            var oldRelative = Path.GetRelativePath(root, oldPath);
+            var newRelative = Path.GetRelativePath(root, newPath);
+            if (SecretPathGuard.IsSecretPath(oldRelative) || SecretPathGuard.IsSecretPath(newRelative))
+            {
+                throw new LspWorkspaceEditException(
+                    SecretPathGuard.BlockMessage(SecretPathGuard.IsSecretPath(oldRelative) ? oldRelative : newRelative));
+            }
+            paths.Add(oldPath);
+            paths.Add(newPath);
+        }
+    }
+
     /// <summary>Valida e aplica <paramref name="workspaceEdit"/> dentro de <paramref name="workdir"/>.</summary>
     public static async Task<LspWorkspaceEditResult> ApplyAsync(
         string workdir, JsonElement workspaceEdit, CancellationToken ct,
@@ -62,26 +91,7 @@ internal static class LspWorkspaceEditApplier
         }
         if (trailingRenames is not null)
         {
-            foreach (var rename in trailingRenames)
-            {
-                var oldPath = Path.GetFullPath(rename.OldPath);
-                var newPath = Path.GetFullPath(rename.NewPath);
-                if (!CommandRiskClassifier.PathInside(root, oldPath)
-                    || !CommandRiskClassifier.PathInside(root, newPath))
-                {
-                    throw new LspWorkspaceEditException(
-                        "Rename de arquivo aponta para fora do workspace.");
-                }
-                var oldRelative = Path.GetRelativePath(root, oldPath);
-                var newRelative = Path.GetRelativePath(root, newPath);
-                if (SecretPathGuard.IsSecretPath(oldRelative) || SecretPathGuard.IsSecretPath(newRelative))
-                {
-                    throw new LspWorkspaceEditException(
-                        SecretPathGuard.BlockMessage(SecretPathGuard.IsSecretPath(oldRelative) ? oldRelative : newRelative));
-                }
-                paths.Add(oldPath);
-                paths.Add(newPath);
-            }
+            ValidateTrailingRenames(root, trailingRenames, paths);
         }
         paths = paths.Distinct(StringComparer.Ordinal).ToList();
         var state = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -251,6 +261,13 @@ internal static class LspWorkspaceEditApplier
                 "edit:" + Relative(root, documentPath));
         }
 
+        return ParseResourceChange(item, root);
+    }
+
+    /// <summary>Faz parse de um documentChange de recurso (create/rename/delete)
+    /// com as options booleanas e a descrição auditável.</summary>
+    private static Operation ParseResourceChange(JsonElement item, string root)
+    {
         var kind = item.TryGetProperty("kind", out var k) ? k.GetString() : null;
         if (kind is not ("create" or RenameKind or "delete"))
         {
