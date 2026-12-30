@@ -150,6 +150,8 @@ public class ToolStreamingTests
                 : body.Contains("\"tool_call_id\"", StringComparison.Ordinal)
                     ? "{\"message\":{\"role\":\"assistant\",\"content\":\"resposta pós-tool\"},"
                         + "\"done\":true,\"prompt_eval_count\":10,\"eval_count\":5}"
+                    : body.Contains("secret-args", StringComparison.Ordinal)
+                        ? "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-secret\",\"function\":{\"name\":\"eco\",\"arguments\":{\"texto\":\"use sk-abcdef0123456789abcdef01 aqui\"}}}]}}"
                     : body.Contains("probe-evil", StringComparison.Ordinal)
                         ? "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"call-evil\",\"function\":{\"name\":\"eco\",\"arguments\":{\"texto\":\"evil\"}}}]}}"
                     // SPEC-20261016-question-forms: prompt "multi-form" dispara
@@ -525,6 +527,28 @@ public class ToolStreamingTests
             Assert.That(detalhe.Messages.Last(m => m.Role == "assistant").Content,
                 Is.EqualTo("resposta pós-tool"));
         }
+    }
+
+    /// <summary>Credencial literal nos argumentos da tool call gera o aviso
+    /// de segurança anexado ao resultado — cobre o ramo SecretScrubber do
+    /// helper extraído de publicação (S3776 slice).</summary>
+    [Test]
+    public async Task ToolLoop_ArgsComCredencialLiteral_AvisoAnexadoAoResultado()
+    {
+        var auth = await SignUpAsync("SecArgs", "secargs@tools.local");
+        UseToken(auth.Token);
+        var toolId = await CriarToolAsync();
+        var chat = await CriarChatAsync();
+
+        var run = await EnfileirarAsync(chat.Id, "secret-args", [toolId]);
+        var final = await AguardarFinalAsync(_client, chat.Id, run.Id);
+        Assert.That(final.Status, Is.EqualTo("completed"), final.Error);
+
+        var detalhe = await _client.GetFromJsonAsync<ChatResponse>($"/api/v1/chats/{chat.Id}");
+        var toolMessage = detalhe!.Messages.LastOrDefault(m => m.Role == "tool");
+        Assert.That(toolMessage, Is.Not.Null, "faltou mensagem role=tool");
+        Assert.That(toolMessage!.Content, Does.Contain("aviso de segurança"),
+            "resultado não carregou o aviso de credencial literal");
     }
 
     [Test]

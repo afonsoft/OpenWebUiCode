@@ -1824,17 +1824,16 @@ public static partial class ChatPipeline
         return await execTask;
     }
 
-    /// <summary>Publicação sequencial do resultado: contagem de tarefas
-    /// pendentes (reabre o budget de nudges), evento OnResult e a
-    /// mensagem role=tool na janela e no tail.</summary>
-    private static async Task PublishCallResultAsync(
+    /// <summary>Pipeline de transformação do texto do resultado: hook de
+    /// transformação, nota de repair, marcação de escritas no watcher e
+    /// aviso de credencial literal. Appends nunca mudam o prefixo do output,
+    /// então a ordem em relação ao Erro-check se preserva.</summary>
+    private static async Task<string> PrepareToolResultOutputAsync(
         ToolCallLoopCtx ctx, ProviderToolCall call,
-        ToolGateDecision gate, ToolExecutionOutcome outcome,
-        TimeSpan elapsed, IReadOnlySet<string> repairedIds,
-        CancellationToken ct)
+        ToolExecutionOutcome outcome, bool denied,
+        IReadOnlySet<string> repairedIds, CancellationToken ct)
     {
-        var (state, _, _, builtinContext, _, callbacks, log, _, unifiedEnvelope) = ctx;
-        var denied = !gate.Approved;
+        var (state, _, _, builtinContext, _, callbacks, log, _, _) = ctx;
         var output = outcome.Text;
         if (!denied && callbacks?.TransformToolResultAsync is { } transform)
         {
@@ -1869,6 +1868,22 @@ public static partial class ChatPipeline
                 "Tool {Name} ({Id}): credencial literal detectada nos args.",
                 call.Name, call.Id);
         }
+        return output;
+    }
+
+    /// <summary>Publicação sequencial do resultado: contagem de tarefas
+    /// pendentes (reabre o budget de nudges), evento OnResult e a
+    /// mensagem role=tool na janela e no tail.</summary>
+    private static async Task PublishCallResultAsync(
+        ToolCallLoopCtx ctx, ProviderToolCall call,
+        ToolGateDecision gate, ToolExecutionOutcome outcome,
+        TimeSpan elapsed, IReadOnlySet<string> repairedIds,
+        CancellationToken ct)
+    {
+        var (state, _, _, builtinContext, _, callbacks, log, _, unifiedEnvelope) = ctx;
+        var denied = !gate.Approved;
+        var output = await PrepareToolResultOutputAsync(
+            ctx, call, outcome, denied, repairedIds, ct);
         if (log is not null)
         {
             LogToolExecution(log, call.Name, (int)elapsed.TotalMilliseconds, denied, output.Length);
@@ -1932,19 +1947,15 @@ public static partial class ChatPipeline
         TimeSpan? ToolProgressInterval,
         bool UnifiedToolResultEnvelope = false);
 
-    /// <summary>
-    /// Executa as chamadas de ferramenta de forma assíncrona.
-    /// </summary>
-    private static async Task RunToolCallsAsync(
-        ToolCallLoopCtx ctx, IReadOnlyList<ProviderToolCall> calls,
-        CancellationToken ct)
+    /// <summary>SPEC-20261123-tool-arg-repair: args malformados são reparados
+    /// antes do gate — permissão (ArgPattern), preview de aprovação e
+    /// execução passam a ver o mesmo JSON canônico. Campo required
+    /// ausente com `default` no schema é preenchido; sem default a
+    /// call falha normalmente no executor.</summary>
+    private static (List<ProviderToolCall> Calls, HashSet<string> RepairedIds)
+        RepairCallArguments(ToolCallLoopCtx ctx, IReadOnlyList<ProviderToolCall> calls)
     {
-        var (_, tools, toolExecutor, _, _, callbacks, log, _, _) = ctx;
-        // SPEC-20261123-tool-arg-repair: args malformados são reparados
-        // antes do gate — permissão (ArgPattern), preview de aprovação e
-        // execução passam a ver o mesmo JSON canônico. Campo required
-        // ausente com `default` no schema é preenchido; sem default a
-        // call falha normalmente no executor.
+        var (_, tools, _, _, _, _, log, _, _) = ctx;
         var repairedIds = new HashSet<string>(StringComparer.Ordinal);
         var repairedCalls = new List<ProviderToolCall>(calls.Count);
         foreach (var raw in calls)
@@ -1975,6 +1986,18 @@ public static partial class ChatPipeline
             }
             repairedCalls.Add(call);
         }
+        return (repairedCalls, repairedIds);
+    }
+
+    /// <summary>
+    /// Executa as chamadas de ferramenta de forma assíncrona.
+    /// </summary>
+    private static async Task RunToolCallsAsync(
+        ToolCallLoopCtx ctx, IReadOnlyList<ProviderToolCall> calls,
+        CancellationToken ct)
+    {
+        var (_, tools, toolExecutor, _, _, callbacks, log, _, _) = ctx;
+        var (repairedCalls, repairedIds) = RepairCallArguments(ctx, calls);
         calls = repairedCalls;
         for (var k = 0; k < calls.Count;)
         {
