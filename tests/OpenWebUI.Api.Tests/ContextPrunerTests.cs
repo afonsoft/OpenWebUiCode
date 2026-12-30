@@ -13,6 +13,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ContextPrunerTests
 {
+    private static readonly string[] TestesArray = new[] { "testes" };
+    private static readonly string[] UsarDiArray = new[] { "usar DI" };
+
     private static ChatCompletionMessage Tool(string content, string? callId = null) =>
         new("tool", content, ToolCallId: callId);
 
@@ -202,8 +205,8 @@ public class ContextPrunerTests
         {
             Assert.That(ok.Text, Is.EqualTo("fez X"));
             Assert.That(ok.Files, Is.EqualTo(Expected));
-            Assert.That(ok.Decisions, Is.EqualTo(new[] { "usar DI" }));
-            Assert.That(ok.Pending, Is.EqualTo(new[] { "testes" }));
+            Assert.That(ok.Decisions, Is.EqualTo(UsarDiArray));
+            Assert.That(ok.Pending, Is.EqualTo(TestesArray));
             Assert.That(prose.Text, Is.EqualTo("resposta em prosa sem json"));
             Assert.That(prose.Files, Is.Empty);
         }

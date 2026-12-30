@@ -12,6 +12,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class TaskEndpointsTests
 {
+    private static readonly string[] QueryUmQueryDoisArray = new[] { "query um", "query dois" };
+    private static readonly string[] TechFinanceSaDeArray = new[] { "tech", "finance", "saúde" };
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -212,7 +215,7 @@ public class TaskEndpointsTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var result = await response.Content.ReadFromJsonAsync<TaskTagsResponse>();
         // O endpoint apara, faz lowercase, remove vazias e deduplica as tags do mock.
-        Assert.That(result!.Tags, Is.EqualTo(new[] { "tech", "finance", "saúde" }));
+        Assert.That(result!.Tags, Is.EqualTo(TechFinanceSaDeArray));
     }
 
     [Test]
@@ -231,7 +234,7 @@ public class TaskEndpointsTests
             .Select(q => q.GetString())
             .ToList();
         // O parser extrai o array JSON mesmo com texto ao redor na resposta do mock.
-        Assert.That(queries, Is.EqualTo(new[] { "query um", "query dois" }));
+        Assert.That(queries, Is.EqualTo(QueryUmQueryDoisArray));
     }
 
     [Test]

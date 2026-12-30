@@ -10,6 +10,8 @@ namespace OpenWebUI.Api.Tests;
 /// <summary>Testes do SPEC-20261210-token-optimization.</summary>
 public class TokenOptimizationTests
 {
+    private static readonly string[] RewriteGitStatusArray = new[] { "rewrite", "--", "git status" };
+
     private static readonly string[] ExpectedFileNames = new[] { "rtk", "rtk" };
 
     [Test]
@@ -26,7 +28,7 @@ public class TokenOptimizationTests
         {
             Assert.That(rewritten, Is.EqualTo("rtk git status"));
             Assert.That(runner.Calls.Select(c => c.FileName), Is.EqualTo(ExpectedFileNames));
-            Assert.That(runner.Calls[1].Arguments, Is.EqualTo(new[] { "rewrite", "--", "git status" }));
+            Assert.That(runner.Calls[1].Arguments, Is.EqualTo(RewriteGitStatusArray));
         }
     }
 

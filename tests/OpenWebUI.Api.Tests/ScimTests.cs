@@ -15,6 +15,8 @@ namespace OpenWebUI.Api.Tests;
 [NonParallelizable]
 public class ScimTests
 {
+    private static readonly string[] UrnIetfParamsScimApiArray = new[] { "urn:ietf:params:scim:api:messages:2.0:PatchOp" };
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _admin = null!;
     private HttpClient _scim = null!;
@@ -158,7 +160,7 @@ public class ScimTests
         {
             Content = JsonContent.Create(new
             {
-                schemas = new[] { "urn:ietf:params:scim:api:messages:2.0:PatchOp" },
+                schemas = UrnIetfParamsScimApiArray,
                 Operations = new[] { new { op = "replace", value = new { active = false } } },
             }),
         };

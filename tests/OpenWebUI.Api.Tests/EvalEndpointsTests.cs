@@ -19,6 +19,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class EvalEndpointsTests
 {
+    private static readonly string[] FsReadArray = new[] { "fs_read" };
+    private static readonly string[] FsReadShellExecArray = new[] { "fs_read", "shell_exec" };
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -383,7 +386,7 @@ public class EvalEndpointsTests
         var ok = await _client.PostAsJsonAsync(
             $"/api/v1/evals/datasets/{dsId}/cases",
             new { prompt = "q", expected = "a", grader = "exact",
-                  expectTools = new[] { "fs_read" }, maxSteps = 3 });
+                  expectTools = FsReadArray, maxSteps = 3 });
         Assert.That(ok.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using var doc = JsonDocument.Parse(
             await ok.Content.ReadAsStringAsync());
@@ -532,7 +535,7 @@ public class EvalEndpointsTests
             new
             {
                 datasetId = dsId, modelId = "m", k = 1, concurrency = 1,
-                toolset = new[] { "fs_read", "shell_exec" },
+                toolset = FsReadShellExecArray,
             });
         Assert.That(ok.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using var doc = JsonDocument.Parse(

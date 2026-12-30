@@ -17,6 +17,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ContextCompactionTests
 {
+    private static readonly string[] TestesArray = new[] { "testes" };
+    private static readonly string[] UsarDiArray = new[] { "usar DI" };
+
     private string _dir = null!;
     private string _dbPath = null!;
     private static readonly string[] Value = [ "a.cs" ];
@@ -331,8 +334,8 @@ public class ContextCompactionTests
             {
                 text = "prosa",
                 files = Value,
-                decisions = new[] { "usar DI" },
-                pending = new[] { "testes" },
+                decisions = UsarDiArray,
+                pending = TestesArray,
             },
         });
         var svc = NewService(db, new FakeSummarizer("x"));

@@ -17,6 +17,10 @@ namespace OpenWebUI.Api.Tests;
 /// </summary>
 public class ProviderCapabilityEdgeTests
 {
+    private static readonly string[] EmbAEmbBArray = new[] { "emb-a", "emb-b" };
+    private static readonly string[] SttBArray = new[] { "stt-b" };
+    private static readonly string[] VidBArray = new[] { "vid-b" };
+
     private AppDbContext _db = null!;
     private HybridCache _cache = null!;
     private ConfigService _config = null!;
@@ -147,9 +151,9 @@ public class ProviderCapabilityEdgeTests
         {
             Assert.That(agg, Is.Not.Null);
             Assert.That(agg!.Image, Is.EquivalentTo(Expected));
-            Assert.That(agg.Video, Is.EqualTo(new[] { "vid-b" }));
-            Assert.That(agg.Stt, Is.EqualTo(new[] { "stt-b" }));
-            Assert.That(agg.Embed, Is.EquivalentTo(new[] { "emb-a", "emb-b" }));
+            Assert.That(agg.Video, Is.EqualTo(VidBArray));
+            Assert.That(agg.Stt, Is.EqualTo(SttBArray));
+            Assert.That(agg.Embed, Is.EquivalentTo(EmbAEmbBArray));
             Assert.That(agg.DetectedAt, Is.EqualTo(200));
         }
     }

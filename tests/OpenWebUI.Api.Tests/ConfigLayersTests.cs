@@ -24,6 +24,10 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ConfigLayersTests
 {
+    private static readonly string[] CorpArray = new[] { "corp" };
+    private static readonly string[] GlobalADoBArray = new[] { "global-a", "do-b" };
+    private static readonly string[] PerigosaArray = new[] { "perigosa" };
+
     private string _dbPath = null!;
     private static readonly string[] Expected = new[] { "global-a", "do-a" };
 
@@ -106,7 +110,7 @@ public class ConfigLayersTests
             Assert.That(a.Select(e => e.Server.Name),
                 Is.EquivalentTo(Expected));
             Assert.That(b.Select(e => e.Server.Name),
-                Is.EquivalentTo(new[] { "global-a", "do-b" }));
+                Is.EquivalentTo(GlobalADoBArray));
             Assert.That(a.Single(e => e.Server.Name == "global-a").Source,
                 Is.EqualTo(ConfigSource.Global));
             Assert.That(a.Single(e => e.Server.Name == "do-a").Source,
@@ -157,7 +161,7 @@ public class ConfigLayersTests
         {
             // O servidor próprio "corp" sombreia o global homônimo;
             // o desligado pelo admin some do catálogo.
-            Assert.That(a.Select(e => e.Server.Name), Is.EquivalentTo(new[] { "corp" }));
+            Assert.That(a.Select(e => e.Server.Name), Is.EquivalentTo(CorpArray));
             Assert.That(a[0].Server.UserId, Is.EqualTo("u1"));
             Assert.That(hidden, Does.Contain(global.Id));
             Assert.That(hidden, Does.Contain(adminOff.Id));
@@ -329,7 +333,7 @@ public class ConfigLayersTests
             Assert.That(depois, Does.Contain("perigosa"));
         }
         Assert.That(await overlay.HiddenSkillNamesAsync("u2", default),
-            Is.EquivalentTo(new[] { "perigosa" }));
+            Is.EquivalentTo(PerigosaArray));
     }
 }
 

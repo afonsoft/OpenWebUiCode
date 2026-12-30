@@ -26,6 +26,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class McpTests
 {
+    private static readonly string[] ArquivoArray = new[] { "arquivo" };
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -953,7 +955,7 @@ public class McpTests
         var revisao = prompts!.FirstOrDefault(p =>
             p.Server == "fake-user-srv" && p.Name == "revisao");
         Assert.That(revisao, Is.Not.Null);
-        Assert.That(revisao!.Arguments, Is.EqualTo(new[] { "arquivo" }));
+        Assert.That(revisao!.Arguments, Is.EqualTo(ArquivoArray));
 
         // Server desligado sai do catálogo efetivo (braço EnabledForMe).
         var off = await _client.PutAsJsonAsync(

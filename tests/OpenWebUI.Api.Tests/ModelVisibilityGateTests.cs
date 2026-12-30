@@ -17,6 +17,10 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ModelVisibilityGateTests
 {
+    private static readonly string[] AdmBArray = new[] { "adm-b" };
+    private static readonly bool[] ConstantArray = new[] { true };
+    private static readonly string[] OllamaAdmAArray = new[] { "ollama:adm-a" };
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -244,8 +248,8 @@ public class ModelVisibilityGateTests
         var models = await _client.GetFromJsonAsync<ModelsConfig>("/api/v1/configs/models");
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(models!.DefaultModels, Is.EqualTo(new[] { "adm-b" }));
-            Assert.That(models.DisabledModels, Is.EqualTo(new[] { "ollama:adm-a" }));
+            Assert.That(models!.DefaultModels, Is.EqualTo(AdmBArray));
+            Assert.That(models.DisabledModels, Is.EqualTo(OllamaAdmAArray));
         }
         await DisableAsync();
     }
@@ -291,7 +295,7 @@ public class ModelVisibilityGateTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(get!.OllamaBaseUrls, Is.EqualTo(new[] { _userUrl }));
-            Assert.That(get.OpenAiKeyConfigured, Is.EqualTo(new[] { true }));
+            Assert.That(get.OpenAiKeyConfigured, Is.EqualTo(ConstantArray));
             // A conexão do ADMIN nunca aparece na resposta do usuário.
             Assert.That(get.OllamaBaseUrls, Does.Not.Contain(_adminUrl));
         }

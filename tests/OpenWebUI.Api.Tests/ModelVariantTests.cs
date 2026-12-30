@@ -26,6 +26,10 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ModelVariantTests
 {
+    private static readonly string[] AArray = new[] { "a" };
+    private static readonly string[] Gpt5FlagshipArray = new[] { "gpt5", "flagship" };
+    private static readonly string[] LowHighArray = new[] { "low", "high" };
+
     private string _dbPath = null!;
     private static readonly string[] Expected = new[] { "a", "b" };
 
@@ -198,7 +202,7 @@ public class ModelVariantTests
             Assert.That(
                 ModelVariantService.ListVariantIds(
                     """{"capabilities":{"reasoning":{"effort":["low","high"]}}}"""),
-                Is.EqualTo(new[] { "low", "high" }));
+                Is.EqualTo(LowHighArray));
             Assert.That(ModelVariantService.ListVariantIds("{}"), Is.Empty);
             Assert.That(ModelVariantService.ListVariantIds(null), Is.Empty);
         }
@@ -216,7 +220,7 @@ public class ModelVariantTests
             Assert.That(ModelVariantService.MatchesAlias(meta, "GPT5"), Is.True);
             Assert.That(ModelVariantService.MatchesAlias(meta, "outro"), Is.False);
             Assert.That(ModelVariantService.ListAliases(meta),
-                Is.EqualTo(new[] { "gpt5", "flagship" }));
+                Is.EqualTo(Gpt5FlagshipArray));
             Assert.That(ModelVariantService.ListAliases("{}"), Is.Empty);
         }
     }
@@ -543,7 +547,7 @@ public class ModelVariantTests
         var body = JsonNode.Parse(h.LastBody!)!.AsObject();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(h.Last!.Headers.GetValues("x-team"), Is.EqualTo(new[] { "a" }));
+            Assert.That(h.Last!.Headers.GetValues("x-team"), Is.EqualTo(AArray));
             Assert.That(h.Last.Headers.Authorization?.Parameter, Is.EqualTo("key"),
                 "Authorization do canal nunca é sobrescrito");
             Assert.That(body["store"]!.GetValue<bool>(), Is.True);

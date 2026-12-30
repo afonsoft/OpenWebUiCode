@@ -18,6 +18,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ComboEndpointsTests
 {
+    private static readonly string[] G0AG0BArray = new[] { "g0-a", "g0-b" };
+    private static readonly string[] M1M2Array = new[] { "m1", "m2" };
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -445,7 +448,7 @@ public class ComboEndpointsTests
         {
             Assert.That(updated!.Name, Is.EqualTo("combo-a2"));
             Assert.That(updated.Strategy, Is.EqualTo("round-robin"));
-            Assert.That(updated.Items, Is.EqualTo(new[] { "m1", "m2" }));
+            Assert.That(updated.Items, Is.EqualTo(M1M2Array));
             Assert.That(updated.Enabled, Is.False);
         }
 
@@ -528,7 +531,7 @@ public class ComboEndpointsTests
         using (Assert.EnterMultipleScope())
         {
             // Grupo de menor posição {g0-a,g0-b} rotaciona; g1-a nunca sai.
-            Assert.That(picks.Distinct().Order(), Is.EqualTo(new[] { "g0-a", "g0-b" }));
+            Assert.That(picks.Distinct().Order(), Is.EqualTo(G0AG0BArray));
             Assert.That(picks.Distinct().Count(), Is.EqualTo(2));
         }
 
