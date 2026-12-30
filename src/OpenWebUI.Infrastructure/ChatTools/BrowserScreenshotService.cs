@@ -15,7 +15,7 @@ namespace OpenWebUI.Infrastructure.ChatTools;
 /// (<c>~/.cache/ms-playwright</c>). Nenhum browser →
 /// <see cref="ResolvePath"/> retorna null e a tool avisa como habilitar.
 /// </summary>
-public sealed class BrowserScreenshotService(
+public sealed partial class BrowserScreenshotService(
     IConfiguration configuration,
     ILogger<BrowserScreenshotService> logger)
 {
@@ -96,10 +96,16 @@ public sealed class BrowserScreenshotService(
         {
             _resolved = true;
             _resolvedPath = path;
-            logger.LogInformation("browser_screenshot: browser headless em {Path}", path);
+            LogBrowserResolved(logger, path);
             return path;
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "browser_screenshot: browser headless em {Path}")]
+    private static partial void LogBrowserResolved(
+        ILogger logger, string path);
 
     /// <summary>
     /// Captura um screenshot PNG da URL no viewport pedido. Lança
