@@ -403,6 +403,28 @@ public class StructuredSubagentOutputTests
             StructuredOutput.Validate("\"fallback\"", schema).IsValid;
     }
 
+    /// <summary>Valor que não satisfaz nenhum subschema de anyOf gera erro
+    /// objetivo com o nome da composição — cobre a cardinalidade zero do
+    /// helper extraído (S3776 slice).</summary>
+    [Test]
+    public void Validate_AnyOfSemMatches_ErroObjetivo()
+    {
+        const string schema = """
+            {
+              "anyOf": [
+                { "type": "string" },
+                { "type": "integer" }
+              ]
+            }
+            """;
+        var result = StructuredOutput.Validate("true", schema);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.Error, Does.Contain("anyOf"));
+        }
+    }
+
     [Test]
     public void Validate_OneOfComMultiplosMatches_Erro()
     {
