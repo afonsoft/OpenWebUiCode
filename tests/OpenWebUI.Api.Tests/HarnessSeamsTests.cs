@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Application.Interfaces;
 using OpenWebUI.Domain;
@@ -854,6 +855,84 @@ public class HarnessSeamsTests
         {
             seen.Add(e.Type);
             return Task.CompletedTask;
+        }
+    }
+
+    [Test]
+    public async Task TelemetryObserver_RegistraCicloDaRun()
+    {
+        var logger = new TelemetryListLogger();
+        var observer = new TelemetryObserver(logger);
+
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("r1", "c1", "u1", "run.started", "{}"),
+            CancellationToken.None);
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("r1", "c1", "u1", "tool_call", """{"id":"call-1"}"""),
+            CancellationToken.None);
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("r1", "c1", "u1", "tool_result", """{"callId":"call-1"}"""),
+            CancellationToken.None);
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("r1", "c1", "u1", "run.completed", "{}"),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(logger.Messages, Has.Some.Contains("run.telemetry started"));
+            Assert.That(logger.Messages, Has.Some.Contains("run.telemetry tool_latency"));
+            Assert.That(logger.Messages, Has.Some.Contains("run.telemetry finished"));
+        });
+    }
+
+    [Test]
+    public async Task TelemetryObserver_FalhaDeLog_ViraDebugBestEffort()
+    {
+        var logger = new ThrowOnceTelemetryLogger();
+        var observer = new TelemetryObserver(logger);
+
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("r1", "c1", "u1", "run.started", "{}"),
+            CancellationToken.None);
+
+        Assert.That(logger.Messages,
+            Has.Some.Contains("TelemetryObserver ignorou evento run.started"));
+    }
+
+    private sealed class TelemetryListLogger : ILogger<TelemetryObserver>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
+    }
+
+    private sealed class ThrowOnceTelemetryLogger : ILogger<TelemetryObserver>
+    {
+        private int _thrown;
+
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Information
+                && Interlocked.Exchange(ref _thrown, 1) == 0)
+            {
+                throw new InvalidOperationException("log indisponível");
+            }
+            Messages.Add(formatter(state, exception));
         }
     }
 
