@@ -72,17 +72,17 @@ public class MigrationsTests
 
         var indexes = new List<string>();
         var connection = db.Database.GetDbConnection();
-        connection.Open();
-        using (var command = connection.CreateCommand())
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
         {
             command.CommandText = "SELECT name FROM sqlite_master WHERE type='index'";
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
             {
                 indexes.Add(reader.GetString(0));
             }
         }
-        connection.Close();
+        await connection.CloseAsync();
 
         using (Assert.EnterMultipleScope())
         {
