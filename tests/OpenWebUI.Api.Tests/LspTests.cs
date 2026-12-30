@@ -505,11 +505,15 @@ public class LspServiceTests
 
         await lsp.NotifyFileWrittenAsync(_workdir, file, cancelled.Token);
         await lsp.NotifyFileSavedAsync(_workdir, file, cancelled.Token);
+        var batch = await lsp.CollectFileDiagnosticsAsync(
+            _workdir, file, TimeSpan.FromMilliseconds(10), cancelled.Token);
 
         Assert.Multiple(() =>
         {
+            Assert.That(batch, Is.Null);
             Assert.That(logger.Messages, Has.Some.Contains("LSP didChange falhou"));
             Assert.That(logger.Messages, Has.Some.Contains("LSP didSave falhou"));
+            Assert.That(logger.Messages, Has.Some.Contains("Coleta LSP pós-edição falhou"));
         });
     }
 
