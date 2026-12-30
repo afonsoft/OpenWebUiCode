@@ -759,7 +759,7 @@ public class InstinctTests
     [Test]
     public async Task Contributor_Workdir_Ausente_Injeta_Por_Confianca()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         db.Instincts.Add(Seed(trigger: "t-solo", conf: 0.9));
         db.SaveChanges();
         var config = new ConfigService(db, TestCache.Create());
