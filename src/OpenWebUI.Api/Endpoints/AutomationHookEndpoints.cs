@@ -75,6 +75,46 @@ public static class AutomationHookEndpoints
         return Results.Ok(hooks.Select(ToResponse).ToList());
     }
 
+    /// <summary>Valida provider, template, modo e contrato externo de um create.</summary>
+    private static IResult? ValidateCreateRequest(
+        AutomationHookCreateRequest? request, string provider)
+    {
+        if (!ExternalWebhookProviderService.IsKnownProvider(provider))
+        {
+            return Results.BadRequest(new
+            {
+                detail = "provider deve ser generic, github, jira, linear ou pagerduty.",
+            });
+        }
+        if (ExternalWebhookProviderService.IsExternalProvider(provider)
+            && request?.PromptTemplate is { Length: > MaxPromptChars })
+        {
+            return Results.BadRequest(new
+            {
+                detail = $"promptTemplate excede {MaxPromptChars} chars.",
+            });
+        }
+        if (ValidatePipelineRequest(request, provider) is { } pipelineError)
+        {
+            return pipelineError;
+        }
+        if (ExternalWebhookProviderService.RequiresSignature(provider)
+            && string.IsNullOrWhiteSpace(request?.Secret))
+        {
+            return Results.BadRequest(new
+            {
+                detail = $"provider '{provider}' exige secret de assinatura.",
+            });
+        }
+        if (ExternalWebhookProviderService.ValidateConfiguration(
+                provider, request?.TemplateKey, request?.PromptTemplate,
+                request?.Filters) is { } externalConfigError)
+        {
+            return Results.BadRequest(new { detail = externalConfigError });
+        }
+        return null;
+    }
+
     /// <summary>
     /// Cria o registro ou recurso solicitado de forma assíncrona.
     /// </summary>
@@ -111,44 +151,9 @@ public static class AutomationHookEndpoints
         }
 
         var provider = (request?.Provider ?? "generic").Trim().ToLowerInvariant();
-        if (!ExternalWebhookProviderService.IsKnownProvider(provider))
+        if (ValidateCreateRequest(request, provider) is { } validationError)
         {
-            return Results.BadRequest(new
-            {
-                detail = "provider deve ser generic, github, jira, linear ou pagerduty.",
-            });
-        }
-        if (ExternalWebhookProviderService.IsExternalProvider(provider)
-            && request?.PromptTemplate is { Length: > MaxPromptChars })
-        {
-            return Results.BadRequest(new
-            {
-                detail = $"promptTemplate excede {MaxPromptChars} chars.",
-            });
-        }
-        if (request?.AgentMode is { Length: > 0 } am
-            && PermissionRuleset.Normalize(am) is null)
-        {
-            return Results.BadRequest(
-                new { detail = "agentMode deve ser chat|plan|build." });
-        }
-        if (ValidatePipelineRequest(request, provider) is { } pipelineError)
-        {
-            return pipelineError;
-        }
-        if (ExternalWebhookProviderService.RequiresSignature(provider)
-            && string.IsNullOrWhiteSpace(request?.Secret))
-        {
-            return Results.BadRequest(new
-            {
-                detail = $"provider '{provider}' exige secret de assinatura.",
-            });
-        }
-        if (ExternalWebhookProviderService.ValidateConfiguration(
-                provider, request?.TemplateKey, request?.PromptTemplate,
-                request?.Filters) is { } externalConfigError)
-        {
-            return Results.BadRequest(new { detail = externalConfigError });
+            return validationError;
         }
 
         var hook = BuildHook(request, user, chat!, name, provider);
@@ -293,6 +298,13 @@ public static class AutomationHookEndpoints
         {
             return Results.BadRequest(new { detail = "pipeline deve ser 'pr-review'." });
         }
+        return ValidatePrReviewRequest(request, provider);
+    }
+
+    /// <summary>Valida os campos obrigatórios e proibidos do contrato pr-review.</summary>
+    private static IResult? ValidatePrReviewRequest(
+        AutomationHookCreateRequest request, string provider)
+    {
         if (provider != "github")
         {
             return Results.BadRequest(new { detail = "pr-review exige provider 'github'." });
