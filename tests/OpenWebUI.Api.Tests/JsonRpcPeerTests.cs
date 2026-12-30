@@ -230,4 +230,63 @@ public class JsonRpcPeerTests
                 TimeSpan.FromMilliseconds(300), CancellationToken.None),
             Throws.InstanceOf<TimeoutException>());
     }
+
+    /// <summary>Stream cujo primeiro frame (header+body) passa e as demais
+    /// escritas quebram — simula canal que fecha depois do peer já estar ativo.</summary>
+    private sealed class BreakAfterFirstWriteStream : Stream
+    {
+        public int WriteAttempts;
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => 0;
+        public override long Position { get; set; }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            WriteAttempts++;
+            if (WriteAttempts > 2)
+            {
+                throw new IOException("canal fechado");
+            }
+            await Task.CompletedTask;
+        }
+    }
+
+    [Test]
+    public async Task RespostaServidor_CanalFechado_DegradaSemDerrubar()
+    {
+        // Stream de saída quebrado: a escrita da resposta a um request do
+        // servidor lança IOException e o catch de canal fechado degrada sem
+        // propagar nem derrubar o peer.
+        var input = new Pipe();
+        var throwing = new BreakAfterFirstWriteStream();
+        await using var peer = new JsonRpcPeer(
+            input.Reader.AsStream(), throwing, NullLogger.Instance);
+
+        // Notify inicial passa e garante o reader loop ativo; a resposta ao
+        // request do servidor já cai no canal quebrado.
+        await peer.NotifyAsync("initialized", null, CancellationToken.None);
+        await LspFraming.WriteAsync(input.Writer.AsStream(),
+            "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"client/registerCapability\",\"params\":{}}"u8.ToArray(),
+            CancellationToken.None);
+
+        for (var i = 0; i < 40 && throwing.WriteAttempts < 3; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(throwing.WriteAttempts, Is.GreaterThanOrEqualTo(3),
+                "peer tentou responder ao request do servidor");
+            Assert.That(peer.Failure, Is.Null,
+                "falha ao responder não pode derrubar o peer");
+        }
+    }
 }
