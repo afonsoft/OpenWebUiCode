@@ -75,42 +75,10 @@ public static class AutomationHookEndpoints
         return Results.Ok(hooks.Select(ToResponse).ToList());
     }
 
-    /// <summary>
-    /// Cria o registro ou recurso solicitado de forma assíncrona.
-    /// </summary>
-    private static async Task<IResult> CreateAsync(
-        HttpContext http, AppDbContext db, UserSecretsService secrets,
-        CancellationToken ct)
+    /// <summary>Valida provider, template, modo e contrato externo de um create.</summary>
+    private static IResult? ValidateCreateRequest(
+        AutomationHookCreateRequest? request, string provider)
     {
-        var user = await CurrentUserAsync(http, db, ct);
-        if (user is null)
-        {
-            return Results.Unauthorized();
-        }
-
-        AutomationHookCreateRequest? request;
-        try
-        {
-            request = await JsonSerializer.DeserializeAsync<AutomationHookCreateRequest>(
-                http.Request.Body, JsonOptions, ct);
-        }
-        catch (JsonException)
-        {
-            return Results.BadRequest(new { detail = "JSON do hook inválido." });
-        }
-        var name = (request?.Name ?? string.Empty).Trim();
-        if (name.Length == 0 || name.Length > MaxNameChars)
-        {
-            return Results.BadRequest(new { detail = "name é obrigatório (máx. 120)." });
-        }
-
-        var (chat, chatError) = await ResolveHookChatAsync(db, user, request, name, ct);
-        if (chatError is not null)
-        {
-            return chatError;
-        }
-
-        var provider = (request?.Provider ?? "generic").Trim().ToLowerInvariant();
         if (!ExternalWebhookProviderService.IsKnownProvider(provider))
         {
             return Results.BadRequest(new
@@ -149,6 +117,49 @@ public static class AutomationHookEndpoints
                 request?.Filters) is { } externalConfigError)
         {
             return Results.BadRequest(new { detail = externalConfigError });
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Cria o registro ou recurso solicitado de forma assíncrona.
+    /// </summary>
+    private static async Task<IResult> CreateAsync(
+        HttpContext http, AppDbContext db, UserSecretsService secrets,
+        CancellationToken ct)
+    {
+        var user = await CurrentUserAsync(http, db, ct);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        AutomationHookCreateRequest? request;
+        try
+        {
+            request = await JsonSerializer.DeserializeAsync<AutomationHookCreateRequest>(
+                http.Request.Body, JsonOptions, ct);
+        }
+        catch (JsonException)
+        {
+            return Results.BadRequest(new { detail = "JSON do hook inválido." });
+        }
+        var name = (request?.Name ?? string.Empty).Trim();
+        if (name.Length == 0 || name.Length > MaxNameChars)
+        {
+            return Results.BadRequest(new { detail = "name é obrigatório (máx. 120)." });
+        }
+
+        var (chat, chatError) = await ResolveHookChatAsync(db, user, request, name, ct);
+        if (chatError is not null)
+        {
+            return chatError;
+        }
+
+        var provider = (request?.Provider ?? "generic").Trim().ToLowerInvariant();
+        if (ValidateCreateRequest(request, provider) is { } validationError)
+        {
+            return validationError;
         }
 
         var hook = BuildHook(request, user, chat!, name, provider);
@@ -293,6 +304,13 @@ public static class AutomationHookEndpoints
         {
             return Results.BadRequest(new { detail = "pipeline deve ser 'pr-review'." });
         }
+        return ValidatePrReviewRequest(request, provider);
+    }
+
+    /// <summary>Valida os campos obrigatórios e proibidos do contrato pr-review.</summary>
+    private static IResult? ValidatePrReviewRequest(
+        AutomationHookCreateRequest request, string provider)
+    {
         if (provider != "github")
         {
             return Results.BadRequest(new { detail = "pr-review exige provider 'github'." });

@@ -111,6 +111,24 @@ public class AutomationHookTests
     }
 
     [Test]
+    public async Task Hook_Create_ValidacoesDeContrato_Retornam400()
+    {
+        var auth = await SignUpAsync("HookVal", $"hookval-{Guid.NewGuid():N}@local.dev");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync("Chat validacao", ["llama3"]);
+
+        var providerInvalido = await _client.PostAsJsonAsync("/api/v1/hooks",
+            new { name = "hook invalido", chatId = chat.Id, provider = "desconhecido" });
+        Assert.That(providerInvalido.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+            await providerInvalido.Content.ReadAsStringAsync());
+
+        var jiraSemSecret = await _client.PostAsJsonAsync("/api/v1/hooks",
+            new { name = "hook jira", chatId = chat.Id, provider = "jira" });
+        Assert.That(jiraSemSecret.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+            await jiraSemSecret.Content.ReadAsStringAsync());
+    }
+
+    [Test]
     public async Task Hook_SemChat_CriaChatProprio_E_UsaModelDoCorpo()
     {
         var auth = await SignUpAsync("Auto", "auto@hooks.local");
