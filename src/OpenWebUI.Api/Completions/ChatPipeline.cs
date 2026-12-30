@@ -22,6 +22,36 @@ namespace OpenWebUI.Api.Completions;
 /// </summary>
 public static partial class ChatPipeline
 {
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Turno encerrado com plano/promessa sem tool-call — nudge {N}/{Max} injetado.")]
+    private static partial void LogTurnGuardNudge(
+        ILogger logger, int n, int max);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Round {Round} retornou vazio (sem content nem tool calls) — auto-continue {Empty}/{Max} injetado.")]
+    private static partial void LogEmptyRoundAutoContinue(
+        ILogger logger, int round, int empty, int max);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Tool loop round {Round}/{Max}: {Count} call(s) ({Names}).")]
+    private static partial void LogToolLoopRound(
+        ILogger logger, int round, int max, int count, string names);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Tool {Name}: {Elapsed}ms, denied={Denied}, output={Chars} chars.")]
+    private static partial void LogToolExecution(
+        ILogger logger, string name, int elapsed, bool denied, int chars);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Batch paralelo: {Count} tools em {Elapsed}ms.")]
+    private static partial void LogParallelBatch(
+        ILogger logger, int count, long elapsed);
+
     private const string RoleAssistant = "assistant";
     private const string RoleSystem = "system";
     /// <summary>Bloco "identity": postura de agente autônomo (executa,
@@ -1486,10 +1516,10 @@ public static partial class ChatPipeline
         ToolLoopCallbacks? callbacks,
         Microsoft.Extensions.Logging.ILogger? log, CancellationToken ct)
     {
-        log?.LogInformation(
-            "Turno encerrado com plano/promessa sem tool-call — "
-            + "nudge {N}/{Max} injetado.",
-            nudge.N, nudge.Max);
+        if (log is not null)
+        {
+            LogTurnGuardNudge(log, nudge.N, nudge.Max);
+        }
         var nudgeMsg = new ChatCompletionMessage("user", nudge.Reminder);
         var interim = string.IsNullOrWhiteSpace(step.Content)
             ? null
@@ -1528,10 +1558,10 @@ public static partial class ChatPipeline
                 "Round vazio: max_tokens elevado para {MaxTokens} no retry.",
                 RetryMaxTokens);
         }
-        log?.LogWarning(
-            "Round {Round} retornou vazio (sem content nem tool calls) — "
-            + "auto-continue {Empty}/{Max} injetado.",
-            state.Round + 1, state.EmptyRounds, MaxEmptyRounds);
+        if (log is not null)
+        {
+            LogEmptyRoundAutoContinue(log, state.Round + 1, state.EmptyRounds, MaxEmptyRounds);
+        }
         var nudge = new ChatCompletionMessage(
             "user",
             "Sua resposta anterior veio vazia (sem texto nem tool calls). "
@@ -1562,10 +1592,11 @@ public static partial class ChatPipeline
             await added(
                 [assistantMessage], [assistantMessage], ct);
         }
-        log?.LogInformation(
-            "Tool loop round {Round}/{Max}: {Count} call(s) ({Names}).",
-            state.Round + 1, maxRounds, step.ToolCalls.Count,
-            string.Join(", ", step.ToolCalls.Select(c => c.Name)));
+        if (log is not null)
+        {
+            LogToolLoopRound(log, state.Round + 1, maxRounds, step.ToolCalls.Count,
+                string.Join(", ", step.ToolCalls.Select(c => c.Name)));
+        }
     }
 
     /// <summary>Fase/gate sequenciais de uma call: fase
@@ -1801,9 +1832,10 @@ public static partial class ChatPipeline
                 "Tool {Name} ({Id}): credencial literal detectada nos args.",
                 call.Name, call.Id);
         }
-        log?.LogInformation(
-            "Tool {Name}: {Elapsed}ms, denied={Denied}, output={Chars} chars.",
-            call.Name, (int)elapsed.TotalMilliseconds, denied, output.Length);
+        if (log is not null)
+        {
+            LogToolExecution(log, call.Name, (int)elapsed.TotalMilliseconds, denied, output.Length);
+        }
         var publishedResult = outcome.Result;
         if (unifiedEnvelope)
         {
@@ -1985,9 +2017,10 @@ public static partial class ChatPipeline
                 repairedIds, publicationCt);
         }
         ct.ThrowIfCancellationRequested();
-        log?.LogInformation(
-            "Batch paralelo: {Count} tools em {Elapsed}ms.",
-            count, groupSw.ElapsedMilliseconds);
+        if (log is not null)
+        {
+            LogParallelBatch(log, count, groupSw.ElapsedMilliseconds);
+        }
     }
 
 
