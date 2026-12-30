@@ -25,6 +25,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class RunCoverageTests
 {
+    private static readonly string[] ActionCandidateCandidatecountCostpolicyArray = [ "action", "candidate", "candidateCount", "costPolicy", "failureClass", "kind", "maxAttemptsPerCandidate", "maxConsecutiveTimeoutsPerCandidate", "nextCandidate", "nextPosition", "position", "qualityPolicy", "requestTimeoutSeconds", "retryable", "runId", "sideEffectFree", "streamIdleTimeoutSeconds", "type", ];
+    private static readonly int[] ConstantArray = [ 3, 0, 0, 0 ];
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -1455,15 +1458,7 @@ public class RunCoverageTests
             using var routingEvent = JsonDocument.Parse(payloads[1]);
             Assert.That(routingEvent.RootElement.EnumerateObject()
                     .Select(p => p.Name).Order().ToArray(),
-                Is.EqualTo(new[]
-                {
-                    "action", "candidate", "candidateCount", "costPolicy",
-                    "failureClass", "kind", "maxAttemptsPerCandidate",
-                    "maxConsecutiveTimeoutsPerCandidate", "nextCandidate",
-                    "nextPosition", "position", "qualityPolicy",
-                    "requestTimeoutSeconds", "retryable", "runId",
-                    "sideEffectFree", "streamIdleTimeoutSeconds", "type",
-                }));
+                Is.EqualTo(ActionCandidateCandidatecountCostpolicyArray));
         }
         finally
         {
@@ -1541,7 +1536,7 @@ public class RunCoverageTests
             var config = scope.ServiceProvider
                 .GetRequiredService<ConfigService>();
             await config.SetAsync(
-                $"c:{chat.Id}:adaptive.fails", new[] { 3, 0, 0, 0 },
+                $"c:{chat.Id}:adaptive.fails", ConstantArray,
                 CancellationToken.None);
             await config.SetAsync(
                 $"c:{chat.Id}:adaptive.sticky", 1, CancellationToken.None);

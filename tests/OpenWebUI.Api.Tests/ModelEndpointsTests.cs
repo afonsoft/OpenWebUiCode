@@ -12,13 +12,15 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ModelEndpointsTests
 {
+    private static readonly string[] ImportadoAImportadoBArray = [ "Importado A", "Importado B" ];
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
     private HttpListener _mock = null!;
     private CancellationTokenSource _mockCts = null!;
     private volatile string? _lastChatBody;
-    private static readonly string[] Expected = new[] { "openai:gpt-x" };
+    private static readonly string[] Expected = [ "openai:gpt-x" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -334,7 +336,7 @@ public class ModelEndpointsTests
         var export = await _client.GetFromJsonAsync<List<ModelEntryResponse>>(
             "/api/v1/models/export");
         Assert.That(export!.Select(m => m.Name),
-            Is.SupersetOf(new[] { "Importado A", "Importado B" }));
+            Is.SupersetOf(ImportadoAImportadoBArray));
 
         var imported = export!.First(m => m.Name == "Importado B");
         Assert.That(imported.ParamsJson, Is.EqualTo("{\"temperature\":0.5}"));

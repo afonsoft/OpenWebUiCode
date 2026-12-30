@@ -24,6 +24,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class EndpointEdgeTests
 {
+    private static readonly string[] TagOutraArray = [ "tag", "outra" ];
+
     private readonly HybridCache mc1 = TestCache.Create();
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
@@ -32,7 +34,7 @@ public class EndpointEdgeTests
     private string _dbPath = null!;
     private string _mockBaseUrl = null!;
     private string _adminToken = null!;
-    private static readonly string[] Expected = new[] { "Alpha", "beta" };
+    private static readonly string[] Expected = [ "Alpha", "beta" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -442,7 +444,7 @@ public class EndpointEdgeTests
             TaskRequest("MARK_TAGS"));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var tags = (await response.Content.ReadFromJsonAsync<TaskTagsResponse>())!;
-        Assert.That(tags.Tags, Is.EqualTo(new[] { "tag", "outra" }));
+        Assert.That(tags.Tags, Is.EqualTo(TagOutraArray));
     }
 
     [Test]

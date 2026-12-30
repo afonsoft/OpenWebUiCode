@@ -11,11 +11,13 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ConfigV2Tests
 {
+    private static readonly string[] JupyterArray = [ "jupyter" ];
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
     private AuthResponse _admin = null!;
-    private static readonly string[] Expected = new[] { "llama3", "gpt-4o" };
+    private static readonly string[] Expected = [ "llama3", "gpt-4o" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -181,7 +183,7 @@ public class ConfigV2Tests
         var codeGet = await _client.GetFromJsonAsync<CodeExecutionConfig>("/api/v1/configs/code_execution");
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(codeGet!.Engines, Is.EqualTo(new[] { "jupyter" }));
+            Assert.That(codeGet!.Engines, Is.EqualTo(JupyterArray));
             Assert.That(codeGet.DirectConnections, Is.True);
         }
         var direct = await _client.GetFromJsonAsync<FeatureToggle>("/api/v1/configs/direct_connections");

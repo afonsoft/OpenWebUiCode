@@ -25,8 +25,10 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class HarnessSeamsTests
 {
+    private static readonly string[] RunStartedArray = [ "run.started" ];
+
     private string _dbPath = null!;
-    private static readonly string[] Expected = new[] { "i10", "i20", "i30" };
+    private static readonly string[] Expected = [ "i10", "i20", "i30" ];
 
     [SetUp]
     public void SetUp()
@@ -870,7 +872,7 @@ public class HarnessSeamsTests
         await bus.PublishAsync(
             new AgentRunEvent("r1", "c1", "u1", "run.started", "{}"),
             CancellationToken.None);
-        Assert.That(seen, Is.EqualTo(new[] { "run.started" }));
+        Assert.That(seen, Is.EqualTo(RunStartedArray));
     }
 
     [Test]
@@ -894,7 +896,7 @@ public class HarnessSeamsTests
         sw.Stop();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(seen, Is.EqualTo(new[] { "run.started" }));
+            Assert.That(seen, Is.EqualTo(RunStartedArray));
             Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)));
         }
     }

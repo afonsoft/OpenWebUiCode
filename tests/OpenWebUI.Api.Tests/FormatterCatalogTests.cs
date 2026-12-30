@@ -16,13 +16,17 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class FormatterCatalogTests
 {
+    private static readonly string[] CTsArray = [ "c.ts" ];
+    private static readonly string[] FmtAPyFmtBPyArray = [ "fmt", "a.py", "fmt", "b.py" ];
+    private static readonly string[] ReadmeArray = [ "README" ];
+
     private string _root = null!;
     private string _workdir = null!;
     private string _bin = null!;
     private AppDbContext _db = null!;
     private WorkspaceRepoService _repos = null!;
     private string? _origPath;
-    private static readonly string[] Expected = new[] { "a.PY", "b.py" };
+    private static readonly string[] Expected = [ "a.PY", "b.py" ];
 
     [SetUp]
     public void SetUp()
@@ -93,8 +97,8 @@ public class FormatterCatalogTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(groups[".py"], Is.EquivalentTo(Expected));
-            Assert.That(groups[".ts"], Is.EquivalentTo(new[] { "c.ts" }));
-            Assert.That(groups["."], Is.EquivalentTo(new[] { "README" }));
+            Assert.That(groups[".ts"], Is.EquivalentTo(CTsArray));
+            Assert.That(groups["."], Is.EquivalentTo(ReadmeArray));
         }
     }
 
@@ -266,7 +270,7 @@ public class FormatterCatalogTests
         {
             Assert.That(warning, Is.Null);
             Assert.That(await File.ReadAllLinesAsync($"{_root}/per.log"),
-                Is.EqualTo(new[] { "fmt", "a.py", "fmt", "b.py" }));
+                Is.EqualTo(FmtAPyFmtBPyArray));
         }
     }
 

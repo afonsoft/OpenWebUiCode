@@ -23,9 +23,13 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ServiceCoverageTests
 {
+    private static readonly float[] ConstantArray = [ 0.1f, 0.2f, 0.3f ];
+    private static readonly string[] HttpOaiLocalArray = [ "http://oai.local" ];
+    private static readonly string[] KeyArray = [ "key" ];
+
     private readonly List<IDisposable> _owned = [];
     private string _dbPath = null!;
-    private static readonly string[] StringArray = new[] { "http://ollama.local" };
+    private static readonly string[] StringArray = [ "http://ollama.local" ];
 
     [SetUp]
     public void SetUp()
@@ -384,8 +388,8 @@ public class ServiceCoverageTests
         {
             ollamaBaseUrls = StringArray,
             ollamaApiKeys = new string[0],
-            openAiBaseUrls = new[] { "http://oai.local" },
-            openAiApiKeys = new[] { "key" },
+            openAiBaseUrls = HttpOaiLocalArray,
+            openAiApiKeys = KeyArray,
         });
 
     [Test]
@@ -398,7 +402,7 @@ public class ServiceCoverageTests
             new FakeHandler(HttpStatusCode.OK,
                 "{\"embeddings\":[[0.1,0.2,0.3]]}", "application/json")), NewConfig());
         var v = await svc.EmbedAsync("texto");
-        Assert.That(v, Is.EqualTo(new[] { 0.1f, 0.2f, 0.3f }));
+        Assert.That(v, Is.EqualTo(ConstantArray));
 
         // Tudo falha → null.
         var svcDown = new EmbeddingService(

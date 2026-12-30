@@ -17,9 +17,11 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ModelRolesTests
 {
+    private static readonly string[] VisionArray = [ "vision" ];
+
     private string _dir = null!;
     private string _dbPath = null!;
-    private static readonly string[] Expected = new[] { "tasks" };
+    private static readonly string[] Expected = [ "tasks" ];
 
     [SetUp]
     public void SetUp()
@@ -195,7 +197,7 @@ public class ModelRolesTests
 
         var result = await caps.ResolveAsync("ollama", "llama3.1",
             ["tools"], CancellationToken.None);
-        Assert.That(result, Is.EquivalentTo(new[] { "vision" }));
+        Assert.That(result, Is.EquivalentTo(VisionArray));
     }
 
     [Test]
@@ -206,7 +208,7 @@ public class ModelRolesTests
         // catálogo diria só ["vision","tools"] para qwen*vl*; reportado vence.
         var result = await caps.ResolveAsync("ollama", "qwen2-vl",
             ["vision"], CancellationToken.None);
-        Assert.That(result, Is.EquivalentTo(new[] { "vision" }));
+        Assert.That(result, Is.EquivalentTo(VisionArray));
     }
 
     [Test]
