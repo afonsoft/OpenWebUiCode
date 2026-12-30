@@ -254,51 +254,8 @@ public partial class ToolOutputService(
                 return Task.FromResult(0);
             }
 
-            foreach (var file in Directory.EnumerateFiles(OutputDir, "tool_*.txt"))
-            {
-                ct.ThrowIfCancellationRequested();
-                try
-                {
-                    if (File.GetLastWriteTimeUtc(file) < cutoff)
-                    {
-                        File.Delete(file);
-                        removed++;
-                        var sidecar = Path.ChangeExtension(file, SidecarExtension);
-                        if (File.Exists(sidecar))
-                        {
-                            File.Delete(sidecar);
-                            removed++;
-                            removedSidecars.Add(sidecar);
-                        }
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogWarning(ex, "tool-output cleanup: não removeu {File}", file);
-                }
-            }
-
-            foreach (var sidecar in Directory.EnumerateFiles(OutputDir, "tool_*.json"))
-            {
-                ct.ThrowIfCancellationRequested();
-                if (removedSidecars.Contains(sidecar))
-                {
-                    continue;
-                }
-                try
-                {
-                    var output = Path.ChangeExtension(sidecar, ".txt");
-                    if (!File.Exists(output) || File.GetLastWriteTimeUtc(sidecar) < cutoff)
-                    {
-                        File.Delete(sidecar);
-                        removed++;
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogWarning(ex, "tool-output cleanup: não removeu {File}", sidecar);
-                }
-            }
+            removed += CleanupExpiredOutputs(cutoff, removedSidecars, ct);
+            removed += CleanupOrphanSidecars(cutoff, removedSidecars, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -311,6 +268,69 @@ public partial class ToolOutputService(
         }
 
         return Task.FromResult(removed);
+    }
+
+    /// <summary>Remove outputs <c>tool_*.txt</c> expirados junto com seus
+    /// sidecars, registrando os sidecars já removidos para o passe de
+    /// órfãos. Falhas individuais são best effort com warning.</summary>
+    private int CleanupExpiredOutputs(
+        DateTime cutoff, HashSet<string> removedSidecars, CancellationToken ct)
+    {
+        var removed = 0;
+        foreach (var file in Directory.EnumerateFiles(OutputDir, "tool_*.txt"))
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                if (File.GetLastWriteTimeUtc(file) < cutoff)
+                {
+                    File.Delete(file);
+                    removed++;
+                    var sidecar = Path.ChangeExtension(file, SidecarExtension);
+                    if (File.Exists(sidecar))
+                    {
+                        File.Delete(sidecar);
+                        removed++;
+                        removedSidecars.Add(sidecar);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "tool-output cleanup: não removeu {File}", file);
+            }
+        }
+        return removed;
+    }
+
+    /// <summary>Remove sidecars órfãos (sem output correspondente) ou
+    /// expirados, pulando os já removidos no passe de outputs.</summary>
+    private int CleanupOrphanSidecars(
+        DateTime cutoff, HashSet<string> removedSidecars, CancellationToken ct)
+    {
+        var removed = 0;
+        foreach (var sidecar in Directory.EnumerateFiles(OutputDir, "tool_*.json"))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (removedSidecars.Contains(sidecar))
+            {
+                continue;
+            }
+            try
+            {
+                var output = Path.ChangeExtension(sidecar, ".txt");
+                if (!File.Exists(output) || File.GetLastWriteTimeUtc(sidecar) < cutoff)
+                {
+                    File.Delete(sidecar);
+                    removed++;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "tool-output cleanup: não removeu {File}", sidecar);
+            }
+        }
+        return removed;
     }
 
     [LoggerMessage(
