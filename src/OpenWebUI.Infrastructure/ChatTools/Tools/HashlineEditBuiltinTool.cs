@@ -147,14 +147,14 @@ public sealed class HashlineEditBuiltinTool(
         }
 
         var formatWarning = formatHook is null ? null : await formatHook.RunForUserAsync(
-            context.UserId, context.WorkspacePath, [rel], ct, context.ChatId);
+            context.UserId, context.WorkspacePath, [rel!], ct, context.ChatId);
         if (formatWarning is not null)
         {
             text += $"\n[format] {formatWarning}";
         }
 
         (string Text, object Details)? lspFeedback = lsp is null ? null : await PostEditLspDiagnostics.CollectAsync(
-            lsp, context.WorkspacePath, [full], ct);
+            lsp, context.WorkspacePath, [full!], ct);
         if (!string.IsNullOrEmpty(lspFeedback?.Text))
         {
             text += "\n" + lspFeedback.Value.Text;
