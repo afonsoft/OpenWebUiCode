@@ -147,8 +147,10 @@ public partial class McpClientService(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    logger?.LogDebug(ex,
-                        "Server {Server}: resources/templates/list falhou — sem read_resource_template.", server.Name);
+                    if (logger is not null)
+                    {
+                        LogResourceTemplateDiscoveryUnavailable(logger, ex, server.Name);
+                    }
                 }
 
                 await cache.SetAsync(ResourcesCacheKey(server.Id),
@@ -492,11 +494,37 @@ public partial class McpClientService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger?.LogDebug(ex,
-                "Server {Server}: resources/templates/list falhou durante execução.", server.Name);
+            if (logger is not null)
+            {
+                LogResourceTemplateExecutionFailure(logger, ex, server.Name);
+            }
             return [];
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Server {Server}: resources/templates/list falhou — sem read_resource_template.")]
+    private static partial void LogResourceTemplateDiscoveryUnavailable(
+        ILogger logger, Exception exception, string server);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Server {Server}: resources/templates/list falhou durante execução.")]
+    private static partial void LogResourceTemplateExecutionFailure(
+        ILogger logger, Exception exception, string server);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Server {Server}: resources/templates/list falhou.")]
+    private static partial void LogResourceTemplateListFailure(
+        ILogger logger, Exception exception, string server);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Invalidação best-effort do discovery MCP falhou para {ServerId}.")]
+    private static partial void LogDiscoveryCacheInvalidationFailure(
+        ILogger logger, Exception exception, string serverId);
 
     private sealed record TemplateSegment(
         string? Literal, char Operator, IReadOnlyList<string> Variables);
@@ -805,8 +833,10 @@ public partial class McpClientService(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    logger?.LogDebug(ex,
-                        "Server {Server}: resources/templates/list falhou.", server.Name);
+                    if (logger is not null)
+                    {
+                        LogResourceTemplateListFailure(logger, ex, server.Name);
+                    }
                     return new List<McpResourceTemplateDescriptor>();
                 }
             },
@@ -1150,8 +1180,10 @@ public partial class McpClientService(
             }
             catch (Exception ex)
             {
-                logger?.LogDebug(ex,
-                    "Invalidação best-effort do discovery MCP falhou para {ServerId}.", server.Id);
+                if (logger is not null)
+                {
+                    LogDiscoveryCacheInvalidationFailure(logger, ex, server.Id);
+                }
             }
         }
 

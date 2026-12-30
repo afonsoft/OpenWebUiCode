@@ -348,6 +348,7 @@ public class MaintenanceServicesTests
 
         await using var db = NewDb();
         Assert.That(await db.AgentMemories.CountAsync(m => m.UserId == "u1"), Is.Zero);
+        Assert.That(ListLogger.Messages, Has.Some.Contains("optou por desligar"));
     }
 
     [Test]
@@ -475,6 +476,7 @@ public class MaintenanceServicesTests
 
         await using var db = NewDb();
         Assert.That(await db.AgentMemories.CountAsync(m => m.UserId == "u1"), Is.Zero);
+        Assert.That(ListLogger.Messages, Has.Some.Contains("global admin desligou"));
     }
 
     [Test]
@@ -510,6 +512,7 @@ public class MaintenanceServicesTests
         Assert.That(_handler.LastChatModel, Is.Null);
         await using var db = NewDb();
         Assert.That(await db.AgentMemories.CountAsync(m => m.UserId == "u1"), Is.Zero);
+        Assert.That(ListLogger.Messages, Has.Some.Contains("dentro do intervalo"));
     }
 
     [Test]

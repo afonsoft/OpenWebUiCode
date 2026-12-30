@@ -142,6 +142,30 @@ public class InstinctTests
         }
     }
 
+    [Test]
+    public async Task Upsert_AcimaDoLimite_PodaMaisAntigo()
+    {
+        using var db = NewDb();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        for (var i = 0; i < InstinctService.MaxPerScope; i++)
+        {
+            db.Instincts.Add(Seed(trigger: $"trigger-{i}", lastSeen: now + i));
+        }
+        db.SaveChanges();
+        var svc = NewService(db);
+
+        await svc.UpsertCandidateAsync(new InstinctService.InstinctCandidate(
+            "u1", "user", null, "dotnet", "new unique trigger", "run tests", "run-new"), default);
+
+        var remaining = await db.Instincts.Where(i => i.UserId == "u1").ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(remaining, Has.Count.EqualTo(InstinctService.MaxPerScope));
+            Assert.That(remaining.Any(i => i.Trigger == "trigger-0"), Is.False);
+            Assert.That(remaining.Any(i => i.Trigger == "new unique trigger"), Is.True);
+        }
+    }
+
     // ---------- lifecycle ----------
 
     [Test]
@@ -749,7 +773,7 @@ public class InstinctTests
     [Test]
     public async Task Contributor_ScanCap_Respeitado_E_Injeta()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         var workdir = Path.Join(_root, "wd-many");
         Directory.CreateDirectory(workdir);
         for (var n = 0; n < 210; n++)
@@ -758,7 +782,7 @@ public class InstinctTests
                 Path.Join(workdir, $"f{n}.cs"), "//");
         }
         db.Instincts.Add(Seed(trigger: "t-cap", conf: 0.9));
-        db.SaveChanges();
+        await db.SaveChangesAsync();
         var config = new ConfigService(db, TestCache.Create());
 
         var sections = await new InstinctContributor(NewService(db), config)
@@ -777,7 +801,7 @@ public class InstinctTests
         }
         await db.SaveChangesAsync();
         var config = new ConfigService(db, TestCache.Create());
-        await config.SetAsync("instincts.maxInjected", 2, default);
+        await config.SetAsync("instincts.maxInjected", 2, CancellationToken.None);
 
         var sections = await new InstinctContributor(NewService(db), config)
             .ContributeAsync(Ctx());

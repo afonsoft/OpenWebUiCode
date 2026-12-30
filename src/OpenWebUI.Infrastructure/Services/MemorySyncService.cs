@@ -16,7 +16,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// efetivo do chat (ou global sem binding) com título <c>auto:{chat}</c>.
 /// Opt-out por usuário: kv <c>u:{uid}:memsync.enabled</c> = false.
 /// </summary>
-public class MemorySyncService(
+public partial class MemorySyncService(
     AppDbContext db, ConfigService config, ProviderService providers,
     UserConfigOverlayService overlay, ModelRoleResolver roles,
     InstinctService instincts, WorkspaceRepoService repos,
@@ -80,6 +80,34 @@ public class MemorySyncService(
         }
     }
 
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "memsync: global admin desligou — skip {UserId}")]
+    private static partial void LogGlobalDisabled(ILogger logger, string userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "memsync: {UserId} enabled={V} src={S}")]
+    private static partial void LogUserEnabled(
+        ILogger logger, string userId, bool v, ConfigSource s);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "memsync: usuário {UserId} optou por desligar")]
+    private static partial void LogUserOptOut(ILogger logger, string userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "memsync: {UserId} dentro do intervalo ({H}h) — skip")]
+    private static partial void LogWithinInterval(
+        ILogger logger, string userId, int h);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "memsync: {UserId} com {Count} chats elegíveis")]
+    private static partial void LogEligibleChats(
+        ILogger logger, string userId, int count);
+
     /// <summary>
     /// Sincroniza as memórias do usuário de forma assíncrona.
     /// </summary>
@@ -90,17 +118,15 @@ public class MemorySyncService(
         // (custo de provider); senão o usuário decide (default on, opt-out).
         if (await config.GetAsync<bool?>("memsync.enabled", null, ct) == false)
         {
-            logger.LogDebug("memsync: global admin desligou — skip {UserId}", userId);
+            LogGlobalDisabled(logger, userId);
             return;
         }
         var enabled = await overlay.GetAsync(
             userId, "memsync.enabled", true, ct);
-        logger.LogDebug(
-            "memsync: {UserId} enabled={V} src={S}",
-            userId, enabled.Value, enabled.Source);
+        LogUserEnabled(logger, userId, enabled.Value, enabled.Source);
         if (!enabled.Value)
         {
-            logger.LogDebug("memsync: usuário {UserId} optou por desligar", userId);
+            LogUserOptOut(logger, userId);
             return;
         }
 
@@ -115,9 +141,7 @@ public class MemorySyncService(
         var last = await config.GetAsync($"u:{userId}:memsync.last", 0L, ct);
         if (last > 0 && now - last < intervalHours * 3600L)
         {
-            logger.LogDebug(
-                "memsync: {UserId} dentro do intervalo ({H}h) — skip",
-                userId, intervalHours);
+            LogWithinInterval(logger, userId, intervalHours);
             return;
         }
         var cutoff = now - maxAgeDays * 86400L;
@@ -130,7 +154,7 @@ public class MemorySyncService(
             .OrderByDescending(c => c.UpdatedAt)
             .Take(MaxChatsPerUser)
             .ToListAsync(ct);
-        logger.LogDebug("memsync: {UserId} com {Count} chats elegíveis", userId, chats.Count);
+        LogEligibleChats(logger, userId, chats.Count);
 
         var complete = true;
         foreach (var chat in chats)
