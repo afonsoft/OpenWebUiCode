@@ -32,12 +32,6 @@ public sealed class HierarchicalContextService(ConfigService? config = null)
         new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _configLock = new(1, 1);
 
-    /// <summary>
-    /// Extrai os padrões de um frontmatter YAML simples <c>paths:</c>.
-    /// Suporta lista YAML e forma inline/scalar separada por vírgula.
-    /// </summary>
-    /// <param name="content">Conteúdo markdown da regra.</param>
-    /// <returns>Padrões declarados ou lista vazia.</returns>
     /// <summary>Consome uma linha de item da lista YAML <c>paths:</c>;
     /// devolve true quando a linha foi tratada como parte da lista. Ao sair
     /// da lista (linha sem '-'), marca <paramref name="inPathsList"/> como
@@ -62,6 +56,12 @@ public sealed class HierarchicalContextService(ConfigService? config = null)
         return false;
     }
 
+    /// <summary>
+    /// Extrai os padrões de um frontmatter YAML simples <c>paths:</c>.
+    /// Suporta lista YAML e forma inline/scalar separada por vírgula.
+    /// </summary>
+    /// <param name="content">Conteúdo markdown da regra.</param>
+    /// <returns>Padrões declarados ou lista vazia.</returns>
     public static IReadOnlyList<string> ParsePathScopes(string content)
     {
         var lines = content.Replace("\r\n", "\n").Split('\n');
