@@ -258,4 +258,19 @@ public class ImageAndBrowserToolsTests
     {
         public HttpClient CreateClient(string name) => new(handler);
     }
+
+    [Test]
+    public void BrowserScreenshotService_PathConfigurado_Resolve()
+    {
+        var cfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["BrowserTools:Path"] = "/bin/false",
+            }).Build();
+        var service = new BrowserScreenshotService(
+            cfg, NullLogger<BrowserScreenshotService>.Instance);
+
+        Assert.That(service.ResolvePath(), Is.EqualTo("/bin/false"));
+    }
+
 }
