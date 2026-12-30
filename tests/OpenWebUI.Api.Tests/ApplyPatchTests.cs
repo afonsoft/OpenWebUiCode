@@ -11,6 +11,10 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ApplyPatchTests
 {
+    private static readonly string[] Ctx1NovoArray = [ "ctx1", "novo" ];
+    private static readonly string[] Ctx2Outro2Array = [ "ctx2", "outro2" ];
+    private static readonly string[] Ctx2OutroArray = [ "ctx2", "outro" ];
+
     // ---------- Parse ----------
 
     [Test]
@@ -47,7 +51,7 @@ public class ApplyPatchTests
         }
     }
 
-    private static readonly string[] ExpectedAddedLines = new[] { "linha1", "linha2" };
+    private static readonly string[] ExpectedAddedLines = [ "linha1", "linha2" ];
 
     [Test]
     public void Parse_AddFile_ConteudoMais()
@@ -90,7 +94,7 @@ public class ApplyPatchTests
         }
     }
 
-    private static readonly string[] ExpectedHunkLines = new[] { "ctx1", "velho" };
+    private static readonly string[] ExpectedHunkLines = [ "ctx1", "velho" ];
 
     [Test]
     public void Parse_UpdateFile_HunksESeparador()
@@ -106,9 +110,9 @@ public class ApplyPatchTests
             Assert.That(ops![0].Kind, Is.EqualTo("update"));
             Assert.That(ops[0].Hunks, Has.Count.EqualTo(2));
             Assert.That(ops[0].Hunks![0].Expected, Is.EqualTo(ExpectedHunkLines));
-            Assert.That(ops[0].Hunks![0].Replacement, Is.EqualTo(new[] { "ctx1", "novo" }));
-            Assert.That(ops[0].Hunks![1].Expected, Is.EqualTo(new[] { "ctx2", "outro" }));
-            Assert.That(ops[0].Hunks![1].Replacement, Is.EqualTo(new[] { "ctx2", "outro2" }));
+            Assert.That(ops[0].Hunks![0].Replacement, Is.EqualTo(Ctx1NovoArray));
+            Assert.That(ops[0].Hunks![1].Expected, Is.EqualTo(Ctx2OutroArray));
+            Assert.That(ops[0].Hunks![1].Replacement, Is.EqualTo(Ctx2Outro2Array));
         }
     }
 

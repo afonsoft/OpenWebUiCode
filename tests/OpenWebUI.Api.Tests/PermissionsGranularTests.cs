@@ -16,11 +16,13 @@ namespace OpenWebUI.Api.Tests;
 [NonParallelizable]
 public class PermissionsGranularTests
 {
+    private static readonly string[] CTestArray = [ "c.test" ];
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
     private AuthResponse _admin = null!;
-    private static readonly string[] Expected = new[] { "a.test", "b.test" };
+    private static readonly string[] Expected = [ "a.test", "b.test" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
@@ -226,6 +228,6 @@ public class PermissionsGranularTests
         var put = await _client.PutAsJsonAsync($"/api/v1/groups/{group.Id}",
             new UpdateGroupRequest(null, null, null, ["c.test"]));
         var updated = (await put.Content.ReadFromJsonAsync<GroupResponse>())!;
-        Assert.That(updated.AllowedDomains, Is.EqualTo(new[] { "c.test" }));
+        Assert.That(updated.AllowedDomains, Is.EqualTo(CTestArray));
     }
 }

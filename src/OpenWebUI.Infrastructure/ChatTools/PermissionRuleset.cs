@@ -326,6 +326,22 @@ public static class PermissionRuleset
     /// inteira) no resto. Matching é glob
     /// (<see cref="WorkspaceFiles.GlobToRegex"/>).
     /// </summary>
+    private static string EvalHarnessArgPattern(string? argumentsJson)
+    {
+        // create_run gasta modelo e pode executar o toolset alvo —
+        // remember/regras derivadas ficam escopados ao payload exato
+        // (hash fail-closed), nunca à tool inteira.
+        var normalized = NormalizeJsonArgs(argumentsJson);
+        var op = TryGetString(normalized, "op")?.ToLowerInvariant();
+        if (!string.Equals(op, "create_run", StringComparison.Ordinal))
+        {
+            return string.IsNullOrWhiteSpace(op) ? "eval:unknown" : $"eval:{op}";
+        }
+        var hash = Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(normalized ?? "{}")))[..16];
+        return $"eval:create_run:{hash}";
+    }
+
     public static string ArgPattern(string toolName, string? argumentsJson)
     {
         var name = BuiltinName(toolName);
@@ -360,20 +376,7 @@ public static class PermissionRuleset
                 return $"fetch:{uri.Scheme}://{host}/**";
             }
             case "eval_harness":
-            {
-                // create_run gasta modelo e pode executar o toolset alvo —
-                // remember/regras derivadas ficam escopados ao payload exato
-                // (hash fail-closed), nunca à tool inteira.
-                var normalized = NormalizeJsonArgs(argumentsJson);
-                var op = TryGetString(normalized, "op")?.ToLowerInvariant();
-                if (!string.Equals(op, "create_run", StringComparison.Ordinal))
-                {
-                    return string.IsNullOrWhiteSpace(op) ? "eval:unknown" : $"eval:{op}";
-                }
-                var hash = Convert.ToHexString(SHA256.HashData(
-                    Encoding.UTF8.GetBytes(normalized ?? "{}")))[..16];
-                return $"eval:create_run:{hash}";
-            }
+                return EvalHarnessArgPattern(argumentsJson);
             case "delivery_scm":
             {
                 // Push/open_pr são side effects externos enquanto commit/status

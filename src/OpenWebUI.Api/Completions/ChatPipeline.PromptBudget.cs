@@ -8,6 +8,10 @@ namespace OpenWebUI.Api.Completions;
 public static partial class ChatPipeline
 {
     [LoggerMessage(Level = LogLevel.Debug,
+        Message = "Prompt contributor {Type} catalog fallback falhou — fallback omitido.")]
+    private static partial void LogCatalogFallbackFailed(ILogger logger, Exception exception, string type);
+
+    [LoggerMessage(Level = LogLevel.Debug,
         Message = "prompt_budget_shadow status={Status} sections={Sections} originalChars={OriginalChars} allocatedChars={AllocatedChars} truncated={Truncated} omitted={Omitted} degraded={Degraded}")]
     private static partial void LogPromptBudgetShadow(ILogger logger, PromptBudgetStatus status, int sections,
         long originalChars, long allocatedChars, int truncated, int omitted, int degraded);
@@ -167,9 +171,11 @@ public static partial class ChatPipeline
         catch (Exception ex) when (ex is not OperationCanceledException
             and not ModelVariantException)
         {
-            log?.LogDebug(ex,
-                "Prompt contributor {Type} catalog fallback falhou — fallback omitido.",
-                contributor.GetType().Name);
+            if (log is not null)
+            {
+                var typeName = contributor.GetType().Name;
+                LogCatalogFallbackFailed(log, ex, typeName);
+            }
             return [];
         }
     }

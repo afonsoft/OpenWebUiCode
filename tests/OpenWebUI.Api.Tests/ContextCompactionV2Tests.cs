@@ -20,6 +20,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ContextCompactionV2Tests
 {
+    private static readonly string[] PedidoUmPedidoDoisArray = [ "PEDIDO-UM", "PEDIDO-DOIS" ];
+    private static readonly string[] SrcACsArray = [ "src/a.cs" ];
+
     private string _dir = null!;
     private string _dbPath = null!;
     private static readonly string[] Value = [ "[2] pedido de merge" ];
@@ -512,11 +515,11 @@ public class ContextCompactionV2Tests
                 text = "TEXTO DIGEST",
                 state = "Ajustando o loop",
                 breadcrumbs = Value,
-                files = new[] { "src/a.cs" },
+                files = SrcACsArray,
                 decisions = Array.Empty<string>(),
                 pending = Array.Empty<string>(),
             },
-            userMessages = new[] { "PEDIDO-UM", "PEDIDO-DOIS" },
+            userMessages = PedidoUmPedidoDoisArray,
             todosJson = "[{\"content\":\"t1\"}]",
         });
         var svc = NewService(db, new FakeSummarizer("x"), config);

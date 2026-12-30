@@ -25,6 +25,8 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ChaosResumeMatrixTests
 {
+    private static readonly string[] C1Array = [ "c1" ];
+
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
@@ -372,7 +374,7 @@ public class ChaosResumeMatrixTests
                 JsonSerializer.Serialize(new
                 {
                     round = 2,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions)),
             (3, RunEventWriter.Types.MessagesAdded,
@@ -414,7 +416,7 @@ public class ChaosResumeMatrixTests
                 JsonSerializer.Serialize(new
                 {
                     round = 2,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions)),
             (3, RunEventWriter.Types.MessagesAdded,
@@ -456,7 +458,7 @@ public class ChaosResumeMatrixTests
                 JsonSerializer.Serialize(new
                 {
                     round = 2,
-                    calls = new[] { "c1" },
+                    calls = C1Array,
                     callDetails = new[] { new { id = "c1", outputTruncated = false } },
                 }, JsonOptions)),
             (3, RunEventWriter.Types.MessagesAdded,

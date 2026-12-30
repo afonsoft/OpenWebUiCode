@@ -10,10 +10,15 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class GlobalAgentsScopeTests
 {
+    private static readonly string[] OkArray = [ "ok" ];
+    private static readonly string[] PArray = [ "p" ];
+    private static readonly string[] SrvASrvBDupArray = [ "srv-a", "srv-b", "dup" ];
+    private static readonly string[] YSrvArray = [ "-y", "srv" ];
+
     private string _dir = null!;
     private string _home = null!;
     private SkillDiscoveryService _svc = null!;
-    private static readonly string[] Expected = new[] { "g" };
+    private static readonly string[] Expected = [ "g" ];
 
     [SetUp]
     public void SetUp()
@@ -138,7 +143,7 @@ public class GlobalAgentsScopeTests
 
         var scan = _svc.Scan(_dir, home: Path.Join(_home, "nao-existe"));
 
-        Assert.That(scan.Skills.Select(s => s.Name), Is.EqualTo(new[] { "p" }));
+        Assert.That(scan.Skills.Select(s => s.Name), Is.EqualTo(PArray));
     }
 
     [Test]
@@ -150,7 +155,7 @@ public class GlobalAgentsScopeTests
 
         var scan = _svc.Scan(_dir, includeGlobal: false, home: _home);
 
-        Assert.That(scan.Skills.Select(s => s.Name), Is.EqualTo(new[] { "p" }));
+        Assert.That(scan.Skills.Select(s => s.Name), Is.EqualTo(PArray));
     }
 
     [Test]
@@ -173,10 +178,10 @@ public class GlobalAgentsScopeTests
         {
             Assert.That(config.Warnings, Is.Empty);
             Assert.That(config.Servers.Select(s => s.Id),
-                Is.EquivalentTo(new[] { "srv-a", "srv-b", "dup" }));
+                Is.EquivalentTo(SrvASrvBDupArray));
             var a = config.Servers.Single(s => s.Id == "srv-a");
             Assert.That(a.Transport, Is.EqualTo("stdio"));
-            Assert.That(a.Args, Is.EqualTo(new[] { "-y", "srv" }));
+            Assert.That(a.Args, Is.EqualTo(YSrvArray));
             Assert.That(a.Env, Has.Count.EqualTo(2));
             var b = config.Servers.Single(s => s.Id == "srv-b");
             Assert.That(b.Transport, Is.EqualTo("http"));
@@ -200,7 +205,7 @@ public class GlobalAgentsScopeTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(config.Warnings, Has.Count.EqualTo(1));
-            Assert.That(config.Servers.Select(s => s.Id), Is.EqualTo(new[] { "ok" }));
+            Assert.That(config.Servers.Select(s => s.Id), Is.EqualTo(OkArray));
         }
     }
 

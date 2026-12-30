@@ -22,8 +22,11 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class ChatBranchingTests
 {
+    private static readonly int[] ConstantArray = [ 0, 1, 2, 6 ];
+    private static readonly int[] ConstantArray2 = [ 0, 1, 2, 3 ];
+
     private string _dbPath = null!;
-    private static readonly int[] Expected = new[] { 0, 1, 2, 3, 4, 5 };
+    private static readonly int[] Expected = [ 0, 1, 2, 3, 4, 5 ];
 
     [SetUp]
     public void SetUp()
@@ -142,7 +145,7 @@ public class ChatBranchingTests
 
         var path = BranchService.WalkPath(chat);
 
-        Assert.That(path.Select(m => m.Position), Is.EqualTo(new[] { 0, 1, 2, 3 }));
+        Assert.That(path.Select(m => m.Position), Is.EqualTo(ConstantArray2));
     }
 
     [Test]
@@ -244,7 +247,7 @@ public class ChatBranchingTests
             Assert.That(ok, Is.True);
             Assert.That(tracked.LeafMessageId, Is.EqualTo(alt.Id));
             Assert.That(BranchService.WalkPath(tracked).Select(m => m.Position),
-                Is.EqualTo(new[] { 0, 1, 2, 6 }));
+                Is.EqualTo(ConstantArray));
         }
     }
 

@@ -18,7 +18,7 @@ namespace OpenWebUI.Api.Runs;
 /// stop. Runs são enfileiradas pelo endpoint de mensagens e executadas em
 /// escopo EF próprio — a conexão do cliente não participa.
 /// </summary>
-public sealed class ChatRunDispatcher(
+public sealed partial class ChatRunDispatcher(
     IServiceScopeFactory scopeFactory,
     ChatRunBroadcaster broadcaster,
     ChatJobService jobs,
@@ -27,6 +27,10 @@ public sealed class ChatRunDispatcher(
     IConfiguration configuration,
     ILogger<ChatRunDispatcher> logger) : BackgroundService, IChatRunDispatcher
 {
+    [LoggerMessage(Level = LogLevel.Trace,
+        Message = "Heartbeat da run {RunId} encerrado no finally.")]
+    private static partial void LogHeartbeatStopped(ILogger logger, Exception exception, string runId);
+
     /// <summary>Máximo padrão de runs executando em paralelo (override via ChatRuns:MaxConcurrent).</summary>
     public const int MaxConcurrent = 4;
 
@@ -522,8 +526,7 @@ public sealed class ChatRunDispatcher(
                 }
                 catch (OperationCanceledException ex)
                 {
-                    logger.LogTrace(ex,
-                        "Heartbeat da run {RunId} encerrado no finally.", runId);
+                    LogHeartbeatStopped(logger, ex, runId);
                 }
                 await NotifyRunFinishedAsync(scope.ServiceProvider, run);
             }
