@@ -41,19 +41,7 @@ public static class ModelAccessControl
                 {
                     return false;
                 }
-                var principalType = GetString(grant,
-                    "principal_type", "principalType", "PrincipalType");
-                var principalId = GetString(grant,
-                    "principal_id", "principalId", "PrincipalId");
-                var permission = GetString(grant, "permission", "Permission");
-                if (permission is not ("read" or "write"))
-                {
-                    continue;
-                }
-                if (principalType == "*" || principalId == "*"
-                    || (principalType == "user" && principalId == user.Id)
-                    || (principalType == "group" && principalId is not null
-                        && groupIds.Contains(principalId)))
+                if (IsReadGrant(grant, user, groupIds))
                 {
                     return true;
                 }
@@ -64,6 +52,24 @@ public static class ModelAccessControl
         {
             return false;
         }
+    }
+
+    private static bool IsReadGrant(
+        JsonElement grant, User user, IReadOnlySet<string> groupIds)
+    {
+        var permission = GetString(grant, "permission", "Permission");
+        if (permission is not ("read" or "write"))
+        {
+            return false;
+        }
+        var principalType = GetString(grant,
+            "principal_type", "principalType", "PrincipalType");
+        var principalId = GetString(grant,
+            "principal_id", "principalId", "PrincipalId");
+        return principalType == "*" || principalId == "*"
+            || (principalType == "user" && principalId == user.Id)
+            || (principalType == "group" && principalId is not null
+                && groupIds.Contains(principalId));
     }
 
     private static string? GetString(JsonElement obj, params string[] names)
