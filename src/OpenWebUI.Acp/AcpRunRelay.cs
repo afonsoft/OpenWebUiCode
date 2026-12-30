@@ -44,7 +44,7 @@ internal static class AcpRunRelay
     {
         public RelayState State { get; } = new();
 
-        private bool streamFailed;
+        private bool _streamFailed;
 
         public async Task RunAsync()
         {
@@ -189,7 +189,7 @@ internal static class AcpRunRelay
             }
             catch (Exception)
             {
-                streamFailed = true;
+                _streamFailed = true;
             }
         }
 
@@ -229,7 +229,7 @@ internal static class AcpRunRelay
             }
             catch (Exception ex)
             {
-                if (!streamFailed)
+                if (!_streamFailed)
                 {
                     throw;
                 }
