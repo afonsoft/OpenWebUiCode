@@ -17,7 +17,7 @@ namespace OpenWebUI.Infrastructure.Terminal;
 /// ociosas. Transport-agnóstico — os endpoints REST/WS consomem
 /// <see cref="Attach"/>.
 /// </summary>
-public sealed class TerminalSessionManager : IAsyncDisposable
+public sealed partial class TerminalSessionManager : IAsyncDisposable
 {
     /// <summary>Máximo de sessões simultâneas por usuário.</summary>
     public const int MaxSessionsPerUser = 4;
@@ -295,7 +295,7 @@ public sealed class TerminalSessionManager : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Falha ao descartar sessão {Id}.", id);
+            LogSessionDisposeFailure(_logger, ex, id);
         }
 
         return true;
@@ -369,8 +369,7 @@ public sealed class TerminalSessionManager : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex,
-                "Falha ao registrar attention de terminal {Id}.", id);
+            LogTerminalAttentionFailure(_logger, ex, id);
         }
     }
 
@@ -427,8 +426,7 @@ public sealed class TerminalSessionManager : IAsyncDisposable
 
                     if (subs == 0 && entry.Session.LastActivityUtc < cutoff)
                     {
-                        _logger.LogInformation(
-                            "Sessão de terminal {Id} ociosa — encerrando.", id);
+                        LogTerminalSessionIdle(_logger, id);
                         await KillAsync(entry.UserId, id).ConfigureAwait(false);
                     }
                 }
@@ -439,6 +437,24 @@ public sealed class TerminalSessionManager : IAsyncDisposable
             // Shutdown esperado.
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Falha ao descartar sessão {Id}.")]
+    private static partial void LogSessionDisposeFailure(
+        ILogger logger, Exception exception, string id);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Falha ao registrar attention de terminal {Id}.")]
+    private static partial void LogTerminalAttentionFailure(
+        ILogger logger, Exception exception, string id);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Sessão de terminal {Id} ociosa — encerrando.")]
+    private static partial void LogTerminalSessionIdle(
+        ILogger logger, string id);
 
     /// <summary>
     /// Libera os recursos assíncronos utilizados pela instância.

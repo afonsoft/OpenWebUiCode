@@ -794,4 +794,96 @@ public class TerminalPtyTests
         UseToken(_user.Token);
         await _client.DeleteAsync($"/api/v1/terminal/sessions/{id}");
     }
+
+    [Test]
+    public async Task Manager_Kill_ComDisposeFalhando_RemoveMesmoAssim()
+    {
+        var fake = new ThrowingDisposePtySession();
+        await using var manager = NewManager((_, _, _) => fake);
+        var id = manager.Create("u-dispose");
+
+        Assert.That(await manager.KillAsync("u-dispose", id), Is.True);
+        Assert.That(manager.List("u-dispose"), Is.Empty);
+    }
+
+    [Test]
+    public async Task Manager_Exit_ComAttentionIndisponivel_NaoFalha()
+    {
+        var fake = new ControllablePtySession();
+        var scopes = new ThrowingScopeFactory();
+        await using var manager = new TerminalSessionManager(
+            new TestEnv(), NullLoggerFactory.Instance,
+            NullLogger<TerminalSessionManager>.Instance,
+            (_, _, _) => fake, TimeSpan.FromHours(1), scopes);
+        manager.Create("u-exit");
+
+        fake.Finish(3);
+        await scopes.Called.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var sessions = manager.List("u-exit");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sessions, Has.Count.EqualTo(1));
+            Assert.That(sessions[0].ExitCode, Is.EqualTo(3));
+        }
+    }
+
+    private sealed class ThrowingDisposePtySession : IPtySession
+    {
+        public event Action<string>? OutputReceived;
+        public event Action<int>? Exited;
+        public DateTimeOffset LastActivityUtc { get; } = DateTimeOffset.UtcNow;
+        public bool IsRunning => true;
+        public void Start() { }
+        public Task WriteAsync(string data)
+        {
+            OutputReceived?.Invoke(data);
+            return Task.CompletedTask;
+        }
+        public Task ResizeAsync(int cols, int rows) => Task.CompletedTask;
+        public ValueTask DisposeAsync()
+        {
+            Exited?.Invoke(0);
+            throw new InvalidOperationException("dispose indisponível");
+        }
+    }
+
+    private sealed class ControllablePtySession : IPtySession
+    {
+        public event Action<string>? OutputReceived;
+        public event Action<int>? Exited;
+        public DateTimeOffset LastActivityUtc { get; } = DateTimeOffset.UtcNow;
+        public bool IsRunning { get; private set; } = true;
+        public void Start() { }
+        public Task WriteAsync(string data)
+        {
+            OutputReceived?.Invoke(data);
+            return Task.CompletedTask;
+        }
+        public Task ResizeAsync(int cols, int rows) => Task.CompletedTask;
+        public ValueTask DisposeAsync()
+        {
+            IsRunning = false;
+            return ValueTask.CompletedTask;
+        }
+
+        public void Finish(int code)
+        {
+            IsRunning = false;
+            Exited?.Invoke(code);
+        }
+    }
+
+    private sealed class ThrowingScopeFactory
+        : Microsoft.Extensions.DependencyInjection.IServiceScopeFactory
+    {
+        public TaskCompletionSource<bool> Called { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Microsoft.Extensions.DependencyInjection.IServiceScope CreateScope()
+        {
+            Called.TrySetResult(true);
+            throw new InvalidOperationException("escopo indisponível");
+        }
+    }
 }
