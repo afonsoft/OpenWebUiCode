@@ -38,6 +38,72 @@ public static partial class ChatPipeline
         int ConversationReserveTokens,
         int MaxSharePercent);
 
+    /// <summary>Coleta as seções de um contributor com isolamento de falhas:
+    /// erro na contribuição omite a seção; metadata inválida deixa a seção
+    /// entrar sem enforcement (comportamento shadow/unavailable documentado).</summary>
+    private static async Task CollectContributorSectionsAsync(
+        ISystemPromptContributor contributor, PromptContext pctx, ILogger? log,
+        List<CollectedPromptSection> entries)
+    {
+        IReadOnlyList<string>? sections;
+        try
+        {
+            sections = await contributor.ContributeAsync(pctx);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException
+            and not ModelVariantException)
+        {
+            log?.LogWarning(ex,
+                "Prompt contributor {Type} falhou — seção omitida.",
+                contributor.GetType().Name);
+            return;
+        }
+        if (sections is not { Count: > 0 })
+        {
+            return;
+        }
+
+        try
+        {
+            var catalogs = await CatalogFallbacksAsync(contributor, pctx, log);
+            for (var index = 0; index < sections.Count; index++)
+            {
+                entries.Add(new CollectedPromptSection(new PromptBudgetSection(
+                    contributor.ContributorId,
+                    contributor.Order,
+                    index,
+                    contributor.Priority,
+                    contributor.Trust,
+                    contributor.CacheTier,
+                    contributor.MinChars,
+                    contributor.MaxChars,
+                    contributor.Eviction,
+                    contributor.Mandatory,
+                    sections[index],
+                    index < catalogs.Count ? catalogs[index] : null), true));
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException
+            and not ModelVariantException)
+        {
+            // Metadata inválida não derruba a composição: a seção já
+            // produzida entra sem enforcement, preservando o comportamento
+            // shadow/unavailable documentado.
+            log?.LogWarning(ex,
+                "Prompt contributor {Type} metadata inválida — seção sem enforcement.",
+                contributor.GetType().Name);
+            for (var index = 0; index < sections.Count; index++)
+            {
+                entries.Add(new CollectedPromptSection(new PromptBudgetSection(
+                    contributor.GetType().Name, contributor.Order, index,
+                    PromptPriority.OptionalHeuristics, PromptTrustLevel.System,
+                    contributor.CacheTier, 0, int.MaxValue,
+                    PromptEvictionPolicy.OmitWholeSection, false,
+                    sections[index]), false));
+            }
+        }
+    }
+
     private static async Task<(List<string> Static, List<string> Dynamic,
             PromptBudgetResult? Budget, PromptBudgetInput BudgetInput)>
         CollectSystemPartsAsync(
@@ -58,63 +124,7 @@ public static partial class ChatPipeline
         }
         foreach (var contributor in orderedContributors)
         {
-            IReadOnlyList<string>? sections;
-            try
-            {
-                sections = await contributor.ContributeAsync(pctx);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException
-                and not ModelVariantException)
-            {
-                log?.LogWarning(ex,
-                    "Prompt contributor {Type} falhou — seção omitida.",
-                    contributor.GetType().Name);
-                continue;
-            }
-            if (sections is not { Count: > 0 })
-            {
-                continue;
-            }
-
-            try
-            {
-                var catalogs = await CatalogFallbacksAsync(contributor, pctx, log);
-                for (var index = 0; index < sections.Count; index++)
-                {
-                    entries.Add(new CollectedPromptSection(new PromptBudgetSection(
-                        contributor.ContributorId,
-                        contributor.Order,
-                        index,
-                        contributor.Priority,
-                        contributor.Trust,
-                        contributor.CacheTier,
-                        contributor.MinChars,
-                        contributor.MaxChars,
-                        contributor.Eviction,
-                        contributor.Mandatory,
-                        sections[index],
-                        index < catalogs.Count ? catalogs[index] : null), true));
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException
-                and not ModelVariantException)
-            {
-                // Metadata inválida não derruba a composição: a seção já
-                // produzida entra sem enforcement, preservando o comportamento
-                // shadow/unavailable documentado.
-                log?.LogWarning(ex,
-                    "Prompt contributor {Type} metadata inválida — seção sem enforcement.",
-                    contributor.GetType().Name);
-                for (var index = 0; index < sections.Count; index++)
-                {
-                    entries.Add(new CollectedPromptSection(new PromptBudgetSection(
-                        contributor.GetType().Name, contributor.Order, index,
-                        PromptPriority.OptionalHeuristics, PromptTrustLevel.System,
-                        contributor.CacheTier, 0, int.MaxValue,
-                        PromptEvictionPolicy.OmitWholeSection, false,
-                        sections[index]), false));
-                }
-            }
+            await CollectContributorSectionsAsync(contributor, pctx, log, entries);
         }
 
         // O system do request é instrução de usuário e não pode ser um bypass
