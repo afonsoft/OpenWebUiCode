@@ -433,34 +433,41 @@ public sealed class FileReadBuiltinTool(
         }), true);
     }
 
+    private static string? CheckReadable(string full, string displayPath)
+    {
+        if (Directory.Exists(full))
+        {
+            return $"'{displayPath}' é um diretório — use file_list.";
+        }
+
+        if (!File.Exists(full))
+        {
+            return $"Arquivo '{displayPath}' não existe.";
+        }
+
+        if (new FileInfo(full).Length > WorkspaceFiles.MaxFileBytes)
+        {
+            return $"Arquivo '{displayPath}' excede {WorkspaceFiles.MaxFileBytes / 1024}KB — leia por partes "
+                + "com offset/limit após um file_grep para achar a região.";
+        }
+
+        if (WorkspaceFiles.LooksBinary(full))
+        {
+            return $"Arquivo '{displayPath}' parece binário — leitura negada.";
+        }
+
+        return null;
+    }
+
     /// <summary>Leitura paginada comum (workspace ou arquivo gerenciado allowlisted).</summary>
     private static async Task<(BuiltinToolResult Result, bool Ok)> ReadFileAsync(
         string full, string displayPath, JsonElement args, CancellationToken ct,
         bool inheritedHashline = false)
     {
-        if (Directory.Exists(full))
+        var readabilityError = CheckReadable(full, displayPath);
+        if (readabilityError is not null)
         {
-            return (new BuiltinToolResult(
-                $"'{displayPath}' é um diretório — use file_list."), false);
-        }
-
-        if (!File.Exists(full))
-        {
-            return (new BuiltinToolResult(
-                $"Arquivo '{displayPath}' não existe."), false);
-        }
-
-        if (new FileInfo(full).Length > WorkspaceFiles.MaxFileBytes)
-        {
-            return (new BuiltinToolResult(
-                $"Arquivo '{displayPath}' excede {WorkspaceFiles.MaxFileBytes / 1024}KB — leia por partes "
-                + "com offset/limit após um file_grep para achar a região."), false);
-        }
-
-        if (WorkspaceFiles.LooksBinary(full))
-        {
-            return (new BuiltinToolResult(
-                $"Arquivo '{displayPath}' parece binário — leitura negada."), false);
+            return (new BuiltinToolResult(readabilityError), false);
         }
 
         var offset = args.TryGetProperty("offset", out var o) && o.TryGetInt32(out var off)
