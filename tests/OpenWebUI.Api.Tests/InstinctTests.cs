@@ -533,7 +533,8 @@ public class InstinctTests
         var extractor = NewExtractor(_dbPath);
         await extractor.OnRunEventAsync(new AgentRunEvent(
             "r-elig", "c-elig", "u1", "run.completed", "{}"), default);
-        Assert.Pass();
+        using var check = NewDb();
+        Assert.That(await check.Instincts.CountAsync(), Is.EqualTo(0));
     }
 
     [Test]
@@ -758,7 +759,7 @@ public class InstinctTests
     [Test]
     public async Task Contributor_Workdir_Ausente_Injeta_Por_Confianca()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         db.Instincts.Add(Seed(trigger: "t-solo", conf: 0.9));
         db.SaveChanges();
         var config = new ConfigService(db, TestCache.Create());

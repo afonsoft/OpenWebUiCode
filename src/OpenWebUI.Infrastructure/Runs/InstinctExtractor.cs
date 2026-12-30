@@ -20,7 +20,7 @@ namespace OpenWebUI.Infrastructure.Runs;
 /// heurística v1). Sempre fora do caminho crítico: qualquer exceção vira
 /// log, nunca propaga para a run.
 /// </summary>
-public sealed class InstinctExtractor(
+public sealed partial class InstinctExtractor(
     IServiceScopeFactory scopes,
     ILogger<InstinctExtractor> logger) : IAgentRunObserver
 {
@@ -197,8 +197,7 @@ public sealed class InstinctExtractor(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogDebug(ex,
-                "instincts: provider falhou na extração do chat {ChatId}", t.ChatId);
+            LogExtractionProviderFailure(logger, ex, t.ChatId);
             return;
         }
 
@@ -315,6 +314,12 @@ public sealed class InstinctExtractor(
             return null;
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "instincts: provider falhou na extração do chat {ChatId}")]
+    private static partial void LogExtractionProviderFailure(
+        ILogger logger, Exception exception, string chatId);
 
     /// <summary>Prompt fixo de destilação — exige JSON puro e instrui
     /// descartar PII (memória factual é papel do MemorySyncService).</summary>
