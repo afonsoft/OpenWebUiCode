@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.ChatTools.Tools;
@@ -790,7 +791,36 @@ public class MaintenanceServicesTests
         }
     }
 
+    [Test]
+    public async Task ChatLifecycle_SummarizerFalha_UsaFallbackDeterministico()
+    {
+        await SeedChatAsync(
+            "fallback-chat", "deploy notes", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        await using var db = NewDb();
+        var config = new ConfigService(db, TestCache.Create());
+        var roles = new ModelRoleResolver(
+            db, config, _ => Task.FromResult<List<ModelInfo>>([]),
+            NullLogger<ModelRoleResolver>.Instance);
+        var service = new ChatLifecycleService(
+            db, config, new ThrowingSummarizer(), roles,
+            NullLogger<ChatLifecycleService>.Instance);
+        var chat = await db.Chats.FindAsync("fallback-chat");
+
+        var summary = await service.SummarizeAsync(chat!, CancellationToken.None);
+
+        Assert.That(summary, Does.Contain("Resumo (automático):")
+            .And.Contain("o deploy usa fly.io"));
+    }
+
     // ---------------- Stubs ----------------
+
+    private sealed class ThrowingSummarizer : IContextSummarizer
+    {
+        public Task<ContextSummary?> SummarizeAsync(
+            string model, string transcript, string? userId, CancellationToken ct,
+            string? promptOverride = null, string? contextAppend = null) =>
+            throw new InvalidOperationException("summarizer indisponível");
+    }
 
     private sealed class OllamaStubHandler : HttpMessageHandler
     {

@@ -15,7 +15,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// tick e VACUUM semanal no SQLite. Nunca toca em dados primários do usuário
 /// (chats, mensagens, arquivos, memórias).
 /// </summary>
-public class RetentionService(
+public partial class RetentionService(
     AppDbContext db, ConfigService config, WorktreeService worktrees,
     MemorySyncService memorySync,
     ILogger<RetentionService> logger,
@@ -132,13 +132,16 @@ public class RetentionService(
         var purged = runs + notifications + steers;
         if (purged > 0)
         {
-            logger.LogInformation(
-                "Retenção: {Runs} automation-runs, {Notifications} notificações, "
-                    + "{Steers} steers expurgados.",
-                runs, notifications, steers);
+            LogOperationalPurged(logger, runs, notifications, steers);
         }
         return purged;
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Retenção: {Runs} automation-runs, {Notifications} notificações, {Steers} steers expurgados.")]
+    private static partial void LogOperationalPurged(
+        ILogger logger, int runs, int notifications, int steers);
 
     /// <summary>Poda por idade: destila (RF-002) e remove; dry-run só conta.</summary>
     private async Task<(int Purged, int Synthesized)> PruneChatsAsync(

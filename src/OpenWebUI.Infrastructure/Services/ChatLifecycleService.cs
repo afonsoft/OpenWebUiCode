@@ -15,7 +15,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// pesado (mensagens + runs/events/steers) mantendo os
 /// <see cref="RunUsageRecord"/>s (métricas de relatório).
 /// </summary>
-public sealed class ChatLifecycleService(
+public sealed partial class ChatLifecycleService(
     AppDbContext db,
     ConfigService config,
     IContextSummarizer summarizer,
@@ -74,12 +74,16 @@ public sealed class ChatLifecycleService(
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex,
-                "Resumo LLM falhou para o chat {ChatId} — fallback determinístico.",
-                chat.Id);
+            LogSummaryFallback(logger, ex, chat.Id);
         }
         return DeterministicSummary(messages);
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Resumo LLM falhou para o chat {ChatId} — fallback determinístico.")]
+    private static partial void LogSummaryFallback(
+        ILogger logger, Exception exception, string chatId);
 
     /// <summary>
     /// Upsert do meta do chat com título/status/resumo. PreserveSummary
