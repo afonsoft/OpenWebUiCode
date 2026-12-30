@@ -209,6 +209,34 @@ public class AutomationService(
             _ => null,
         };
 
+    /// <summary>Circuit breaker (RF-003/RF-004): zera o contador em sucesso;
+    /// em falha, incrementa e desabilita a automação ao atingir o threshold
+    /// (3 para loops de sessão, global caso contrário). Devolve true quando
+    /// a automação foi desabilitada nesta execução.</summary>
+    private bool ApplyCircuitBreaker(Automation automation, string runStatus)
+    {
+        if (runStatus == "ok")
+        {
+            automation.ConsecutiveFailures = 0;
+            return false;
+        }
+
+        automation.ConsecutiveFailures++;
+        // RF-004 (loop-context-hygiene): loops de sessão pausam mais
+        // cedo — 3 falhas consecutivas em vez do threshold global.
+        var threshold = automation.IsSessionLoop
+            ? Math.Min(3, CircuitBreakerThreshold)
+            : CircuitBreakerThreshold;
+        if (automation.ConsecutiveFailures < threshold || !automation.Enabled)
+        {
+            return false;
+        }
+
+        automation.Enabled = false;
+        automation.NextRunAt = null;
+        return true;
+    }
+
     /// <summary>Executa a automação agora e registra o run; erros viram run failed.</summary>
     public async Task<AutomationRun> RunNowAsync(
         Automation automation, CancellationToken ct = default)
@@ -255,27 +283,7 @@ public class AutomationService(
 
         // Circuit breaker (SPEC-20261115 RF-003): sucesso zera o contador;
         // N falhas consecutivas desabilitam a automação e avisam o dono.
-        var disabled = false;
-        if (run.Status == "ok")
-        {
-            automation.ConsecutiveFailures = 0;
-        }
-        else
-        {
-            automation.ConsecutiveFailures++;
-            // RF-004 (loop-context-hygiene): loops de sessão pausam mais
-            // cedo — 3 falhas consecutivas em vez do threshold global.
-            var threshold = automation.IsSessionLoop
-                ? Math.Min(3, CircuitBreakerThreshold)
-                : CircuitBreakerThreshold;
-            if (automation.ConsecutiveFailures >= threshold
-                && automation.Enabled)
-            {
-                automation.Enabled = false;
-                automation.NextRunAt = null;
-                disabled = true;
-            }
-        }
+        var disabled = ApplyCircuitBreaker(automation, run.Status);
         await db.SaveChangesAsync(ct);
 
         // Lembrete (once) precisa aparecer pro usuário — o chat criado
@@ -645,6 +653,32 @@ public class AutomationService(
         }
     }
 
+    /// <summary>RF-009: monta o prompt que o modelo recebe — para loops de
+    /// sessão, com prefixo oculto de iteração agendada e, quando dinâmico
+    /// (RF-002 loop-dynamic-pacing), a instrução de pacing via loop_pace.
+    /// A bolha persistida mostra só o prompt original.</summary>
+    private static bool IsSessionDynamicLoop(Automation automation) =>
+        automation.IsSessionLoop
+        && automation.ActionJson is not null
+        && automation.ActionJson.Contains("dynamic", StringComparison.Ordinal);
+
+    private static string BuildLoopModelPrompt(Automation automation)
+    {
+        if (!automation.IsSessionLoop)
+        {
+            return automation.Prompt;
+        }
+
+        var isDynamicLoop = IsSessionDynamicLoop(automation);
+        return $"[loop {automation.Id[..8]} — iteração agendada] {automation.Prompt}"
+            + (isDynamicLoop
+                ? " [instrução de pacing: ao FINAL desta iteração, chame "
+                    + "a tool loop_pace com minutes (1-60, curto se algo "
+                    + "está prestes a mudar, longo se nada pendente) e "
+                    + "reason — o delay escolhido agenda a próxima iteração.]"
+                : string.Empty);
+    }
+
     /// <summary>
     /// Caller <c>run</c> (SPEC-20261115-scheduler-advanced RF-003): cria uma
     /// <see cref="ChatRun"/> queued real no chat da automação — herda tools,
@@ -711,18 +745,8 @@ public class AutomationService(
         // iteração agendada — a bolha persistida mostra só o prompt.
         // Loops dinâmicos (SPEC-20261213-loop-dynamic-pacing RF-002)
         // instruem a decisão de pacing ao final da iteração.
-        var isDynamicLoop = automation.IsSessionLoop
-            && automation.ActionJson is not null
-            && automation.ActionJson.Contains("dynamic", StringComparison.Ordinal);
-        var modelPrompt = automation.IsSessionLoop
-            ? $"[loop {automation.Id[..8]} — iteração agendada] {automation.Prompt}"
-                + (isDynamicLoop
-                    ? " [instrução de pacing: ao FINAL desta iteração, chame "
-                        + "a tool loop_pace com minutes (1-60, curto se algo "
-                        + "está prestes a mudar, longo se nada pendente) e "
-                        + "reason — o delay escolhido agenda a próxima iteração.]"
-                    : string.Empty)
-            : automation.Prompt;
+        var isDynamicLoop = IsSessionDynamicLoop(automation);
+        var modelPrompt = BuildLoopModelPrompt(automation);
         var history = chat.Messages
             .Where(m => m.Id != userMsg.Id)
             .OrderBy(m => m.Position)
