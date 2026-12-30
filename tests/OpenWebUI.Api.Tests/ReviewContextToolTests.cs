@@ -181,6 +181,27 @@ public class ReviewContextToolTests
     }
 
     [Test]
+    public async Task ReviewContext_UntrackedBinarioComNul_EhOmitido()
+    {
+        await InitRepoAsync();
+        await File.WriteAllTextAsync(Path.Join(_workspace, "base.txt"), "base\n");
+        await CommitAllAsync("init");
+        await File.WriteAllBytesAsync(Path.Join(_workspace, "blob.bin"),
+            [0x41, 0x00, 0x42, 0x43]);
+        await File.WriteAllTextAsync(Path.Join(_workspace, "texto.txt"), "legível\n");
+
+        var result = await new ReviewContextBuiltinTool().ExecuteAsync(
+            Args("{}"), Ctx(), CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Text, Does.Contain("texto.txt"));
+            Assert.That(result.Text, Does.Not.Contain("<untracked_file path=\"blob.bin"));
+            Assert.That(result.Text, Does.Contain("<untracked_file path=\"texto.txt"));
+        }
+    }
+
+    [Test]
     public async Task ReviewContext_ArquivosSecretos_NaoVazamConteudoNoContexto()
     {
         await InitRepoAsync();
