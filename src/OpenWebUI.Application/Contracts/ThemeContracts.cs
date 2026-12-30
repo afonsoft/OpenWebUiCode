@@ -299,12 +299,9 @@ public static partial class ThemeCssBuilder
     {
         css.Append(scope).Append(" {\n");
 
-        foreach (var token in SemanticOrder)
+        foreach (var token in SemanticOrder.Where(palette.ContainsKey))
         {
-            if (palette.TryGetValue(token, out var value))
-            {
-                css.Append("  --").Append(token).Append(": ").Append(value).Append(";\n");
-            }
+            css.Append("  --").Append(token).Append(": ").Append(palette[token]).Append(";\n");
         }
 
         if (TryGetColor(palette, "bg", out var bg) &&

@@ -73,6 +73,14 @@ public class LspFramingTests
             Throws.InstanceOf<InvalidDataException>());
     }
 
+    [Test]
+    public void ParseContentLength_IgnoraLinhasInvalidasEUsaUltimoValido()
+    {
+        var header = "Content-Length: invalido\r\nContent-Length: 12\r\nX-Test: 99\r\n\r\n"u8.ToArray();
+
+        Assert.That(LspFraming.ParseContentLength(header), Is.EqualTo(12));
+    }
+
     /// <summary>Stream que só libera N bytes por read (simula pipe).</summary>
     private sealed class ChunkedStream(byte[] data, int chunk) : Stream
     {
@@ -402,9 +410,15 @@ public class LspClientTests
             msg = json.loads(raw)
             mid, method = msg.get("id"), msg.get("method")
             if method == "initialize":
-                send({"jsonrpc": "2.0", "id": mid,
-                      "result": {"capabilities": {"textDocumentSync": 1,
-                                 "documentSymbolProvider": True, "hoverProvider": True}}})
+                operations = (msg["params"]["capabilities"]["workspace"]
+                              ["workspaceEdit"]["resourceOperations"])
+                if operations != ["create", "rename", "delete"]:
+                    send({"jsonrpc": "2.0", "id": mid,
+                          "error": {"code": -32602, "message": "resourceOperations invalidos"}})
+                else:
+                    send({"jsonrpc": "2.0", "id": mid,
+                          "result": {"capabilities": {"textDocumentSync": 1,
+                                     "documentSymbolProvider": True, "hoverProvider": True}}})
             elif method == "shutdown":
                 send({"jsonrpc": "2.0", "id": mid, "result": None})
             elif method == "exit":

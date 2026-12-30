@@ -118,17 +118,10 @@ public static class FusionModelRef
     /// <summary>Split por vírgula → ids trimmed; <c>null</c> em slot vazio.</summary>
     private static List<string>? ParseChain(string group)
     {
-        var chain = new List<string>();
-        foreach (var part in group.Split(ChainSeparator, StringSplitOptions.None))
-        {
-            var id = part.Trim();
-            if (id.Length == 0)
-            {
-                return null;
-            }
-            chain.Add(id);
-        }
-        return chain;
+        var chain = group.Split(ChainSeparator, StringSplitOptions.None)
+            .Select(part => part.Trim())
+            .ToList();
+        return chain.Any(id => id.Length == 0) ? null : chain;
     }
 
     /// <summary>
@@ -176,17 +169,14 @@ public static class ChainModelRef
         {
             return false;
         }
-        var parsed = new List<string>();
-        foreach (var part in model![Prefix.Length..]
-                     .Split(Separator, StringSplitOptions.None))
+        var parsed = model![Prefix.Length..]
+            .Split(Separator, StringSplitOptions.None)
+            .Select(part => part.Trim())
+            .ToList();
+        if (parsed.Any(id => id.Length == 0))
         {
-            var id = part.Trim();
-            if (id.Length == 0)
-            {
-                chain = [];
-                return false;
-            }
-            parsed.Add(id);
+            chain = [];
+            return false;
         }
         if (parsed.Count == 0)
         {

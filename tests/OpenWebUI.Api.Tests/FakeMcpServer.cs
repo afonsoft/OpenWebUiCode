@@ -516,6 +516,7 @@ internal sealed class FakeMcpServer : IDisposable
             {
                 ["content"] = new JsonArray
                 {
+                    JsonValue.Create("ruído"),
                     new JsonObject { ["type"] = "text", ["text"] = "inicio" },
                     new JsonObject
                     {
