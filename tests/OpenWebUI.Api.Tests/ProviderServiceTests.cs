@@ -4907,4 +4907,61 @@ public class ProviderServiceTests
             Assert.That(node["role"]!.GetValue<string>(), Is.EqualTo(role), role);
         }
     }
+
+    [Test]
+    public async Task ListModels_TypedProviders500_RetornaVazio()
+    {
+        _routes["/v1/models"] = (500, "{}", 0);
+        _routes["/models"] = (500, "{}", 0);
+        await SetProvidersAsync(
+            new ProviderConnection("anthropic", _mockUrl, "sk-ant-test"),
+            new ProviderConnection("google", _mockUrl, "gk-test"));
+
+        var models = await NewService().ListModelsAsync(CancellationToken.None);
+
+        Assert.That(models, Is.Empty);
+    }
+
+    [Test]
+    public async Task ListModels_TypedProvidersTimeout_RetornaVazio()
+    {
+        _routes["/v1/models"] = (200, "{}", 1_000);
+        _routes["/models"] = (200, "{}", 1_000);
+        _clientTimeout = TimeSpan.FromMilliseconds(150);
+        await SetProvidersAsync(
+            new ProviderConnection("anthropic", _mockUrl, "sk-ant-test"),
+            new ProviderConnection("google", _mockUrl, "gk-test"));
+
+        var models = await NewService().ListModelsAsync(CancellationToken.None);
+
+        Assert.That(models, Is.Empty);
+    }
+
+
+    [Test]
+    public async Task ListModels_OllamaLento_TimeoutIgnorado()
+    {
+        _routes["/api/tags"] = (200, "{}", 1_000);
+        _clientTimeout = TimeSpan.FromMilliseconds(150);
+        await SetConnectionsAsync([_mockUrl], [], []);
+
+        var models = await NewService().ListModelsAsync(CancellationToken.None);
+
+        Assert.That(models, Is.Empty);
+    }
+
+    [Test]
+    public async Task ListModels_TypedProvidersIndisponiveis_RetornaVazio()
+    {
+        const string deadUrl = "http://127.0.0.1:1";
+        await SetProvidersAsync(
+            new ProviderConnection("anthropic", deadUrl, "sk-ant-test"),
+            new ProviderConnection("google", deadUrl, "gk-test"));
+
+        var models = await NewService().ListModelsAsync(CancellationToken.None);
+
+        Assert.That(models, Is.Empty);
+    }
+
+
 }
