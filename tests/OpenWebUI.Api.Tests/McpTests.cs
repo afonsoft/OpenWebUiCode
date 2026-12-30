@@ -902,6 +902,8 @@ public class McpTests
         var outcome = await executor.ExecuteAsync(
             tools, NomeFuncao(tools, "mixed"), """{"mode":"error"}""");
         Assert.That(outcome.Result, Is.Not.Null);
+        // Ramo isError do call extraído (S3776 slice): texto final prefixado.
+        Assert.That(outcome.Text, Does.StartWith("Erro:"));
         var root = outcome.Result!.Value;
         using (Assert.EnterMultipleScope())
         {
