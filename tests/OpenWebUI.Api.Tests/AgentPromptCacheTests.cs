@@ -266,6 +266,33 @@ public class AgentPromptCacheTests
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             Encoding.UTF8.GetBytes(content))).ToLowerInvariant();
 
+    // Covers telemetria prompt_profile/prompt_block: perfil resolvido e bloco
+    // estático emitem logs estruturados com logger não-nulo.
+    [Test]
+    public async Task Enrich_ComPromptProfile_EmiteTelemetriaDePerfil()
+    {
+        var variantConfig = new ConfigurationBuilder().AddInMemoryCollection(
+            [new KeyValuePair<string, string?>(ModelPromptProfiles.EnabledKey, "true")]).Build();
+        var logger = new ListLogger();
+        var request = new ChatCompletionRequest(
+            "gpt-5", [new ChatCompletionMessage("user", "oi")]);
+
+        await ChatPipeline.EnrichRequestAsync(
+            request, Usuario,
+            Deps(new ModelPromptVariantContributor(variantConfig)),
+            default, log: logger);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(logger.Messages.Any(m =>
+                m.Contains("prompt_profile=strong-tools", StringComparison.Ordinal)), Is.True,
+                "perfil resolvido não logado: " + string.Join(" | ", logger.Messages));
+            Assert.That(logger.Messages.Any(m =>
+                m.Contains("prompt_block sha256=", StringComparison.Ordinal)), Is.True,
+                "hash do bloco estático não logado");
+        }
+    }
+
     private sealed class ListLogger : ILogger
     {
         public List<string> Messages { get; } = [];
