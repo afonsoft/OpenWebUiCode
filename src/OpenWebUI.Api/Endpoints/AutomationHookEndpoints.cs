@@ -94,12 +94,6 @@ public static class AutomationHookEndpoints
                 detail = $"promptTemplate excede {MaxPromptChars} chars.",
             });
         }
-        if (request?.AgentMode is { Length: > 0 } am
-            && PermissionRuleset.Normalize(am) is null)
-        {
-            return Results.BadRequest(
-                new { detail = "agentMode deve ser chat|plan|build." });
-        }
         if (ValidatePipelineRequest(request, provider) is { } pipelineError)
         {
             return pipelineError;

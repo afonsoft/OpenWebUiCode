@@ -126,6 +126,18 @@ public class AutomationHookTests
             new { name = "hook jira", chatId = chat.Id, provider = "jira" });
         Assert.That(jiraSemSecret.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
             await jiraSemSecret.Content.ReadAsStringAsync());
+
+        var promptLongo = await _client.PostAsJsonAsync("/api/v1/hooks",
+            new
+            {
+                name = "hook prompt longo",
+                chatId = chat.Id,
+                provider = "jira",
+                secret = "segredo",
+                promptTemplate = new string('x', 9000),
+            });
+        Assert.That(promptLongo.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+            await promptLongo.Content.ReadAsStringAsync());
     }
 
     [Test]
