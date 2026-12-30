@@ -680,4 +680,20 @@ public class RunBudgetTests
         }
     }
 
+    [Test]
+    public async Task ResolveForTier_CatalogoFalha_UsaFallbackSemPreco()
+    {
+        await using var db = CreateContext();
+        var budgets = Budgets(db);
+        var resolver = new ModelRoleResolver(db,
+            new ConfigService(db, TestCache.Create()),
+            _ => throw new InvalidOperationException("catálogo indisponível"),
+            NullLogger<ModelRoleResolver>.Instance, budgets);
+
+        var resolved = await resolver.ResolveForTierAsync(
+            "tasks", "u1", "fallback", 1, CancellationToken.None);
+
+        Assert.That(resolved, Is.EqualTo("fallback"));
+    }
+
 }
