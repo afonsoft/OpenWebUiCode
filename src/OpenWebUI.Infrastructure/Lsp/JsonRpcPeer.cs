@@ -14,8 +14,12 @@ namespace OpenWebUI.Infrastructure.Lsp;
 /// recebem resposta padrão — <c>null</c> ou lista de nulls — para não travar o
 /// peer. EOF/erro de parse falha todos os pendentes.
 /// </summary>
-public sealed class JsonRpcPeer : IAsyncDisposable
+public sealed partial class JsonRpcPeer : IAsyncDisposable
 {
+    [LoggerMessage(Level = LogLevel.Debug,
+        Message = "LSP: resposta a '{Method}' não enviada (canal fechado)")]
+    private static partial void LogResponseNotSent(ILogger logger, Exception exception, string method);
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly Stream _input;
@@ -277,7 +281,10 @@ public sealed class JsonRpcPeer : IAsyncDisposable
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
         {
-            _logger?.LogDebug(ex, "LSP: resposta a '{Method}' não enviada (canal fechado)", method);
+            if (_logger is not null)
+            {
+                LogResponseNotSent(_logger, ex, method);
+            }
         }
     }
 
