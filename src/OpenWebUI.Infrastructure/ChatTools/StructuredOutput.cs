@@ -519,6 +519,16 @@ public static class StructuredOutput
         {
             return false;
         }
+        return ValidateNestedSchemas(schema, path, depth, out error)
+            && ValidateCompositions(schema, path, depth, out error);
+    }
+
+    /// <summary>Valida os aninhados estruturais do schema: properties como
+    /// objeto com cada filho validado, items e additionalProperties (quando
+    /// schema e não booleano) recursivamente.</summary>
+    private static bool ValidateNestedSchemas(
+        JsonElement schema, string path, int depth, out string? error)
+    {
         if (schema.TryGetProperty(PropertiesKey, out var properties))
         {
             if (properties.ValueKind != JsonValueKind.Object)
@@ -546,7 +556,8 @@ public static class StructuredOutput
         {
             return false;
         }
-        return ValidateCompositions(schema, path, depth, out error);
+        error = null;
+        return true;
     }
 
     /// <summary>Valida as keywords escalares do subconjunto (type, nullable,
@@ -757,6 +768,16 @@ public static class StructuredOutput
             }
         }
 
+        ValidateAdditionalProperties(schema, value, path, declared, errors);
+    }
+
+    /// <summary>Valida as propriedades não declaradas contra
+    /// additionalProperties: false rejeita todas, objeto valida cada valor
+    /// recursivamente, ausente/booleano true permite.</summary>
+    private static void ValidateAdditionalProperties(
+        JsonElement schema, JsonElement value, string path,
+        HashSet<string> declared, List<string> errors)
+    {
         if (!schema.TryGetProperty("additionalProperties", out var additional))
         {
             return;
