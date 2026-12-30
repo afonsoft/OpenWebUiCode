@@ -215,13 +215,11 @@ public static class ApiEndpoints
             if (doc.RootElement.TryGetProperty("disabledModels", out var arr)
                 && arr.ValueKind == JsonValueKind.Array)
             {
-                foreach (var item in arr.EnumerateArray())
+                foreach (var item in arr.EnumerateArray().Where(
+                             item => item.ValueKind == JsonValueKind.String
+                                 && item.GetString()?.Contains(':') == true))
                 {
-                    if (item.ValueKind == JsonValueKind.String
-                        && item.GetString() is { } entry && entry.Contains(':'))
-                    {
-                        set.Add(entry);
-                    }
+                    set.Add(item.GetString()!);
                 }
             }
         }

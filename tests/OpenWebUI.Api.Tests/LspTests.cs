@@ -72,6 +72,14 @@ public class LspFramingTests
             Throws.InstanceOf<InvalidDataException>());
     }
 
+    [Test]
+    public void ParseContentLength_IgnoraLinhasInvalidasEUsaUltimoValido()
+    {
+        var header = "Content-Length: invalido\r\nContent-Length: 12\r\nX-Test: 99\r\n\r\n"u8.ToArray();
+
+        Assert.That(LspFraming.ParseContentLength(header), Is.EqualTo(12));
+    }
+
     /// <summary>Stream que só libera N bytes por read (simula pipe).</summary>
     private sealed class ChunkedStream(byte[] data, int chunk) : Stream
     {

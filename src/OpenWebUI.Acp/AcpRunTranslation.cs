@@ -136,41 +136,65 @@ internal static class AcpRunTranslator
     public static string ToolKindFor(string toolName)
     {
         var name = toolName.ToLowerInvariant();
-        if (name.Contains("shell") || name.Contains("bash") || name.Contains("execute")
-            || name.Contains("terminal") || name.Contains("python"))
+        if (IsExecuteKind(name))
         {
             return "execute";
         }
-        if (name.Contains("delete") || name.Contains("remove"))
+        if (IsDeleteKind(name))
         {
             return "delete";
         }
-        if (name.Contains("move") || name.Contains("rename"))
+        if (IsMoveKind(name))
         {
             return "move";
         }
-        if (name.Contains("write") || name.Contains("edit") || name.Contains("patch"))
+        if (IsEditKind(name))
         {
             return "edit";
         }
-        if (name.Contains("read") || name.Contains("file_get") || name.Contains("open"))
+        if (IsReadKind(name))
         {
             return "read";
         }
-        if (name.Contains("search") || name.Contains("grep") || name.Contains("find"))
+        if (IsSearchKind(name))
         {
             return "search";
         }
-        if (name.Contains("fetch") || name.Contains("browser") || name.Contains("http"))
+        if (IsFetchKind(name))
         {
             return "fetch";
         }
-        if (name.Contains("think") || name.Contains("plan"))
+        if (IsThinkKind(name))
         {
             return "think";
         }
         return "other";
     }
+
+    private static bool IsExecuteKind(string name) =>
+        name.Contains("shell") || name.Contains("bash") || name.Contains("execute")
+            || name.Contains("terminal") || name.Contains("python");
+
+    private static bool IsDeleteKind(string name) =>
+        name.Contains("delete") || name.Contains("remove");
+
+    private static bool IsMoveKind(string name) =>
+        name.Contains("move") || name.Contains("rename");
+
+    private static bool IsEditKind(string name) =>
+        name.Contains("write") || name.Contains("edit") || name.Contains("patch");
+
+    private static bool IsReadKind(string name) =>
+        name.Contains("read") || name.Contains("file_get") || name.Contains("open");
+
+    private static bool IsSearchKind(string name) =>
+        name.Contains("search") || name.Contains("grep") || name.Contains("find");
+
+    private static bool IsFetchKind(string name) =>
+        name.Contains("fetch") || name.Contains("browser") || name.Contains("http");
+
+    private static bool IsThinkKind(string name) =>
+        name.Contains("think") || name.Contains("plan");
 
     /// <summary>Tenta interpretar um preview como JSON; devolve null quando truncado/malformado.</summary>
     public static JsonElement? TryParseJson(string? text)
