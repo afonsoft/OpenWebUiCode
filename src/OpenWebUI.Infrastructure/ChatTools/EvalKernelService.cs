@@ -238,44 +238,11 @@ public sealed class EvalKernelService : IDisposable
                                 "Kernel Python terminou inesperadamente." + ProcessStderrSuffix(), started);
                         }
 
-                        JsonDocument? doc;
-                        try
+                        if (await HandleProtocolLineAsync(
+                                line, cellId, bridge, audits, secretsToScrub, started, ct)
+                            is { } runResult)
                         {
-                            doc = JsonDocument.Parse(line);
-                        }
-                        catch (JsonException)
-                        {
-                            continue; // linha fora do protocolo não derruba a API.
-                        }
-
-                        using (doc)
-                        {
-                            var root = doc.RootElement;
-                            var type = root.TryGetProperty("type", out var typeEl)
-                                ? typeEl.GetString() : null;
-                            if (type == "bridge")
-                            {
-                                await HandleBridgeAsync(root, bridge, audits, ct);
-                                continue;
-                            }
-                            if (type != "result"
-                                || !root.TryGetProperty("id", out var idEl)
-                                || idEl.GetString() != cellId)
-                            {
-                                continue;
-                            }
-
-                            _cells++;
-                            LastUsed = DateTimeOffset.UtcNow;
-                            var stdout = Scrub(ReadString(root, "stdout"), secretsToScrub);
-                            var stderr = Scrub(ReadString(root, "stderr"), secretsToScrub);
-                            var error = Scrub(ReadNullableString(root, "error"), secretsToScrub);
-                            var truncated = ReadBool(root, "truncated");
-                            var status = ReadString(root, "status");
-                            return new EvalKernelRunResult(
-                                Id, status, stdout, stderr, error,
-                                ReadNullableString(root, "errorType"), false, truncated,
-                                audits.Count, audits, ElapsedMs(started));
+                            return runResult;
                         }
                     }
                 }
@@ -308,6 +275,56 @@ public sealed class EvalKernelService : IDisposable
         /// <summary>
         /// Processa bridge de forma assíncrona.
         /// </summary>
+        /// <summary>Processa uma linha do protocolo do kernel: executa callbacks
+        /// de bridge, ignora linhas fora do protocolo ou de outras células e
+        /// monta o resultado quando a linha é o result da célula corrente.</summary>
+        private async Task<EvalKernelRunResult?> HandleProtocolLineAsync(
+            string line, string cellId, BridgeCallback bridge,
+            List<EvalKernelBridgeAudit> audits,
+            IReadOnlyCollection<string>? secretsToScrub, long started,
+            CancellationToken ct)
+        {
+            JsonDocument? doc;
+            try
+            {
+                doc = JsonDocument.Parse(line);
+            }
+            catch (JsonException)
+            {
+                return null; // linha fora do protocolo não derruba a API.
+            }
+
+            using (doc)
+            {
+                var root = doc.RootElement;
+                var type = root.TryGetProperty("type", out var typeEl)
+                    ? typeEl.GetString() : null;
+                if (type == "bridge")
+                {
+                    await HandleBridgeAsync(root, bridge, audits, ct);
+                    return null;
+                }
+                if (type != "result"
+                    || !root.TryGetProperty("id", out var idEl)
+                    || idEl.GetString() != cellId)
+                {
+                    return null;
+                }
+
+                _cells++;
+                LastUsed = DateTimeOffset.UtcNow;
+                var stdout = Scrub(ReadString(root, "stdout"), secretsToScrub);
+                var stderr = Scrub(ReadString(root, "stderr"), secretsToScrub);
+                var error = Scrub(ReadNullableString(root, "error"), secretsToScrub);
+                var truncated = ReadBool(root, "truncated");
+                var status = ReadString(root, "status");
+                return new EvalKernelRunResult(
+                    Id, status, stdout, stderr, error,
+                    ReadNullableString(root, "errorType"), false, truncated,
+                    audits.Count, audits, ElapsedMs(started));
+            }
+        }
+
         private async Task HandleBridgeAsync(
             JsonElement root, BridgeCallback bridge, List<EvalKernelBridgeAudit> audits, CancellationToken ct)
         {
@@ -612,8 +629,6 @@ public sealed class EvalKernelService : IDisposable
         [ExcludeFromCodeCoverage(Justification = "Baixo nível dependente de corrida/OS; comportamento externo coberto pelos testes de timeout/cancelamento.")]
         private static void KillRecordedTree(Process root)
         {
-            const string childKillOperation = "child-kill";
-
             var pids = OperatingSystem.IsLinux()
                 ? TreePids(root.Id)
                 : [];
@@ -623,9 +638,18 @@ public sealed class EvalKernelService : IDisposable
             }
             catch (InvalidOperationException ex) { EvalKernelCleanupDiagnostics.Record("root-kill", ex); }
             catch (System.ComponentModel.Win32Exception ex) { EvalKernelCleanupDiagnostics.Record("root-kill", ex); }
+            KillChildProcesses(pids, root.Id);
+        }
+
+        /// <summary>Mata cada pid registrado da árvore, exceto o root já morto;
+        /// falhas individuais são registradas sem abortar os demais.</summary>
+        [ExcludeFromCodeCoverage(Justification = "Baixo nível dependente de corrida/OS; comportamento externo coberto pelos testes de timeout/cancelamento.")]
+        private static void KillChildProcesses(IReadOnlyList<int> pids, int rootId)
+        {
+            const string childKillOperation = "child-kill";
             foreach (var pid in pids.OrderDescending())
             {
-                if (pid == root.Id)
+                if (pid == rootId)
                 {
                     continue;
                 }
@@ -644,6 +668,28 @@ public sealed class EvalKernelService : IDisposable
             }
         }
 
+        /// <summary>Lê o ppid de um diretório /proc/&lt;pid&gt; a partir do campo
+        /// após o fechamento do comm em <c>stat</c>; devolve false para formato
+        /// inesperado ou falha de leitura (processo efêmero).</summary>
+        [ExcludeFromCodeCoverage(Justification = "Varredura de /proc dependente de plataforma e corrida de processos efêmeros.")]
+        private static bool TryReadPpid(string dir, out int ppid)
+        {
+            ppid = 0;
+            try
+            {
+                var stat = File.ReadAllText(Path.Join(dir, "stat"));
+                var close = stat.LastIndexOf(')');
+                if (close < 0 || close + 2 >= stat.Length)
+                {
+                    return false;
+                }
+                var fields = stat[(close + 2)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                return fields.Length >= 2 && int.TryParse(fields[1], out ppid);
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
         /// <summary>
         /// Obtém os identificadores de processo da árvore informada.
         /// </summary>
@@ -657,23 +703,10 @@ public sealed class EvalKernelService : IDisposable
                 {
                     continue;
                 }
-                int ppid;
-                try
+                if (!TryReadPpid(dir, out var ppid))
                 {
-                    var stat = File.ReadAllText(Path.Join(dir, "stat"));
-                    var close = stat.LastIndexOf(')');
-                    if (close < 0 || close + 2 >= stat.Length)
-                    {
-                        continue;
-                    }
-                    var fields = stat[(close + 2)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    if (fields.Length < 2 || !int.TryParse(fields[1], out ppid))
-                    {
-                        continue;
-                    }
+                    continue;
                 }
-                catch (IOException) { continue; }
-                catch (UnauthorizedAccessException) { continue; }
                 if (!children.TryGetValue(ppid, out var list))
                 {
                     list = [];
