@@ -137,9 +137,9 @@ public sealed class HashlineEditBuiltinTool(
             return new BuiltinToolResult(applyError);
         }
 
-        await File.WriteAllTextAsync(full, newText!, ct);
+        await File.WriteAllTextAsync(full!, newText!, ct);
         var newSnapshot = HashlineSnapshot.Compute(newText!);
-        var diff = UnifiedDiff.Compute(rel, oldText, newText!);
+        var diff = UnifiedDiff.Compute(rel!, oldText, newText!);
         var text = $"Arquivo '{rel}' editado (+{diff.Added}/-{diff.Removed} linhas); match_strategy=hashline.";
         if (diff.Text.Length > 0)
         {
