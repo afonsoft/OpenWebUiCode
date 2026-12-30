@@ -217,92 +217,111 @@ public sealed class ReadSqliteBuiltinTool : IBuiltinChatTool
             await using var conn = new SqliteConnection(cs);
             await conn.OpenAsync(ct);
 
-            var sb = new StringBuilder();
             if (query is null)
             {
-                await using var totalCmd = conn.CreateCommand();
-                totalCmd.CommandText =
-                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' "
-                        + "AND name NOT LIKE 'sqlite_%'";
-                var totalTables = Convert.ToInt32(await totalCmd.ExecuteScalarAsync(ct));
-
-                await using var cmd = conn.CreateCommand();
-                cmd.CommandText =
-                    "SELECT name FROM sqlite_master WHERE type='table' "
-                        + "AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT "
-                        + MaxTables;
-                var tables = new List<string>();
-                await using (var rd = await cmd.ExecuteReaderAsync(ct))
-                {
-                    while (await rd.ReadAsync(ct))
-                    {
-                        tables.Add(rd.GetString(0));
-                    }
-                }
-                sb.AppendLine($"# {pathEl.GetString()} — {tables.Count} tabelas");
-                foreach (var t in tables)
-                {
-                    await using var countCmd = conn.CreateCommand();
-                    countCmd.CommandText =
-                        $"SELECT COUNT(*) FROM \"{t.Replace("\"", "\"\"")}\"";
-                    var n = await countCmd.ExecuteScalarAsync(ct);
-                    sb.AppendLine($"{n,10}  {t}");
-                }
-                return new BuiltinToolResult(
-                    sb.ToString(),
-                    new
-                    {
-                        count = tables.Count,
-                        total = totalTables,
-                        truncated = totalTables > tables.Count,
-                        partialResult = true,
-                    });
+                return await DumpTableListingAsync(conn, pathEl.GetString()!, ct);
             }
 
-            await using var qcmd = conn.CreateCommand();
-            qcmd.CommandText = query;
-            await using var reader = await qcmd.ExecuteReaderAsync(ct);
-            var totalColumns = reader.FieldCount;
-            var cols = Math.Min(totalColumns, MaxCols);
-            var columnTruncated = totalColumns > cols;
-            for (var i = 0; i < cols; i++)
-            {
-                sb.Append(i == 0 ? "| " : " | ").Append(reader.GetName(i));
-            }
-            sb.AppendLine(" |");
-            var rows = 0;
-            while (rows < MaxRows && await reader.ReadAsync(ct))
-            {
-                for (var i = 0; i < cols; i++)
-                {
-                    sb.Append(i == 0 ? "| " : " | ")
-                        .Append(reader.IsDBNull(i) ? "NULL" : reader.GetValue(i));
-                }
-                sb.AppendLine(" |");
-                rows++;
-            }
-            var rowTruncated = await reader.ReadAsync(ct);
-            if (rowTruncated)
-            {
-                sb.AppendLine($"… (mais de {MaxRows} linhas)");
-            }
-            return new BuiltinToolResult(
-                rows == 0 ? "Query retornou 0 linhas." : sb.ToString(),
-                new
-                {
-                    rows,
-                    rowTruncated,
-                    columns = cols,
-                    totalColumns,
-                    columnTruncated,
-                    truncated = rowTruncated || columnTruncated,
-                    partialResult = true,
-                });
+            return await RunSelectQueryAsync(conn, query, ct);
         }
         catch (SqliteException ex)
         {
             return new BuiltinToolResult($"Erro SQLite: {ex.Message}");
         }
+    }
+
+    /// <summary>Lista as tabelas do banco com contagem de linhas por
+    /// tabela, limitado a MaxTables, com total/truncamento nos metadados.
+    /// </summary>
+    private static async Task<BuiltinToolResult> DumpTableListingAsync(
+        SqliteConnection conn, string displayPath, CancellationToken ct)
+    {
+        var sb = new StringBuilder();
+        await using var totalCmd = conn.CreateCommand();
+        totalCmd.CommandText =
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' "
+                + "AND name NOT LIKE 'sqlite_%'";
+        var totalTables = Convert.ToInt32(await totalCmd.ExecuteScalarAsync(ct));
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT name FROM sqlite_master WHERE type='table' "
+                + "AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT "
+                + MaxTables;
+        var tables = new List<string>();
+        await using (var rd = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await rd.ReadAsync(ct))
+            {
+                tables.Add(rd.GetString(0));
+            }
+        }
+        sb.AppendLine($"# {displayPath} — {tables.Count} tabelas");
+        foreach (var t in tables)
+        {
+            await using var countCmd = conn.CreateCommand();
+            countCmd.CommandText =
+                $"SELECT COUNT(*) FROM \"{t.Replace("\"", "\"\"")}\"";
+            var n = await countCmd.ExecuteScalarAsync(ct);
+            sb.AppendLine($"{n,10}  {t}");
+        }
+        return new BuiltinToolResult(
+            sb.ToString(),
+            new
+            {
+                count = tables.Count,
+                total = totalTables,
+                truncated = totalTables > tables.Count,
+                partialResult = true,
+            });
+    }
+
+    /// <summary>Executa o SELECT do usuário renderizando em tabela markdown
+    /// com caps de linhas/colunas e flags de truncamento nos metadados.
+    /// </summary>
+    private static async Task<BuiltinToolResult> RunSelectQueryAsync(
+        SqliteConnection conn, string query, CancellationToken ct)
+    {
+        var sb = new StringBuilder();
+        await using var qcmd = conn.CreateCommand();
+        qcmd.CommandText = query;
+        await using var reader = await qcmd.ExecuteReaderAsync(ct);
+        var totalColumns = reader.FieldCount;
+        var cols = Math.Min(totalColumns, MaxCols);
+        var columnTruncated = totalColumns > cols;
+        for (var i = 0; i < cols; i++)
+        {
+            sb.Append(i == 0 ? "| " : " | ").Append(reader.GetName(i));
+        }
+        sb.AppendLine(" |");
+        var rows = 0;
+        while (rows < MaxRows && await reader.ReadAsync(ct))
+        {
+            for (var i = 0; i < cols; i++)
+            {
+                sb.Append(i == 0 ? "| " : " | ")
+                    .Append(reader.IsDBNull(i) ? "NULL" : reader.GetValue(i));
+            }
+            sb.AppendLine(" |");
+            rows++;
+        }
+        var rowTruncated = await reader.ReadAsync(ct);
+        if (rowTruncated)
+        {
+            sb.AppendLine($"… (mais de {MaxRows} linhas)");
+        }
+        return new BuiltinToolResult(
+            rows == 0 ? "Query retornou 0 linhas." : sb.ToString(),
+            new
+            {
+                rows,
+                rowTruncated,
+                columns = cols,
+                totalColumns,
+                columnTruncated,
+                truncated = rowTruncated || columnTruncated,
+                partialResult = true,
+            });
     }
 }
 
