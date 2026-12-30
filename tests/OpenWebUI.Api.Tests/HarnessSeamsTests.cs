@@ -859,84 +859,6 @@ public class HarnessSeamsTests
     }
 
     [Test]
-    public async Task TelemetryObserver_RegistraCicloDaRun()
-    {
-        var logger = new TelemetryListLogger();
-        var observer = new TelemetryObserver(logger);
-
-        await observer.OnRunEventAsync(
-            new AgentRunEvent("r1", "c1", "u1", "run.started", "{}"),
-            CancellationToken.None);
-        await observer.OnRunEventAsync(
-            new AgentRunEvent("r1", "c1", "u1", "tool_call", """{"id":"call-1"}"""),
-            CancellationToken.None);
-        await observer.OnRunEventAsync(
-            new AgentRunEvent("r1", "c1", "u1", "tool_result", """{"callId":"call-1"}"""),
-            CancellationToken.None);
-        await observer.OnRunEventAsync(
-            new AgentRunEvent("r1", "c1", "u1", "run.completed", "{}"),
-            CancellationToken.None);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(logger.Messages, Has.Some.Contains("run.telemetry started"));
-            Assert.That(logger.Messages, Has.Some.Contains("run.telemetry tool_latency"));
-            Assert.That(logger.Messages, Has.Some.Contains("run.telemetry finished"));
-        });
-    }
-
-    [Test]
-    public async Task TelemetryObserver_FalhaDeLog_ViraDebugBestEffort()
-    {
-        var logger = new ThrowOnceTelemetryLogger();
-        var observer = new TelemetryObserver(logger);
-
-        await observer.OnRunEventAsync(
-            new AgentRunEvent("r1", "c1", "u1", "run.started", "{}"),
-            CancellationToken.None);
-
-        Assert.That(logger.Messages,
-            Has.Some.Contains("TelemetryObserver ignorou evento run.started"));
-    }
-
-    private sealed class TelemetryListLogger : ILogger<TelemetryObserver>
-    {
-        public List<string> Messages { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) =>
-            Messages.Add(formatter(state, exception));
-    }
-
-    private sealed class ThrowOnceTelemetryLogger : ILogger<TelemetryObserver>
-    {
-        private int _thrown;
-
-        public List<string> Messages { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter)
-        {
-            if (logLevel == LogLevel.Information
-                && Interlocked.Exchange(ref _thrown, 1) == 0)
-            {
-                throw new InvalidOperationException("log indisponível");
-            }
-            Messages.Add(formatter(state, exception));
-        }
-    }
-
-    [Test]
     public async Task Bus_Observer_Que_Falha_Nao_Derruba_Os_Demais()
     {
         var seen = new List<string>();
@@ -1028,7 +950,7 @@ public class HarnessSeamsTests
     [Test]
     public async Task Headless_SemPrompt_Exit2()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         var services = new ServiceCollection();
         services.AddDbContext<AppDbContext>(o =>
             o.UseSqlite($"Data Source={_dbPath}"));
@@ -1041,7 +963,7 @@ public class HarnessSeamsTests
     [Test]
     public async Task Headless_Usuario_Inexistente_Exit2()
     {
-        using var db = NewDb();
+        await using var db = NewDb();
         var services = new ServiceCollection();
         services.AddDbContext<AppDbContext>(o =>
             o.UseSqlite($"Data Source={_dbPath}"));
@@ -1130,4 +1052,82 @@ public class HarnessSeamsTests
         Assert.That(again, Is.Null);
         Directory.Delete(root, recursive: true);
     }
+    [Test]
+    public async Task TelemetryObserver_RegistraCicloDaRun()
+    {
+        var logger = new TelemetryListLogger();
+        var observer = new TelemetryObserver(logger);
+
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("r1", "c1", "u1", "run.started", "{}"),
+            CancellationToken.None);
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("r1", "c1", "u1", "tool_call", """{"id":"call-1"}"""),
+            CancellationToken.None);
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("r1", "c1", "u1", "tool_result", """{"callId":"call-1"}"""),
+            CancellationToken.None);
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("r1", "c1", "u1", "run.completed", "{}"),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(logger.Messages, Has.Some.Contains("run.telemetry started"));
+            Assert.That(logger.Messages, Has.Some.Contains("run.telemetry tool_latency"));
+            Assert.That(logger.Messages, Has.Some.Contains("run.telemetry finished"));
+        });
+    }
+
+    [Test]
+    public async Task TelemetryObserver_FalhaDeLog_ViraDebugBestEffort()
+    {
+        var logger = new ThrowOnceTelemetryLogger();
+        var observer = new TelemetryObserver(logger);
+
+        await observer.OnRunEventAsync(
+            new AgentRunEvent("r1", "c1", "u1", "run.started", "{}"),
+            CancellationToken.None);
+
+        Assert.That(logger.Messages,
+            Has.Some.Contains("TelemetryObserver ignorou evento run.started"));
+    }
+
+    private sealed class TelemetryListLogger : ILogger<TelemetryObserver>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
+    }
+
+    private sealed class ThrowOnceTelemetryLogger : ILogger<TelemetryObserver>
+    {
+        private int _thrown;
+
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Information
+                && Interlocked.Exchange(ref _thrown, 1) == 0)
+            {
+                throw new InvalidOperationException("log indisponível");
+            }
+            Messages.Add(formatter(state, exception));
+        }
+    }
+
 }
