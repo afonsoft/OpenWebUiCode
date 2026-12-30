@@ -15,7 +15,7 @@ namespace OpenWebUI.Infrastructure.Lsp;
 /// <see cref="LspServerState.Unavailable"/> (nada quebra — tools/endpoints
 /// respondem erro amigável). Shutdown garante kill-tree de todos os filhos.
 /// </summary>
-public sealed class LspService : IAsyncDisposable
+public sealed partial class LspService : IAsyncDisposable
 {
     private readonly ILogger<LspService> _logger;
     private readonly ConcurrentDictionary<string, LspClient> _clients =
@@ -204,7 +204,7 @@ public sealed class LspService : IAsyncDisposable
         catch (Exception ex) when (ex is IOException or LspUnavailableException
             or LspRequestException or InvalidOperationException or OperationCanceledException)
         {
-            _logger.LogDebug(ex, "LSP didChange falhou para {Path}", absolutePath);
+            LogDidChangeFailure(_logger, ex, absolutePath);
         }
     }
 
@@ -237,7 +237,7 @@ public sealed class LspService : IAsyncDisposable
         catch (Exception ex) when (ex is IOException or LspUnavailableException
             or LspRequestException or InvalidOperationException or OperationCanceledException)
         {
-            _logger.LogDebug(ex, "Coleta LSP pós-edição falhou para {Path}", absolutePath);
+            LogPostEditDiagnosticsFailure(_logger, ex, absolutePath);
             return null;
         }
     }
@@ -256,7 +256,7 @@ public sealed class LspService : IAsyncDisposable
         catch (Exception ex) when (ex is IOException or LspUnavailableException
             or LspRequestException or InvalidOperationException or OperationCanceledException)
         {
-            _logger.LogDebug(ex, "LSP didSave falhou para {Path}", absolutePath);
+            LogDidSaveFailure(_logger, ex, absolutePath);
         }
     }
 
@@ -334,6 +334,24 @@ public sealed class LspService : IAsyncDisposable
         var client = await GetClientAsync(workdir, language, ct);
         return await client.RequestAsync("workspace/symbol", new { query }, ct);
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "LSP didChange falhou para {Path}")]
+    private static partial void LogDidChangeFailure(
+        ILogger logger, Exception exception, string path);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Coleta LSP pós-edição falhou para {Path}")]
+    private static partial void LogPostEditDiagnosticsFailure(
+        ILogger logger, Exception exception, string path);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "LSP didSave falhou para {Path}")]
+    private static partial void LogDidSaveFailure(
+        ILogger logger, Exception exception, string path);
 
     /// <summary>Encerra todos os language servers (shutdown + kill-tree).</summary>
     public async ValueTask DisposeAsync()
