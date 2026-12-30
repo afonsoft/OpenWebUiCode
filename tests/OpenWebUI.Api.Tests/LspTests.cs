@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using OpenWebUI.Infrastructure.Lsp;
@@ -479,6 +480,26 @@ public class LspServiceTests
     }
 
     [Test]
+    public async Task NotifyFileCancelado_RegistraDebugSemPropagar()
+    {
+        var logger = new ListLogger<LspService>();
+        await using var lsp = new LspService(new LspOptions(), logger);
+        var file = Path.Join(_workdir, "cancel.py");
+        await File.WriteAllTextAsync(file, "x=1\n");
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await lsp.NotifyFileWrittenAsync(_workdir, file, cancelled.Token);
+        await lsp.NotifyFileSavedAsync(_workdir, file, cancelled.Token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(logger.Messages, Has.Some.Contains("LSP didChange falhou"));
+            Assert.That(logger.Messages, Has.Some.Contains("LSP didSave falhou"));
+        });
+    }
+
+    [Test]
     public async Task Desabilitado_recusa_client()
     {
         await using var lsp = Service(new LspOptions { Enabled = false });
@@ -605,6 +626,20 @@ public class LspServiceTests
                     "selectionRange": {"start": {"line": 0, "character": 0},
                                        "end": {"line": 0, "character": 1}}}]})
         """;
+
+    private sealed class ListLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
+    }
 }
 
 [TestFixture, IsolateEnvironment]
