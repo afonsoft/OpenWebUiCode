@@ -57,6 +57,10 @@ public class HierarchicalContextTests
                 Is.EqualTo(["src/**/*.cs", "docs/**"]));
             Assert.That(HierarchicalContextService.ParsePathScopes("sem frontmatter"), Is.Empty);
             Assert.That(HierarchicalContextService.ParsePathScopes("---\npaths:\n---\nx"), Is.Empty);
+            const string listSaindoComOutraChave =
+                "---\npaths:\n  - src/**\n\n  - tests/**\ndescription: fim da lista\n---\nregra";
+            Assert.That(HierarchicalContextService.ParsePathScopes(listSaindoComOutraChave),
+                Is.EqualTo(["src/**", "tests/**"]));
         }
     }
 
