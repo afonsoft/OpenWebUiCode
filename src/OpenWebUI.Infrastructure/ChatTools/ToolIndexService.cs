@@ -78,26 +78,23 @@ public sealed class ToolIndexService(IConfiguration cfg)
     }
 
     /// <summary>csv case-insensitive com trim (aceita prefixos builtin:/builtin_).</summary>
-    private static HashSet<string> Csv(string? raw)
+    private static HashSet<string> Csv(string? raw) =>
+        (raw ?? string.Empty)
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(NormalizeToolName)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static string NormalizeToolName(string name)
     {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var part in (raw ?? string.Empty).Split(',',
-            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        if (name.StartsWith(BuiltinToolRegistry.IdPrefix,
+            StringComparison.OrdinalIgnoreCase))
         {
-            var name = part;
-            if (name.StartsWith(BuiltinToolRegistry.IdPrefix,
-                StringComparison.OrdinalIgnoreCase))
-            {
-                name = name[BuiltinToolRegistry.IdPrefix.Length..];
-            }
-            else if (name.StartsWith(BuiltinToolRegistry.SpecPrefix,
-                StringComparison.OrdinalIgnoreCase))
-            {
-                name = name[BuiltinToolRegistry.SpecPrefix.Length..];
-            }
-            set.Add(name);
+            return name[BuiltinToolRegistry.IdPrefix.Length..];
         }
-        return set;
+        return name.StartsWith(BuiltinToolRegistry.SpecPrefix,
+            StringComparison.OrdinalIgnoreCase)
+            ? name[BuiltinToolRegistry.SpecPrefix.Length..]
+            : name;
     }
 
     /// <summary>Id do servidor de <c>mcp://{serverId}/{tool}</c>.</summary>
