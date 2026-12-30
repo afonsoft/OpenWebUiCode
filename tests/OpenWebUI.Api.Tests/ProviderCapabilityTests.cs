@@ -282,4 +282,21 @@ public class ProviderCapabilityTests
             Assert.That(video.BaseUrl, Is.EqualTo(_mockUrl));
         }
     }
+
+    [Test]
+    public async Task AutoConfigure_CatalogoMalformed_SegueSemGravar()
+    {
+        _routes["/models"] = (200, "isto-nao-e-json", "application/json");
+        await SetConnectionsAsync(_mockUrl);
+
+        await NewService().AutoConfigureAsync();
+
+        var audio = await _config.GetAsync<AudioConfig?>("audio.config", null);
+        var images = await _config.GetAsync<ImagesConfig?>("images.config", null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(audio, Is.Null);
+            Assert.That(images, Is.Null);
+        }
+    }
 }

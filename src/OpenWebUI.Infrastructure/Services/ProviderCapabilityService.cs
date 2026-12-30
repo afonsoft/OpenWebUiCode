@@ -21,7 +21,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// <b>somente quando a chave ainda não existe</b>: config explícita do
 /// admin nunca é sobrescrita.
 /// </summary>
-public class ProviderCapabilityService(
+public partial class ProviderCapabilityService(
     IHttpClientFactory httpFactory, ConfigService config,
     ILogger<ProviderCapabilityService> logger)
 {
@@ -69,8 +69,7 @@ public class ProviderCapabilityService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogDebug(ex,
-                    "Auto-config de capacidades falhou para {BaseUrl}.", baseUrl);
+                LogAutoConfigureFailure(logger, ex, baseUrl);
             }
         }
     }
@@ -230,10 +229,21 @@ public class ProviderCapabilityService(
 
         if (report.Count > 0)
         {
-            logger.LogInformation(
-                "Auto-config de capacidades em {BaseUrl}: {Applied}", url, string.Join(", ", report));
+            LogCapabilitiesApplied(logger, url, string.Join(", ", report));
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Auto-config de capacidades falhou para {BaseUrl}.")]
+    private static partial void LogAutoConfigureFailure(
+        ILogger logger, Exception exception, string baseUrl);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Auto-config de capacidades em {BaseUrl}: {Applied}")]
+    private static partial void LogCapabilitiesApplied(
+        ILogger logger, string baseUrl, string applied);
 
     /// <summary>Seed de <c>audio.config</c> quando ausente; devolve a linha do report.</summary>
     private async Task<string?> ConfigureAudioAsync(
