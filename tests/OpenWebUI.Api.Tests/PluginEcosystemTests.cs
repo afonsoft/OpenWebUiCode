@@ -345,28 +345,44 @@ public class PluginEcosystemTests
     [Test]
     public async Task T09_CompletionPipeline_ServidorFora_Retorna502()
     {
-        // Servidor numa porta que só responde /models durante a descoberta
-        using var dead = TestInfra.StartHttpListener(out var port);
+        // Servidor TCP mínimo: responde a descoberta e fecha a conexão da
+        // completion sem bytes de resposta — queda de transporte determinística.
+        using var dead = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        dead.Start();
+        var port = ((IPEndPoint)dead.LocalEndpoint).Port;
+        var discoveryResponse = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 35\r\nConnection: close\r\n\r\n[{\"id\":\"pipe-dead\",\"name\":\"Morto\"}]"u8.ToArray();
         _ = Task.Run(async () =>
         {
-            var ctx = await dead.GetContextAsync();
-            if (ctx.Request.Url!.AbsolutePath == "/models")
+            try
             {
-                WriteJson(ctx, "[{\"id\":\"pipe-dead\",\"name\":\"Morto\"}]");
+                while (true)
+                {
+                    using var socket = await dead.AcceptTcpClientAsync();
+                    var stream = socket.GetStream();
+                    var buffer = new byte[8192];
+                    var read = await stream.ReadAsync(buffer);
+                    var request = Encoding.ASCII.GetString(buffer, 0, read);
+                    if (!request.StartsWith("GET /models", StringComparison.Ordinal))
+                    {
+                        break; // fecha o socket sem resposta HTTP
+                    }
+
+                    await stream.WriteAsync(discoveryResponse);
+                }
             }
-            else
+            catch (Exception ex) when (ex is IOException
+                or ObjectDisposedException
+                or System.Net.Sockets.SocketException)
             {
-                WriteJson(ctx, "{}", 404);
+                await TestContext.Out.WriteLineAsync($"servidor TCP de teste encerrado: {ex.GetType().Name}");
             }
-            dead.Stop();
         });
 
         UseToken(_adminToken);
         var saved = await _client.PostAsJsonAsync("/api/v1/pipelines/",
-            new PipelineServerRequest("pipes-dead", $"http://localhost:{port}", null));
+            new PipelineServerRequest("pipes-dead", $"http://127.0.0.1:{port}", null));
         saved.EnsureSuccessStatusCode();
         var serverId = (await saved.Content.ReadFromJsonAsync<PipelineServerResponse>())!.Id;
-        await Task.Delay(300); // garante a descoberta antes da queda
 
         var response = await _client.PostAsJsonAsync("/api/chat/completions",
             new ChatCompletionRequest("pipeline:pipe-dead",
