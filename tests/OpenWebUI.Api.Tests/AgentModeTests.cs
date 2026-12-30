@@ -395,6 +395,18 @@ public class AgentModeTests
 
 
     [Test]
+    public void ArgPattern_EvalSemOp_RetornaUnknown()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(PermissionRuleset.ArgPattern("builtin:eval_harness", "{}"),
+                Is.EqualTo("eval:unknown"));
+            Assert.That(PermissionRuleset.ArgPattern("builtin:eval_harness", null),
+                Is.EqualTo("eval:unknown"));
+        }
+    }
+
+    [Test]
     public void ArgPattern_DeliveryScm_EscopadaPorAction()
     {
         // RF-003: aprovar commit não pode virar grant amplo que depois cubra
