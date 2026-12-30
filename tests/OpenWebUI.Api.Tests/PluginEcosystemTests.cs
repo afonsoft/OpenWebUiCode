@@ -350,6 +350,7 @@ public class PluginEcosystemTests
         using var dead = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
         dead.Start();
         var port = ((IPEndPoint)dead.LocalEndpoint).Port;
+        var discoveryResponse = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 35\r\nConnection: close\r\n\r\n[{\"id\":\"pipe-dead\",\"name\":\"Morto\"}]"u8.ToArray();
         _ = Task.Run(async () =>
         {
             try
@@ -366,20 +367,14 @@ public class PluginEcosystemTests
                         break; // fecha o socket sem resposta HTTP
                     }
 
-                    var payload = Encoding.ASCII.GetBytes(
-                        "[{\"id\":\"pipe-dead\",\"name\":\"Morto\"}]");
-                    var header = Encoding.ASCII.GetBytes(
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                        + $"Content-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
-                    await stream.WriteAsync(header);
-                    await stream.WriteAsync(payload);
+                    await stream.WriteAsync(discoveryResponse);
                 }
             }
             catch (Exception ex) when (ex is IOException
                 or ObjectDisposedException
                 or System.Net.Sockets.SocketException)
             {
-                TestContext.Out.WriteLine($"servidor TCP de teste encerrado: {ex.GetType().Name}");
+                await TestContext.Out.WriteLineAsync($"servidor TCP de teste encerrado: {ex.GetType().Name}");
             }
         });
 
