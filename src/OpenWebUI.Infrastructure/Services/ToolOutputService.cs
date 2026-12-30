@@ -28,7 +28,7 @@ public sealed record ToolOutputOwnerScope(
 /// <see cref="TryResolveManaged"/> durante a retenção. Cleanup de arquivos
 /// &gt;7 dias roda no ciclo de manutenção.
 /// </summary>
-public class ToolOutputService(
+public partial class ToolOutputService(
     ConfigService config,
     Microsoft.Extensions.Hosting.IHostEnvironment env,
     ILogger<ToolOutputService> logger)
@@ -307,11 +307,17 @@ public class ToolOutputService(
 
         if (removed > 0)
         {
-            logger.LogInformation("tool-output cleanup: {Removed} arquivos removidos.", removed);
+            LogCleanupRemoved(logger, removed);
         }
 
         return Task.FromResult(removed);
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "tool-output cleanup: {Removed} arquivos removidos.")]
+    private static partial void LogCleanupRemoved(
+        ILogger logger, int removed);
 
     /// <summary>Escrita atômica (tmp + rename) do output completo scrubbed e sidecar de ownership.</summary>
     private async Task<ManagedWrite> WriteManagedAsync(

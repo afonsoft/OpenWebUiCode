@@ -1095,4 +1095,29 @@ public class ContextCompactionV2Tests
             return new ContextSummary(result, [], [], []);
         }
     }
+
+    [Test]
+    public async Task Spawn_Sucesso_RegistraLogDeDisparo()
+    {
+        ListLogger<ContextCompactionService>.Messages.Clear();
+        await using var db = NewDb();
+        db.Users.Add(new User { Id = "u1", Name = "U1", Email = "u1@t.local", Role = "user" });
+        db.Chats.Add(new Chat { Id = "c1", UserId = "u1", Title = "t" });
+        await db.SaveChangesAsync();
+        var config = new ConfigService(db, TestCache.Create());
+        await config.SetAsync("compaction:threshold", 100);
+        var svc = NewService(db, new FakeSummarizer("RESUMO"), config);
+
+        var spawn = await svc.MaybeSpawnAsync(
+            "c1", Msgs(16, 5), "m", null, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(spawn.Spawned, Is.True);
+            Assert.That(ListLogger<ContextCompactionService>.Messages,
+                Has.Some.Contains("Compactação em background disparada para chat c1"));
+        }
+        await svc.WaitPendingAsync("c1", TimeSpan.FromSeconds(10), CancellationToken.None);
+    }
+
 }

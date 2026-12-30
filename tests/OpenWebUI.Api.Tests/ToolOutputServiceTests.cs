@@ -327,4 +327,18 @@ public class ToolOutputServiceTests
         public IFileProvider ContentRootFileProvider { get; set; } =
             new NullFileProvider();
     }
+
+    [Test]
+    public async Task Cleanup_SegundaExecucao_NaoRemoveNovamente()
+    {
+        var service = NewService();
+        Directory.CreateDirectory(OutputDir);
+        var velho = Path.Join(OutputDir, "tool_velho.txt");
+        await File.WriteAllTextAsync(velho, "velho");
+        File.SetLastWriteTimeUtc(velho, DateTime.UtcNow.AddDays(-8));
+
+        Assert.That(await service.CleanupAsync(), Is.EqualTo(1));
+        Assert.That(await service.CleanupAsync(), Is.EqualTo(0));
+    }
+
 }
