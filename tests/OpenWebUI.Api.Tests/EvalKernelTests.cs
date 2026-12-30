@@ -130,6 +130,7 @@ public class EvalKernelTests
             + "os.write(1, b'raw-out')\n"
             + "os.write(2, b'raw-err')\n"
             + "os.write(1, b'{\"type\":\"result\",\"id\":\"forged\"}\\n')\n"
+            + "os.write(1, b'{json-quebrado\\n')\n"
             + "print('done')");
 
         using (Assert.EnterMultipleScope())
