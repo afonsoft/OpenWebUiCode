@@ -167,6 +167,41 @@ public sealed class ScmLoopBuiltinTool(
             : new ScmOutcome(false, Branch: branch, Error: checkout.Err);
     }
 
+    /// <summary>Staging do commit: valida paths dentro do workspace e fora da
+    /// lista de segredos, verifica o staged antes/depois do add e devolve o
+    /// outcome de erro quando qualquer guarda falha — null quando staged ok.</summary>
+    private async Task<ScmOutcome?> StageForCommitAsync(
+        string workdir, IReadOnlyList<string> files, bool all, string? branch,
+        CancellationToken ct)
+    {
+        if (files.Count > 0)
+        {
+            foreach (var file in files) ValidateInside(workdir, file);
+            if (files.FirstOrDefault(SecretPathGuard.IsSecretPath) is { } secretFile)
+                return new ScmOutcome(false, Branch: branch, Error: SecretPathGuard.BlockMessage(secretFile));
+        }
+        if (await SecretStagedAsync(workdir, ct) is { } secretStaged)
+            return new ScmOutcome(false, Branch: branch, Error: secretStaged);
+        if (files.Count > 0)
+        {
+            var addArgs = new List<string> { "add", "--" }.Concat(files).ToArray();
+            var add = await Git(workdir, ct, addArgs);
+            if (!add.Ok) return new ScmOutcome(false, Branch: branch, Error: add.Err);
+        }
+        else if (all)
+        {
+            var candidates = (await Git(workdir, ct, "ls-files", "--modified", "--others", "--exclude-standard")).Out
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (candidates.FirstOrDefault(SecretPathGuard.IsSecretPath) is { } secretCandidate)
+                return new ScmOutcome(false, Branch: branch, Error: SecretPathGuard.BlockMessage(secretCandidate));
+            var add = await Git(workdir, ct, "add", "-A");
+            if (!add.Ok) return new ScmOutcome(false, Branch: branch, Error: add.Err);
+        }
+        if (await SecretStagedAsync(workdir, ct) is { } secretAfterAdd)
+            return new ScmOutcome(false, Branch: branch, Error: secretAfterAdd);
+        return null;
+    }
+
     /// <summary>
     /// Confirma a operação de forma assíncrona.
     /// </summary>
@@ -183,31 +218,8 @@ public sealed class ScmLoopBuiltinTool(
             return new ScmOutcome(false, Branch: status.Branch, Error: "HEAD detached — execute prepare_branch antes de commitar");
         var files = ReadStringArray(args, "files");
         var all = ReadBool(args, "all", true);
-        if (files.Count > 0)
-        {
-            foreach (var file in files) ValidateInside(workdir, file);
-            if (files.FirstOrDefault(SecretPathGuard.IsSecretPath) is { } secretFile)
-                return new ScmOutcome(false, Branch: status.Branch, Error: SecretPathGuard.BlockMessage(secretFile));
-        }
-        if (await SecretStagedAsync(workdir, ct) is { } secretStaged)
-            return new ScmOutcome(false, Branch: status.Branch, Error: secretStaged);
-        if (files.Count > 0)
-        {
-            var addArgs = new List<string> { "add", "--" }.Concat(files).ToArray();
-            var add = await Git(workdir, ct, addArgs);
-            if (!add.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: add.Err);
-        }
-        else if (all)
-        {
-            var candidates = (await Git(workdir, ct, "ls-files", "--modified", "--others", "--exclude-standard")).Out
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (candidates.FirstOrDefault(SecretPathGuard.IsSecretPath) is { } secretCandidate)
-                return new ScmOutcome(false, Branch: status.Branch, Error: SecretPathGuard.BlockMessage(secretCandidate));
-            var add = await Git(workdir, ct, "add", "-A");
-            if (!add.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: add.Err);
-        }
-        if (await SecretStagedAsync(workdir, ct) is { } secretAfterAdd)
-            return new ScmOutcome(false, Branch: status.Branch, Error: secretAfterAdd);
+        if (await StageForCommitAsync(workdir, files, all, status.Branch, ct) is { } stageError)
+            return stageError;
         var commit = await CommitInSandboxAsync(workdir, context, message, ct);
         if (!commit.Ok) return new ScmOutcome(false, Branch: status.Branch, Error: Limit(commit.Err + commit.Out));
         var sha = (await Git(workdir, ct, RevParseCommand, "HEAD")).Out.Trim();
@@ -265,6 +277,30 @@ public sealed class ScmLoopBuiltinTool(
     private static string ShellQuote(string value) =>
         "'" + value.Replace("'", "'\''", StringComparison.Ordinal) + "'";
 
+    /// <summary>Resolve o target do sync: fetch com prune, preferência pelo
+    /// ref remoto quando o onto não foi explícito e verificação de existência
+    /// do commit. Devolve o outcome de erro quando fetch/target falham.</summary>
+    private async Task<(string? Target, string BeforeSha, ScmOutcome? Error)> ResolveSyncTargetAsync(
+        string workdir, string? requestedOnto, string ontoBranch, string? branch,
+        CancellationToken ct)
+    {
+        var beforeSha = (await Git(workdir, ct, RevParseCommand, "HEAD")).Out.Trim();
+        var fetch = await Git(workdir, ct, "fetch", OriginRemote, "--prune");
+        if (!fetch.Ok)
+            return (null, beforeSha, new ScmOutcome(false, Branch: branch, Sha: beforeSha,
+                Error: Limit(fetch.Err + fetch.Out)));
+
+        var target = requestedOnto is not null
+            ? ontoBranch
+            : (await Git(workdir, ct, RevParseCommand, VerifyOption, QuietOption, $"refs/remotes/origin/{ontoBranch}")).Ok
+                ? $"origin/{ontoBranch}"
+                : ontoBranch;
+        if (!(await Git(workdir, ct, RevParseCommand, VerifyOption, QuietOption, target + "^{commit}")).Ok)
+            return (null, beforeSha, new ScmOutcome(false, Branch: branch, Sha: beforeSha,
+                Error: $"onto '{target}' não existe"));
+        return (target, beforeSha, null);
+    }
+
     /// <summary>
     /// Sincroniza branch de forma assíncrona.
     /// </summary>
@@ -291,20 +327,12 @@ public sealed class ScmLoopBuiltinTool(
             : requestedOnto;
         if (ontoBranch.StartsWith('-') || ontoBranch.Any(char.IsWhiteSpace))
             throw new ArgumentException("onto inválido.");
-        var beforeSha = (await Git(workdir, ct, RevParseCommand, "HEAD")).Out.Trim();
-        var fetch = await Git(workdir, ct, "fetch", OriginRemote, "--prune");
-        if (!fetch.Ok)
-            return new ScmOutcome(false, Branch: status.Branch, Sha: beforeSha, Error: Limit(fetch.Err + fetch.Out));
+        var (target, beforeSha, targetError) = await ResolveSyncTargetAsync(
+            workdir, requestedOnto, ontoBranch, status.Branch, ct);
+        if (targetError is not null)
+            return targetError;
 
-        var target = requestedOnto is not null
-            ? ontoBranch
-            : (await Git(workdir, ct, RevParseCommand, VerifyOption, QuietOption, $"refs/remotes/origin/{ontoBranch}")).Ok
-                ? $"origin/{ontoBranch}"
-                : ontoBranch;
-        if (!(await Git(workdir, ct, RevParseCommand, VerifyOption, QuietOption, target + "^{commit}")).Ok)
-            return new ScmOutcome(false, Branch: status.Branch, Sha: beforeSha, Error: $"onto '{target}' não existe");
-
-        if ((await Git(workdir, ct, "merge-base", "--is-ancestor", target, "HEAD")).Ok)
+        if ((await Git(workdir, ct, "merge-base", "--is-ancestor", target!, "HEAD")).Ok)
         {
             return new ScmOutcome(true, new
             {
@@ -314,7 +342,7 @@ public sealed class ScmLoopBuiltinTool(
         }
 
         if (mode == FfOnlyMode
-            && !(await Git(workdir, ct, "merge-base", "--is-ancestor", "HEAD", target)).Ok)
+            && !(await Git(workdir, ct, "merge-base", "--is-ancestor", "HEAD", target!)).Ok)
         {
             return new ScmOutcome(false, new
             {
@@ -325,8 +353,8 @@ public sealed class ScmLoopBuiltinTool(
         }
 
         var operation = mode == FfOnlyMode
-            ? await Git(workdir, ct, MergeMethod, "--ff-only", target)
-            : await GitWithEnv(workdir, ct, NonInteractiveGitEnv(), RebaseMode, target);
+            ? await Git(workdir, ct, MergeMethod, "--ff-only", target!)
+            : await GitWithEnv(workdir, ct, NonInteractiveGitEnv(), RebaseMode, target!);
         var state = await ReadSyncStateAsync(workdir, repos.WorkspaceRoot(userId), ct);
         var afterSha = (await Git(workdir, ct, RevParseCommand, "HEAD")).Out.Trim();
         if (!operation.Ok && state.InProgress)
