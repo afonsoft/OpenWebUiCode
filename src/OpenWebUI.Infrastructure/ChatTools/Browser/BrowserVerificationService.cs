@@ -90,11 +90,11 @@ public sealed class BrowserVerificationService(BrowserSessionService sessions)
         timeoutCts.CancelAfter(Math.Clamp(totalTimeoutMs, 1_000, 120_000));
         var verifyCt = timeoutCts.Token;
         var url = args.GetProperty("url").GetString() ?? string.Empty;
-        var console = new List<BrowserConsoleEntry>();
-        var network = new List<BrowserNetworkFailure>();
-        var steps = new List<BrowserStepResult>();
-        var assertions = new List<BrowserAssertionResult>();
-        var screenshots = new List<string>();
+        List<BrowserConsoleEntry> console = [];
+        List<BrowserNetworkFailure> network = [];
+        List<BrowserStepResult> steps = [];
+        List<BrowserAssertionResult> assertions = [];
+        List<string> screenshots = [];
         string? traceRel = null;
         string? videoRel = null;
         string? finalUrl = null;
