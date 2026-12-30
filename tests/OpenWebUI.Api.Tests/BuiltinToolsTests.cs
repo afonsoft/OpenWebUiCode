@@ -4320,7 +4320,7 @@ public class BuiltinToolsTests
         // chat c1 sem binding → scope=repo deve falhar limpo.
         var tool = new MemorySaveBuiltinTool(NewDb(), Repos());
         var res = await tool.ExecuteAsync(
-            Args("""{"title":"x","content":"y","scope":"repo"}"""), Ctx(), default);
+            Args("""{"title":"x","content":"y","scope":"repo"}"""), Ctx(), CancellationToken.None);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(res.Text, Does.Contain("não tem repo"));
@@ -4347,7 +4347,7 @@ public class BuiltinToolsTests
         {
             var cfg = scope.ServiceProvider.GetRequiredService<ConfigService>();
             await cfg.SetAsync("chat:c1:workspace.repo",
-                new WorkspaceRepoBinding("O/R1", "main", "r1"), default);
+                new WorkspaceRepoBinding("O/R1", "main", "r1"), CancellationToken.None);
         }
 
         var tool = new MemorySearchBuiltinTool(NewDb(), Repos());
