@@ -161,8 +161,7 @@ public class AgentPolishTests
             NullLogger<ProviderService>.Instance,
             TestCache.Create(), new ConfigurationBuilder().Build());
         return (new ModelWarmer(db, config, providers,
-            NullLogger<ModelWarmer>.Instance,
-            executionProfiles: new ModelExecutionProfileResolver(config)), handler);
+            NullLogger<ModelWarmer>.Instance, executionProfiles: new ModelExecutionProfileResolver(config)), handler);
     }
 
     private async Task SeedRunAsync(string model, long startedAt)
