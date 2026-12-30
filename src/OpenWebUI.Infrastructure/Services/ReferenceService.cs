@@ -26,7 +26,7 @@ public sealed record ResolvedReference(
 /// fetch serve o cache velho com warning, nunca derruba a leitura.
 /// Referências são sempre somente-leitura.
 /// </summary>
-public class ReferenceService(
+public partial class ReferenceService(
     AppDbContext db,
     IWebHostEnvironment env,
     ILogger<ReferenceService> logger)
@@ -242,8 +242,7 @@ public class ReferenceService(
                 null, CloneArgs(entry.Source, branch, dir), ct, timeoutSec: 120);
             if (!ok)
             {
-                logger.LogWarning(
-                    "reference {Alias}: clone git falhou: {Output}", entry.Alias, output);
+                LogGitCloneFailure(logger, entry.Alias, output);
                 return null;
             }
             await TouchFetchedAsync(entry, ct);
@@ -273,6 +272,12 @@ public class ReferenceService(
 
         return new ResolvedReference(entry, dir, warning);
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "reference {Alias}: clone git falhou: {Output}")]
+    private static partial void LogGitCloneFailure(
+        ILogger logger, string alias, string output);
 
     /// <summary>
     /// Verifica a condição associada a stale.
