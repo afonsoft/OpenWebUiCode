@@ -90,7 +90,13 @@ public sealed partial class CommandHookRunner(ILogger<CommandHookRunner>? log = 
         };
     }
 
-    [LoggerMessage(
+        [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "Hook {Source} fechou stdin antes do write.")]
+    private static partial void LogHookStdinClosed(
+        ILogger logger, Exception exception, string source);
+
+[LoggerMessage(
         Level = LogLevel.Warning,
         Message = "Hook {Source} timeout após {TimeoutSeconds}s — ignorado.")]
     private static partial void LogHookTimeout(
@@ -218,9 +224,10 @@ public sealed partial class CommandHookRunner(ILogger<CommandHookRunner>? log = 
                 {
                     // Comando que não lê stdin pode sair antes do write —
                     // broken pipe não é falha do hook.
-                    log?.LogDebug(ex,
-                        "Hook {Source} fechou stdin antes do write.",
-                        hook.Source);
+                    if (log is not null)
+                    {
+                        LogHookStdinClosed(log, ex, hook.Source);
+                    }
                 }
                 var stdout = proc.StandardOutput.ReadToEndAsync(ct);
                 var stderr = proc.StandardError.ReadToEndAsync(ct);

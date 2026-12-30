@@ -601,5 +601,20 @@ public class HookSandboxTests
         }
     }
 
+    [Test]
+    public async Task Runner_StdinFechadoComLogger_NaoFalha()
+    {
+        var runner = new CommandHookRunner(NullLogger<CommandHookRunner>.Instance);
+        var hook = new HookDefinition("PreToolUse", null, "command",
+            "true", 10, "test");
+        using var doc = JsonDocument.Parse(
+            "{\"data\":\"" + new string('x', 2_000_000) + "\"}");
+
+        var outcome = await runner.RunAsync(hook,
+            doc.RootElement, _dir, null, null, CancellationToken.None);
+
+        Assert.That(outcome.Decision, Is.EqualTo(HookDecision.Approve));
+    }
+
 
 }
