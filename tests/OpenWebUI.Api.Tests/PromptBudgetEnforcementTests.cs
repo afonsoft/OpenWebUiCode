@@ -1092,6 +1092,48 @@ public class PromptBudgetEnforcementTests
 
     private static readonly User Usuario = new() { Id = "u1", Name = "U", Email = "u@x" };
 
+    // Covers fallback throw: catálogo degradável que falha não derruba o
+    // enrich nem altera o corpo — o fallback é omitido (caminho do catch
+    // de CatalogFallbacksAsync, com logger não-nulo para cobertura).
+    [Test]
+    public async Task Pipeline_CatalogoFallbackFalha_EnrichSobrevive()
+    {
+        await _config.SetAsync("context_window:fake:1:tokens", 32_000L);
+        await _config.SetAsync("prompt_budget:max_share_percent", 5);
+        var request = new ChatCompletionRequest(
+            "fake:1", [new ChatCompletionMessage("user", "oi")]);
+        var logger = new ListLogger();
+
+        var effective = await ChatPipeline.EnrichRequestAsync(
+            request, Usuario,
+            Deps(
+                new ConfigurableContributor(0, new string('M', 6_200),
+                    PromptPriority.SafetyInvariant,
+                    PromptEvictionPolicy.NeverEvict, mandatory: true),
+                new ThrowingCatalogContributor(1, new string('F', 1_000))),
+            CancellationToken.None, log: logger);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(effective.Messages.Any(m => m.Role == "system"), Is.True,
+                "system prompt deve materializar mesmo com fallback quebrado");
+            Assert.That(logger.Messages.Any(m =>
+                m.Contains("catalog fallback falhou", StringComparison.Ordinal)), Is.True,
+                "catch do catalog fallback não logou: " + string.Join(" | ", logger.Messages));
+        }
+    }
+
+    private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> Messages { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel,
+            Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
+    }
+
     private ChatPipeline.EnrichDeps Deps(params ISystemPromptContributor[] contributors) =>
         new(_db, _config, null!, null!, null!, contributors);
 
@@ -1111,6 +1153,21 @@ public class PromptBudgetEnforcementTests
         public int MaxChars => 1;
         public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx) =>
             Task.FromResult<IReadOnlyList<string>>(["INVALID-CONTENT"]);
+    }
+
+    private sealed class ThrowingCatalogContributor(int order, string content)
+        : ISystemPromptCatalogFallbackContributor
+    {
+        public int Order => order;
+        public string ContributorId => $"throwing-{order}";
+        public PromptPriority Priority => PromptPriority.OptionalHeuristics;
+        public PromptEvictionPolicy Eviction => PromptEvictionPolicy.DegradeToCatalogOnly;
+        public bool Mandatory => false;
+        public PromptCacheTier CacheTier => PromptCacheTier.Static;
+        public Task<IReadOnlyList<string>> ContributeAsync(PromptContext ctx) =>
+            Task.FromResult<IReadOnlyList<string>>([content]);
+        public Task<IReadOnlyList<string?>> ContributeCatalogAsync(PromptContext ctx) =>
+            throw new InvalidOperationException("catalog boom");
     }
 
     private sealed class ConfigurableContributor(
