@@ -206,38 +206,56 @@ public sealed class DelegateTaskBuiltinTool(
         // coberto pelo gate da tool) — sem run filha.
         if (agentName?.StartsWith("ext:", StringComparison.OrdinalIgnoreCase) == true)
         {
-            if (modelArg is not null || effortArg is not null)
-            {
-                return new BuiltinToolResult(
-                    "delegate_override_ext_unsupported: model/effort não se "
-                        + "aplicam a agentes ext:* porque não há run filha.");
-            }
-            if (subagentType != SubagentFresh)
-            {
-                return new BuiltinToolResult(
-                    "subagent_type 'fork' não se aplica a agentes ext:* "
-                        + "(não há run filha para herdar contexto).");
-            }
-            var (gateError, allowedCsv) = await CheckSpawnGateAsync(
-                config, context, agentName, ct);
-            if (gateError is not null)
-            {
-                return gateError;
-            }
-            if (!SpawnAllows(allowedCsv, agentName))
-            {
-                return new BuiltinToolResult(
-                    $"Este sub-agente só pode delegar para: {allowedCsv}. "
-                        + $"'{agentName}' não está na allowlist spawns.");
-            }
-            return await RunExternalAgentAsync(
-                scope, agentName["ext:".Length..], fullPrompt, context, ct);
+            return await RunExternalAgentDispatchAsync(
+                new ExtAgentDispatch(scope, config, context, agentName,
+                    modelArg, effortArg, subagentType, fullPrompt), ct);
         }
 
         return await RouteDispatchAsync(
             new DispatchRoute(args, scope, db, config, context, agentName,
                 personaSkill, prompt, fullPrompt, subagentType,
                 outputContract), ct);
+    }
+
+    /// <summary>RF-005 external-agent-registry: valida as restrições de
+    /// agentes ext:* (sem model/effort nem fork, gate de spawns) e executa
+    /// o CLI externo headless confinado ao workdir.</summary>
+    private sealed record ExtAgentDispatch(
+        IServiceScope Scope, ConfigService Config, BuiltinToolContext Context,
+        string AgentName, string? ModelArg, string? EffortArg,
+        string SubagentType, string FullPrompt);
+
+    private static async Task<BuiltinToolResult> RunExternalAgentDispatchAsync(
+        ExtAgentDispatch input, CancellationToken ct)
+    {
+        var (scope, config, context, agentName, modelArg, effortArg,
+            subagentType, fullPrompt) = input;
+        if (modelArg is not null || effortArg is not null)
+        {
+            return new BuiltinToolResult(
+                "delegate_override_ext_unsupported: model/effort não se "
+                    + "aplicam a agentes ext:* porque não há run filha.");
+        }
+        if (subagentType != SubagentFresh)
+        {
+            return new BuiltinToolResult(
+                "subagent_type 'fork' não se aplica a agentes ext:* "
+                    + "(não há run filha para herdar contexto).");
+        }
+        var (gateError, allowedCsv) = await CheckSpawnGateAsync(
+            config, context, agentName, ct);
+        if (gateError is not null)
+        {
+            return gateError;
+        }
+        if (!SpawnAllows(allowedCsv, agentName))
+        {
+            return new BuiltinToolResult(
+                $"Este sub-agente só pode delegar para: {allowedCsv}. "
+                    + $"'{agentName}' não está na allowlist spawns.");
+        }
+        return await RunExternalAgentAsync(
+            scope, agentName["ext:".Length..], fullPrompt, context, ct);
     }
 
     /// <summary>Valida e normaliza os argumentos escalar/contrato da
