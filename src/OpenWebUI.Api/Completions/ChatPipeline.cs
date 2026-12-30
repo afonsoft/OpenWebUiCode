@@ -1880,7 +1880,7 @@ public static partial class ChatPipeline
         TimeSpan elapsed, IReadOnlySet<string> repairedIds,
         CancellationToken ct)
     {
-        var (state, _, _, builtinContext, _, callbacks, log, _, unifiedEnvelope) = ctx;
+        var (state, _, _, _, _, callbacks, log, _, unifiedEnvelope) = ctx;
         var denied = !gate.Approved;
         var output = await PrepareToolResultOutputAsync(
             ctx, call, outcome, denied, repairedIds, ct);
@@ -1996,7 +1996,7 @@ public static partial class ChatPipeline
         ToolCallLoopCtx ctx, IReadOnlyList<ProviderToolCall> calls,
         CancellationToken ct)
     {
-        var (_, tools, toolExecutor, _, _, callbacks, log, _, _) = ctx;
+        var (_, tools, toolExecutor, _, _, callbacks, _, _, _) = ctx;
         var (repairedCalls, repairedIds) = RepairCallArguments(ctx, calls);
         calls = repairedCalls;
         for (var k = 0; k < calls.Count;)
