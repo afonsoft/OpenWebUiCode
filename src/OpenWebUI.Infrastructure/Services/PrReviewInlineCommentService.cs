@@ -185,75 +185,96 @@ public static partial class PrReviewInlineCommentService
 
     private static HashSet<(int Line, string Side)> ParseCommentablePositions(string patch)
     {
-        var positions = new HashSet<(int Line, string Side)>();
-        var hunkPositions = new List<(int Line, string Side)>();
-        var oldLine = 0;
-        var newLine = 0;
-        var oldRemaining = 0;
-        var newRemaining = 0;
-        var inHunk = false;
+        var parser = new HunkPositionParser();
         foreach (var rawLine in patch.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+        {
+            parser.ProcessLine(rawLine);
+        }
+        return parser.Positions;
+    }
+
+    /// <summary>State machine do parse de posições comentáveis: acompanha os
+    /// contadores old/new do hunk corrente e só publica as posições quando o
+    /// hunk se completa — hunk truncado/inválido é descartado inteiro.</summary>
+    private sealed class HunkPositionParser
+    {
+        private readonly List<(int Line, string Side)> _hunkPositions = [];
+        private int _oldLine;
+        private int _newLine;
+        private int _oldRemaining;
+        private int _newRemaining;
+        private bool _inHunk;
+
+        public HashSet<(int Line, string Side)> Positions { get; } = [];
+
+        public void ProcessLine(string rawLine)
         {
             if (rawLine.StartsWith("@@", StringComparison.Ordinal))
             {
-                inHunk = TryParseHunkHeader(
-                    rawLine, out oldLine, out newLine, out oldRemaining, out newRemaining);
-                hunkPositions.Clear();
-                continue;
+                _inHunk = TryParseHunkHeader(
+                    rawLine, out _oldLine, out _newLine, out _oldRemaining, out _newRemaining);
+                _hunkPositions.Clear();
+                return;
             }
-            if (!inHunk || rawLine.StartsWith('\\'))
+            if (!_inHunk || rawLine.StartsWith('\\'))
             {
-                continue;
+                return;
             }
             if (rawLine.Length == 0)
             {
-                inHunk = false;
-                hunkPositions.Clear();
-                continue;
+                AbortHunk();
+                return;
             }
+            ConsumeContentLine(rawLine[0]);
+        }
 
-            var kind = rawLine[0];
+        private void AbortHunk()
+        {
+            _inHunk = false;
+            _hunkPositions.Clear();
+        }
+
+        private void ConsumeContentLine(char kind)
+        {
             var consumesOld = kind is ' ' or '-';
             var consumesNew = kind is ' ' or '+';
             if ((!consumesOld && !consumesNew)
-                || (consumesOld && oldRemaining == 0)
-                || (consumesNew && newRemaining == 0))
+                || (consumesOld && _oldRemaining == 0)
+                || (consumesNew && _newRemaining == 0))
             {
-                inHunk = false;
-                hunkPositions.Clear();
-                continue;
+                AbortHunk();
+                return;
             }
 
             if (kind == ' ')
             {
-                hunkPositions.Add((newLine, "RIGHT"));
+                _hunkPositions.Add((_newLine, "RIGHT"));
             }
             else if (kind == '-')
             {
-                hunkPositions.Add((oldLine, "LEFT"));
+                _hunkPositions.Add((_oldLine, "LEFT"));
             }
             else
             {
-                hunkPositions.Add((newLine, "RIGHT"));
+                _hunkPositions.Add((_newLine, "RIGHT"));
             }
             if (consumesOld)
             {
-                oldLine++;
-                oldRemaining--;
+                _oldLine++;
+                _oldRemaining--;
             }
             if (consumesNew)
             {
-                newLine++;
-                newRemaining--;
+                _newLine++;
+                _newRemaining--;
             }
-            if (oldRemaining == 0 && newRemaining == 0)
+            if (_oldRemaining == 0 && _newRemaining == 0)
             {
-                positions.UnionWith(hunkPositions);
-                hunkPositions.Clear();
-                inHunk = false;
+                Positions.UnionWith(_hunkPositions);
+                _hunkPositions.Clear();
+                _inHunk = false;
             }
         }
-        return positions;
     }
 
     private static bool TryParseHunkHeader(
