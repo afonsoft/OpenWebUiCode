@@ -142,6 +142,30 @@ public class InstinctTests
         }
     }
 
+    [Test]
+    public async Task Upsert_AcimaDoLimite_PodaMaisAntigo()
+    {
+        using var db = NewDb();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        for (var i = 0; i < InstinctService.MaxPerScope; i++)
+        {
+            db.Instincts.Add(Seed(trigger: $"trigger-{i}", lastSeen: now + i));
+        }
+        db.SaveChanges();
+        var svc = NewService(db);
+
+        await svc.UpsertCandidateAsync(new InstinctService.InstinctCandidate(
+            "u1", "user", null, "dotnet", "new unique trigger", "run tests", "run-new"), default);
+
+        var remaining = await db.Instincts.Where(i => i.UserId == "u1").ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(remaining, Has.Count.EqualTo(InstinctService.MaxPerScope));
+            Assert.That(remaining.Any(i => i.Trigger == "trigger-0"), Is.False);
+            Assert.That(remaining.Any(i => i.Trigger == "new unique trigger"), Is.True);
+        }
+    }
+
     // ---------- lifecycle ----------
 
     [Test]
