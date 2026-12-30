@@ -546,11 +546,13 @@ public class EvalKernelTests
         var missing = await tool.ExecuteAsync(Args(new { action = "run" }), Ctx(), CancellationToken.None);
         var invalid = await tool.ExecuteAsync(Args(new { action = "bogus" }), Ctx(), CancellationToken.None);
         var timeout = await Run(tool, Ctx(), "print('timeout-ok')", timeout: 999);
+        var timeoutZero = await Run(tool, Ctx(), "print('timeout-zero-ok')", timeout: 0);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(missing.Text, Does.Contain("'code' é obrigatório"));
             Assert.That(invalid.Text, Does.Contain("action 'bogus' inválida"));
             Assert.That(timeout.Text, Does.Contain("timeout-ok"));
+            Assert.That(timeoutZero.Text, Does.Contain("timeout-zero-ok"));
         }
     }
 

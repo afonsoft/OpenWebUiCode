@@ -60,32 +60,7 @@ public sealed class EvalKernelBuiltinTool(
         switch (action)
         {
             case "run":
-                var code = args.TryGetProperty("code", out var c) && c.ValueKind is JsonValueKind.String
-                    ? c.GetString() : null;
-                if (string.IsNullOrWhiteSpace(code))
-                {
-                    return new BuiltinToolResult("Parâmetro 'code' é obrigatório para action=run.");
-                }
-                var timeout = DefaultTimeout;
-                if (args.TryGetProperty("timeout_seconds", out var t) && t.TryGetInt32(out var secs))
-                {
-                    timeout = TimeSpan.FromSeconds(Math.Clamp(secs, 1, (int)MaxTimeout.TotalSeconds));
-                }
-                var env = agentEnv is null
-                    ? AgentEnv.Empty
-                    : await agentEnv.BuildAsync(context.UserId, UserSecretsService.EvalScope, ct);
-                EvalKernelLaunchOptions? launch = null;
-                if (config is not null && await SandboxExec.EnabledAsync(config, ct))
-                {
-                    var sessionKey = context.RunId ?? context.ChatId ?? context.UserId;
-                    launch = new EvalKernelLaunchOptions(
-                        sessionKey, await SandboxScope.LoadAsync(config, sessionKey, ct));
-                }
-                var outcome = await kernels.RunAsync(
-                    context, code, timeout, env.Vars, env.SecretsToScrub,
-                    (name, bridgeArgs, bridgeCt) => BridgeAsync(
-                        name, bridgeArgs, context, bridgeCt), ct, launch);
-                return RunResult(outcome);
+                return await RunCellAsync(args, context, ct);
             case "reset":
                 var removed = await kernels.ResetAsync(context, ct);
                 return new BuiltinToolResult(
@@ -108,6 +83,40 @@ public sealed class EvalKernelBuiltinTool(
             default:
                 return new BuiltinToolResult($"action '{action}' inválida — use run, reset ou status.");
         }
+    }
+
+    /// <summary>Executa a célula Python com timeout clampado, env de segredos
+    /// do escopo eval e, quando o sandbox está habilitado, launch options com
+    /// o scope da sessão.</summary>
+    private async Task<BuiltinToolResult> RunCellAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct)
+    {
+        var code = args.TryGetProperty("code", out var c) && c.ValueKind is JsonValueKind.String
+            ? c.GetString() : null;
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return new BuiltinToolResult("Parâmetro 'code' é obrigatório para action=run.");
+        }
+        var timeout = DefaultTimeout;
+        if (args.TryGetProperty("timeout_seconds", out var t) && t.TryGetInt32(out var secs))
+        {
+            timeout = TimeSpan.FromSeconds(Math.Clamp(secs, 1, (int)MaxTimeout.TotalSeconds));
+        }
+        var env = agentEnv is null
+            ? AgentEnv.Empty
+            : await agentEnv.BuildAsync(context.UserId, UserSecretsService.EvalScope, ct);
+        EvalKernelLaunchOptions? launch = null;
+        if (config is not null && await SandboxExec.EnabledAsync(config, ct))
+        {
+            var sessionKey = context.RunId ?? context.ChatId ?? context.UserId;
+            launch = new EvalKernelLaunchOptions(
+                sessionKey, await SandboxScope.LoadAsync(config, sessionKey, ct));
+        }
+        var outcome = await kernels.RunAsync(
+            context, code, timeout, env.Vars, env.SecretsToScrub,
+            (name, bridgeArgs, bridgeCt) => BridgeAsync(
+                name, bridgeArgs, context, bridgeCt), ct, launch);
+        return RunResult(outcome);
     }
 
     /// <summary>
