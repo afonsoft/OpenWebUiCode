@@ -24,18 +24,18 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class DevPipelineUnitTests
 {
-    private static readonly string[] ACsArray = new[] { "a.cs" };
-    private static readonly string[] ACsBCsArray = new[] { "a.cs", "b.cs" };
-    private static readonly string[] DepArray = new[] { "dep" };
-    private static readonly string[] DepI3Array = new[] { "dep", "i3" };
-    private static readonly string[] I1I2Array = new[] { "i1", "i2" };
-    private static readonly string[] ImplementTestArray = new[] { "implement", "test" };
-    private static readonly string[] XCsArray = new[] { "x.cs" };
-    private static readonly string[] XYArray = new[] { "x", "y" };
+    private static readonly string[] ACsArray = [ "a.cs" ];
+    private static readonly string[] ACsBCsArray = [ "a.cs", "b.cs" ];
+    private static readonly string[] DepArray = [ "dep" ];
+    private static readonly string[] DepI3Array = [ "dep", "i3" ];
+    private static readonly string[] I1I2Array = [ "i1", "i2" ];
+    private static readonly string[] ImplementTestArray = [ "implement", "test" ];
+    private static readonly string[] XCsArray = [ "x.cs" ];
+    private static readonly string[] XyArray = [ "x", "y" ];
 
     private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new(JsonSerializerDefaults.Web);
     private string _dir = null!;
-    private static readonly string[] Expected = new[] { "plan", "implement", "test" };
+    private static readonly string[] Expected = [ "plan", "implement", "test" ];
 
     [SetUp]
     public void SetUp()
@@ -425,7 +425,7 @@ public class DevPipelineUnitTests
         {
             Assert.That(r!.Files, Is.EqualTo(ACsBCsArray));
             Assert.That(r.Verdict, Is.EqualTo("issues"));
-            Assert.That(r.Issues, Is.EqualTo(XYArray));
+            Assert.That(r.Issues, Is.EqualTo(XyArray));
             Assert.That(r.Plan, Is.EqualTo("1. passo"));
             Assert.That(r.Summary, Is.EqualTo("ok"));
         }

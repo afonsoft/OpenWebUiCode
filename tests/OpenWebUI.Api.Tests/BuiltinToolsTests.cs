@@ -28,10 +28,10 @@ namespace OpenWebUI.Api.Tests;
 /// </summary>
 public class BuiltinToolsTests
 {
-    private static readonly string[] CavemanCavemanArray = new[] { "caveman", "caveman" };
-    private static readonly string[] ToolsShrinkArray = new[] { "tools", "shrink" };
-    private static readonly string[] UserAssistantUserArray = new[] { "user", "assistant", "user" };
-    private static readonly string[] VersionArray = new[] { "--version" };
+    private static readonly string[] CavemanCavemanArray = [ "caveman", "caveman" ];
+    private static readonly string[] ToolsShrinkArray = [ "tools", "shrink" ];
+    private static readonly string[] UserAssistantUserArray = [ "user", "assistant", "user" ];
+    private static readonly string[] VersionArray = [ "--version" ];
 
     private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new() { PropertyNameCaseInsensitive = true };
     private string _workspace = null!;
@@ -5100,7 +5100,7 @@ public class BuiltinToolsTests
     // ---------------- delegate_task structured output (SPEC-20261204) ----------------
 
     private const string StructuredSchemaJson = "{\"type\":\"object\",\"properties\":{\"summary\":{\"type\":\"string\"}},\"required\":[\"summary\"],\"additionalProperties\":false}";
-    private static readonly string[] Expected = new[] { "rewrite", "--", "printf original" };
+    private static readonly string[] Expected = [ "rewrite", "--", "printf original" ];
 
     private ChatRun SeedStructuredRun(
         string id, string content, string schemaMode, int attempt = 0)

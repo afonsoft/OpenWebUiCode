@@ -14,15 +14,15 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ChatEndpointsTests
 {
-    private static readonly string[] DevDocsArray = new[] { "Dev", "Docs" };
-    private static readonly string[] M3M4M5M6Array = new[] { "m3", "m4", "m5", "m6", "m7", "m8" };
-    private static readonly string[] M3M4M5M6Array2 = new[] { "m3", "m4", "m5", "m6" };
-    private static readonly string[] TrabalhoArray = new[] { "trabalho" };
+    private static readonly string[] DevDocsArray = [ "Dev", "Docs" ];
+    private static readonly string[] M3M4M5M6Array = [ "m3", "m4", "m5", "m6", "m7", "m8" ];
+    private static readonly string[] M3M4M5M6Array2 = [ "m3", "m4", "m5", "m6" ];
+    private static readonly string[] TrabalhoArray = [ "trabalho" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
     private string _dbPath = null!;
-    private static readonly string[] Expected = new[] { "m1", "m2", "m3" };
+    private static readonly string[] Expected = [ "m1", "m2", "m3" ];
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()

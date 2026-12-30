@@ -10,15 +10,15 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class GlobalAgentsScopeTests
 {
-    private static readonly string[] OkArray = new[] { "ok" };
-    private static readonly string[] PArray = new[] { "p" };
-    private static readonly string[] SrvASrvBDupArray = new[] { "srv-a", "srv-b", "dup" };
-    private static readonly string[] YSrvArray = new[] { "-y", "srv" };
+    private static readonly string[] OkArray = [ "ok" ];
+    private static readonly string[] PArray = [ "p" ];
+    private static readonly string[] SrvASrvBDupArray = [ "srv-a", "srv-b", "dup" ];
+    private static readonly string[] YSrvArray = [ "-y", "srv" ];
 
     private string _dir = null!;
     private string _home = null!;
     private SkillDiscoveryService _svc = null!;
-    private static readonly string[] Expected = new[] { "g" };
+    private static readonly string[] Expected = [ "g" ];
 
     [SetUp]
     public void SetUp()

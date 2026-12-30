@@ -17,15 +17,15 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class SkillDiscoveryTests
 {
-    private static readonly string[] BashReadWriteArray = new[] { "bash", "read", "write" };
-    private static readonly string[] ExecLsArray = new[] { "exec", "ls" };
-    private static readonly string[] OkArray = new[] { "ok" };
-    private static readonly string[] VisivelArray = new[] { "visivel" };
-    private static readonly string[] YSrvArray = new[] { "-y", "srv" };
+    private static readonly string[] BashReadWriteArray = [ "bash", "read", "write" ];
+    private static readonly string[] ExecLsArray = [ "exec", "ls" ];
+    private static readonly string[] OkArray = [ "ok" ];
+    private static readonly string[] VisivelArray = [ "visivel" ];
+    private static readonly string[] YSrvArray = [ "-y", "srv" ];
 
     private string _dir = null!;
     private SkillDiscoveryService _svc = null!;
-    private static readonly string[] Expected = new[] { "build", "deploy" };
+    private static readonly string[] Expected = [ "build", "deploy" ];
 
     [SetUp]
     public void SetUp()

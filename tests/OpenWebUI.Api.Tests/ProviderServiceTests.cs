@@ -23,36 +23,36 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ProviderServiceTests
 {
-    private static readonly string[] AArray = new[] { "a" };
-    private static readonly string[] BuiltinT1BuiltinT2Array = new[] { "builtin_t1", "builtin_t2" };
-    private static readonly string[] C1Array = new[] { "c1" };
-    private static readonly double[] ConstantArray = new[] { 0.7, 0.5, 0.35 };
-    private static readonly double[] ConstantArray2 = new[] { 0.7, 0.5 };
-    private static readonly int[] ConstantArray3 = new[] { 1, 2 };
-    private static readonly string[] DataChoicesDeltaContDataDoneArray = new[] { "data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}", "data: [DONE]", };
-    private static readonly string[] Dsml0Dsml1Dsml2Array = new[] { "dsml_0", "dsml_1", "dsml_2" };
-    private static readonly string[] F1F2F3Array = new[] { "f1", "f2", "f3" };
-    private static readonly string[] G1Array = new[] { "g1" };
-    private static readonly string[] Gpt1Gpt2Array = new[] { "gpt-1", "gpt-2" };
-    private static readonly string[] HmmArray = new[] { "hmm" };
-    private static readonly string[] HmmArray2 = new[] { "hmm " };
-    private static readonly string[] M1Array = new[] { "m1" };
-    private static readonly string[] OiArray = new[] { "oi" };
-    private static readonly string[] OkArray = new[] { "ok" };
-    private static readonly string[] OkS1OkS2MutM1OkS3Array = new[] { "ok-s1", "ok-s2", "mut-m1", "ok-s3", "ok-s4" };
-    private static readonly string[] OkT1OkT2OkT3Array = new[] { "ok-t1", "ok-t2", "ok-t3" };
-    private static readonly string[] OlMundoArray = new[] { "Olá, ", "mundo!" };
-    private static readonly string[] ParteRestoArray = new[] { "parte", " resto" };
-    private static readonly string[] PensandoArray = new[] { "pensando " };
-    private static readonly string[] PensandoMaisDetalheArray = new[] { "pensando ", "mais ", "detalhe " };
-    private static readonly string[] RespArray = new[] { "resp" };
-    private static readonly string[] RespostaArray = new[] { "resposta" };
-    private static readonly string[] ServererrorArray = new[] { "ServerError" };
-    private static readonly string[] ToolAToolBArray = new[] { "tool_a", "tool_b" };
-    private static readonly string[] UserAssistantUserArray = new[] { "user", "assistant", "user" };
-    private static readonly string[] UserModelUserArray = new[] { "user", "model", "user" };
-    private static readonly string[] VouChamarArray = new[] { "vou chamar" };
-    private static readonly string[] VouVerArray = new[] { "vou", " ver" };
+    private static readonly string[] AArray = [ "a" ];
+    private static readonly string[] BuiltinT1BuiltinT2Array = [ "builtin_t1", "builtin_t2" ];
+    private static readonly string[] C1Array = [ "c1" ];
+    private static readonly double[] ConstantArray = [ 0.7, 0.5, 0.35 ];
+    private static readonly double[] ConstantArray2 = [ 0.7, 0.5 ];
+    private static readonly int[] ConstantArray3 = [ 1, 2 ];
+    private static readonly string[] DataChoicesDeltaContDataDoneArray = [ "data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}", "data: [DONE]", ];
+    private static readonly string[] Dsml0Dsml1Dsml2Array = [ "dsml_0", "dsml_1", "dsml_2" ];
+    private static readonly string[] F1F2F3Array = [ "f1", "f2", "f3" ];
+    private static readonly string[] G1Array = [ "g1" ];
+    private static readonly string[] Gpt1Gpt2Array = [ "gpt-1", "gpt-2" ];
+    private static readonly string[] HmmArray = [ "hmm" ];
+    private static readonly string[] HmmArray2 = [ "hmm " ];
+    private static readonly string[] M1Array = [ "m1" ];
+    private static readonly string[] OiArray = [ "oi" ];
+    private static readonly string[] OkArray = [ "ok" ];
+    private static readonly string[] OkS1OkS2MutM1OkS3Array = [ "ok-s1", "ok-s2", "mut-m1", "ok-s3", "ok-s4" ];
+    private static readonly string[] OkT1OkT2OkT3Array = [ "ok-t1", "ok-t2", "ok-t3" ];
+    private static readonly string[] OlMundoArray = [ "Olá, ", "mundo!" ];
+    private static readonly string[] ParteRestoArray = [ "parte", " resto" ];
+    private static readonly string[] PensandoArray = [ "pensando " ];
+    private static readonly string[] PensandoMaisDetalheArray = [ "pensando ", "mais ", "detalhe " ];
+    private static readonly string[] RespArray = [ "resp" ];
+    private static readonly string[] RespostaArray = [ "resposta" ];
+    private static readonly string[] ServererrorArray = [ "ServerError" ];
+    private static readonly string[] ToolAToolBArray = [ "tool_a", "tool_b" ];
+    private static readonly string[] UserAssistantUserArray = [ "user", "assistant", "user" ];
+    private static readonly string[] UserModelUserArray = [ "user", "model", "user" ];
+    private static readonly string[] VouChamarArray = [ "vou chamar" ];
+    private static readonly string[] VouVerArray = [ "vou", " ver" ];
 
     private string _dbPath = null!;
     private AppDbContext _db = null!;
@@ -2740,7 +2740,7 @@ public class ProviderServiceTests
     private const string OverflowBody =
         "{\"error\":{\"message\":\"context_length_exceeded: this model's "
         + "maximum context length is 8192 tokens — reduce the length.\"}}";
-    private static readonly string[] Expected = new[] { "m1", "m2" };
+    private static readonly string[] Expected = [ "m1", "m2" ];
 
     [Test]
     public void RetryPolicy_Decide_ScheduleExataEClassificacao()

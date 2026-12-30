@@ -28,10 +28,10 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class RunRecoveryTests
 {
-    private static readonly string[] C1Array = new[] { "c1" };
-    private static readonly string[] C1C1Array = new[] { "c1", "c1" };
-    private static readonly string[] C1C2C3Array = new[] { "c1", "c2", "c3" };
-    private static readonly string[] XArray = new[] { "x" };
+    private static readonly string[] C1Array = [ "c1" ];
+    private static readonly string[] C1C1Array = [ "c1", "c1" ];
+    private static readonly string[] C1C2C3Array = [ "c1", "c2", "c3" ];
+    private static readonly string[] XArray = [ "x" ];
 
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;

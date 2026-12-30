@@ -20,12 +20,12 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class SkillsAllowedToolsTests
 {
-    private static readonly string[] FileReadArray = new[] { "file_read" };
-    private static readonly string[] FileReadFileWriteArray = new[] { "file_read", "file_write" };
+    private static readonly string[] FileReadArray = [ "file_read" ];
+    private static readonly string[] FileReadFileWriteArray = [ "file_read", "file_write" ];
 
     private AppDbContext _db = null!;
     private string _dir = null!;
-    private static readonly string[] Expected = new[] { "file_read", "shell_exec" };
+    private static readonly string[] Expected = [ "file_read", "shell_exec" ];
 
     [SetUp]
     public void SetUp()

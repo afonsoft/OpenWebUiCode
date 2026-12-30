@@ -18,9 +18,9 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture, IsolateEnvironment]
 public class ImportServicesTests
 {
-    private static readonly string[] AlfaSkillArray = new[] { "alfa-skill" };
-    private static readonly string[] AlfaSkillDeployArray = new[] { "alfa-skill", "deploy" };
-    private static readonly string[] WebLocalComHeadersArray = new[] { "web", "local", "com-headers" };
+    private static readonly string[] AlfaSkillArray = [ "alfa-skill" ];
+    private static readonly string[] AlfaSkillDeployArray = [ "alfa-skill", "deploy" ];
+    private static readonly string[] WebLocalComHeadersArray = [ "web", "local", "com-headers" ];
 
     private string _dbPath = null!;
     private AppDbContext _db = null!;
@@ -66,7 +66,7 @@ public class ImportServicesTests
         + "allowed-tools: [file_read, shell_exec]\n---\n# Alfa\nconteúdo";
 
     private const string SkillBeta = "# Beta sem frontmatter";
-    private static readonly string[] Expected = new[] { "alfa-skill", "beta" };
+    private static readonly string[] Expected = [ "alfa-skill", "beta" ];
 
     private void EnqueueRepoInfo(StubHttpHandler http, string branch = "main") =>
         http.Enqueue(HttpStatusCode.OK, $"{{\"default_branch\":\"{branch}\"}}");

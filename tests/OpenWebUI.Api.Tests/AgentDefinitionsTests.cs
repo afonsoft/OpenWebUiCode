@@ -26,12 +26,12 @@ namespace OpenWebUI.Api.Tests;
 [NonParallelizable] // muta AgentDefinitionService.HomeResolver (estático)
 public class AgentDefinitionsTests
 {
-    private static readonly string[] ConstantArray = new[] { "*" };
-    private static readonly string[] FileReadArray = new[] { "file_read" };
-    private static readonly string[] FileReadFileGrepFileGlobArray = new[] { "file_read", "file_grep", "file_glob" };
-    private static readonly string[] ResearcherArray = new[] { "researcher" };
-    private static readonly string[] ReviewCorrectnessReviewSecurityReviewPerArray = new[] { "review-correctness", "review-security", "review-performance", "review-maintainability", };
-    private static readonly string[] RevisaoArray = new[] { "revisao" };
+    private static readonly string[] ConstantArray = [ "*" ];
+    private static readonly string[] FileReadArray = [ "file_read" ];
+    private static readonly string[] FileReadFileGrepFileGlobArray = [ "file_read", "file_grep", "file_glob" ];
+    private static readonly string[] ResearcherArray = [ "researcher" ];
+    private static readonly string[] ReviewCorrectnessReviewSecurityReviewPerArray = [ "review-correctness", "review-security", "review-performance", "review-maintainability", ];
+    private static readonly string[] RevisaoArray = [ "revisao" ];
 
     private static readonly JsonSerializerOptions CachedJsonSerializerOptions = new(JsonSerializerDefaults.Web);
     private string _root = null!;
@@ -117,7 +117,7 @@ public class AgentDefinitionsTests
 
     private string DataRoot => Path.Join(_root, "data");
 
-    private static readonly string[] Expected = new[] { "file_read", "file_grep" };
+    private static readonly string[] Expected = [ "file_read", "file_grep" ];
 
     private void WriteAgent(string layerDir, string fileName, string content)
     {

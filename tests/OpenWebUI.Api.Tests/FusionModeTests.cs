@@ -23,20 +23,20 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class FusionModeTests
 {
-    private static readonly string[] AArray = new[] { "a" };
-    private static readonly string[] ABCArray = new[] { "a", "B", "c" };
-    private static readonly string[] AutoClaudeOpusOpenaiGpt5OllamaQwen38BArray = new[] { "auto/claude-opus", "openai/gpt-5", "ollama:qwen3:8b" };
-    private static readonly string[] AutoGlmAutoKimiArray = new[] { "auto/glm", "auto/kimi" };
-    private static readonly string[] AutoGlmAutoKimiAutoOpusArray = new[] { "auto/glm", "auto/kimi", "auto/opus" };
-    private static readonly string[] BArray = new[] { "b" };
-    private static readonly int[] ConstantArray = new[] { 3, 0, 1, 0 };
-    private static readonly string[] L1L2S1S2Array = new[] { "L1", "L2", "S1", "S2" };
-    private static readonly string[] M1M2Array = new[] { "m1", "m2" };
+    private static readonly string[] AArray = [ "a" ];
+    private static readonly string[] AbcArray = [ "a", "B", "c" ];
+    private static readonly string[] AutoClaudeOpusOpenaiGpt5OllamaQwen38BArray = [ "auto/claude-opus", "openai/gpt-5", "ollama:qwen3:8b" ];
+    private static readonly string[] AutoGlmAutoKimiArray = [ "auto/glm", "auto/kimi" ];
+    private static readonly string[] AutoGlmAutoKimiAutoOpusArray = [ "auto/glm", "auto/kimi", "auto/opus" ];
+    private static readonly string[] BArray = [ "b" ];
+    private static readonly int[] ConstantArray = [ 3, 0, 1, 0 ];
+    private static readonly string[] L1L2S1S2Array = [ "L1", "L2", "S1", "S2" ];
+    private static readonly string[] M1M2Array = [ "m1", "m2" ];
 
     private string _root = null!;
     private string _dbPath = null!;
     private ServiceProvider _provider = null!;
-    private static readonly string[] Expected = new[] { "auto/claude-opus", "auto/claude-sonnet" };
+    private static readonly string[] Expected = [ "auto/claude-opus", "auto/claude-sonnet" ];
 
     [SetUp]
     public void SetUp()
@@ -292,7 +292,7 @@ public class FusionModeTests
         {
             Assert.That(AdaptiveModelRef.TryParse(
                     "adaptive:a,B,b,c", out var pool), Is.True);
-            Assert.That(pool, Is.EqualTo(ABCArray));
+            Assert.That(pool, Is.EqualTo(AbcArray));
             Assert.That(AdaptiveModelRef.TryParse(
                 "adaptive:a,A", out _), Is.False);
         }

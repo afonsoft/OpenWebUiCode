@@ -14,15 +14,15 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public sealed class UserEditsInjectionTests
 {
-    private static readonly string[] ACsBCsCCsArray = new[] { "a.cs", "b.cs", "c.cs" };
-    private static readonly string[] EditadoPeloUsuarioCsArray = new[] { "editado-pelo-usuario.cs" };
-    private static readonly string[] NbIpynbArray = new[] { "nb.ipynb" };
-    private static readonly string[] NovoCsVelhoCsRenomeadoCsMortoCsArray = new[] { "novo.cs", "velho.cs", "renomeado.cs", "morto.cs" };
-    private static readonly string[] RealCsArray = new[] { "real.cs" };
-    private static readonly string[] SrcACsArray = new[] { "src/A.cs" };
+    private static readonly string[] ACsBCsCCsArray = [ "a.cs", "b.cs", "c.cs" ];
+    private static readonly string[] EditadoPeloUsuarioCsArray = [ "editado-pelo-usuario.cs" ];
+    private static readonly string[] NbIpynbArray = [ "nb.ipynb" ];
+    private static readonly string[] NovoCsVelhoCsRenomeadoCsMortoCsArray = [ "novo.cs", "velho.cs", "renomeado.cs", "morto.cs" ];
+    private static readonly string[] RealCsArray = [ "real.cs" ];
+    private static readonly string[] SrcACsArray = [ "src/A.cs" ];
 
     private string _dir = null!;
-    private static readonly string[] Expected = new[] { "src/App.cs" };
+    private static readonly string[] Expected = [ "src/App.cs" ];
 
     [SetUp]
     public void SetUp() =>
