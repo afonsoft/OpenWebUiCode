@@ -439,6 +439,23 @@ public class ScmLoopBuiltinToolTests
     }
 
     [Test]
+    public async Task ScmLoop_MergePr_SemConfirm_ERecusado()
+    {
+        var dir = await NewRepoAsync();
+        Git(dir, "remote", "add", "origin", "https://github.com/acme/repo.git");
+        await Tool().ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
+        await _config.SetAsync("Scm:AutoMerge", true, default);
+
+        var result = await Tool(new StubHttpHandler()).ExecuteAsync(
+            Args("""{"action":"merge_pr","number":7}"""), Ctx(dir), default);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Refused, Is.True);
+            Assert.That(result.Text, Does.Contain("confirm=true"));
+        }
+    }
+
+    [Test]
     public async Task ScmLoop_MergePr_SemNumero_BuscaDetalheAntesDoGate()
     {
         var dir = await NewRepoAsync();

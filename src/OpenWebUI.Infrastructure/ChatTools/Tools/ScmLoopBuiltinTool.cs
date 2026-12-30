@@ -674,15 +674,22 @@ public sealed class ScmLoopBuiltinTool(
     /// <summary>
     /// Mescla PR de forma assíncrona.
     /// </summary>
-    private async Task<ScmOutcome> MergePrAsync(string workdir, WorkspaceRepoBinding? binding, JsonElement args, string userId, CancellationToken ct)
+    private async Task<(string? Error, string Method)> ValidateMergeRequestAsync(JsonElement args, CancellationToken ct)
     {
         var enabled = await config.GetAsync<bool?>("Scm:AutoMerge", null, ct) == true
             || await config.GetAsync<bool?>("scm.auto_merge", null, ct) == true;
-        if (!enabled) return new ScmOutcome(false, Error: "merge autônomo desabilitado — configure Scm:AutoMerge/scm.auto_merge");
+        if (!enabled) return ("merge autônomo desabilitado — configure Scm:AutoMerge/scm.auto_merge", string.Empty);
         if (!args.TryGetProperty("confirm", out var c) || c.ValueKind != JsonValueKind.True)
-            return new ScmOutcome(false, Error: "merge_pr exige confirm=true");
+            return ("merge_pr exige confirm=true", string.Empty);
         var method = ReadString(args, "method") ?? "squash";
         if (method is not (MergeMethod or "squash" or RebaseMode)) throw new ArgumentException("method inválido.");
+        return (null, method);
+    }
+
+    private async Task<ScmOutcome> MergePrAsync(string workdir, WorkspaceRepoBinding? binding, JsonElement args, string userId, CancellationToken ct)
+    {
+        var (requestError, method) = await ValidateMergeRequestAsync(args, ct);
+        if (requestError is not null) return new ScmOutcome(false, Error: requestError);
         var resolved = await ResolvePrAsync(workdir, binding, args, userId, ct);
         if (resolved.Error is not null) return new ScmOutcome(false, Error: resolved.Error);
         var (owner, repo, pr, _) = resolved;
