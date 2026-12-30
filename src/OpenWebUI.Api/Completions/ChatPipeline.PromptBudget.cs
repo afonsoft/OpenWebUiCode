@@ -7,6 +7,10 @@ namespace OpenWebUI.Api.Completions;
 
 public static partial class ChatPipeline
 {
+    [LoggerMessage(Level = LogLevel.Debug,
+        Message = "Prompt contributor {Type} catalog fallback falhou — fallback omitido.")]
+    private static partial void LogCatalogFallbackFailed(ILogger logger, Exception exception, string type);
+
     /// <summary>
     /// SPEC-20261021-harness-seams RF-B1/B2: as seções do system prompt
     /// são produzidas por ISystemPromptContributor ordenados — mesma
@@ -162,9 +166,11 @@ public static partial class ChatPipeline
         catch (Exception ex) when (ex is not OperationCanceledException
             and not ModelVariantException)
         {
-            log?.LogDebug(ex,
-                "Prompt contributor {Type} catalog fallback falhou — fallback omitido.",
-                contributor.GetType().Name);
+            if (log is not null)
+            {
+                var typeName = contributor.GetType().Name;
+                LogCatalogFallbackFailed(log, ex, typeName);
+            }
             return [];
         }
     }
