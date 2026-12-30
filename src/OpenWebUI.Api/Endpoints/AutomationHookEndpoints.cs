@@ -518,6 +518,78 @@ public static class AutomationHookEndpoints
         return Results.Ok(deliveries);
     }
 
+    /// <summary>Despacha um disparo da pipeline pr-review: valida o evento,
+    /// faz o parse do payload, garante o binding leve do repo e enfileira a run.</summary>
+    private static async Task<IResult> FirePrReviewPipelineAsync(
+        HookFireDeps deps, AppDbContext db, AutomationHook hook, string raw,
+        string? deliveryKey, string? eventType, string? securityWarning,
+        string idempotencyKey, string? signingSecret, CancellationToken ct)
+    {
+        if (!string.Equals(eventType, PullRequestEventName, StringComparison.OrdinalIgnoreCase))
+        {
+            const string eventError = "pr-review exige header X-GitHub-Event: pull_request.";
+            await RecordDeliveryAsync(db, new DeliveryInfo(
+                hook, deliveryKey, eventType, DeliveryStatusRejected, null, eventError,
+                securityWarning, idempotencyKey), ct);
+            return Results.UnprocessableEntity(new { detail = eventError });
+        }
+        var parsed = ParsePullRequestReview(raw, hook, signingSecret);
+        if (parsed.Status is DeliveryStatusFiltered)
+        {
+            await RecordDeliveryAsync(db, new DeliveryInfo(
+                hook, deliveryKey, eventType, DeliveryStatusFiltered, null, parsed.Error,
+                securityWarning, idempotencyKey, parsed.MetadataJson), ct);
+            return Results.Ok(new { status = DeliveryStatusFiltered, reason = parsed.Error });
+        }
+        if (parsed.Status is DeliveryStatusRejected || parsed.Meta is null)
+        {
+            await RecordDeliveryAsync(db, new DeliveryInfo(
+                hook, deliveryKey, eventType, DeliveryStatusRejected, null, parsed.Error,
+                securityWarning, idempotencyKey, parsed.MetadataJson), ct);
+            return Results.UnprocessableEntity(new { detail = parsed.Error });
+        }
+        var (_, lightBindError) = await deps.Repos.EnsureLightChatBindingAsync(
+            hook.UserId, hook.ChatId, hook.RepoSlug!, parsed.Meta.BaseRef, ct);
+        if (lightBindError is not null)
+        {
+            await RecordDeliveryAsync(db, new DeliveryInfo(
+                hook, deliveryKey, eventType, DeliveryStatusFailed, null, $"repo: {lightBindError}",
+                securityWarning, idempotencyKey, parsed.MetadataJson), ct);
+            return Results.UnprocessableEntity(new { detail = $"repo: {lightBindError}" });
+        }
+        return await EnqueueHookRunAsync(
+            deps, db,
+            new HookRunRequest(hook, BuildPrReviewPrompt(parsed.Meta, hook, signingSecret), hook.ModelId!,
+                deliveryKey, eventType, securityWarning, idempotencyKey,
+                parsed.MetadataJson),
+            ct);
+    }
+
+    /// <summary>Resolve o tipo de evento e a chave de entrega a partir dos
+    /// headers específicos do provider, com fallback para os headers genéricos.</summary>
+    private static (string? EventType, string? DeliveryKey) ResolveEventHeaders(
+        string provider, bool isGithub, HttpRequest request)
+    {
+        var eventType = OrNull(isGithub
+            ? request.Headers["X-GitHub-Event"].ToString()
+            : provider switch
+            {
+                "linear" => request.Headers["Linear-Event"].ToString(),
+                _ => request.Headers["X-Event-Type"].ToString(),
+            });
+        var deliveryKey = OrNull(isGithub
+            ? request.Headers["X-GitHub-Delivery"].ToString()
+            : provider switch
+            {
+                "jira" => request.Headers["X-Atlassian-Webhook-Identifier"].ToString(),
+                "linear" => request.Headers["Linear-Delivery"].ToString(),
+                _ => request.Headers["X-Delivery-Id"].ToString(),
+            })
+            ?? OrNull(request.Headers["X-GitHub-Delivery"].ToString())
+            ?? OrNull(request.Headers["X-Atlassian-WebhookIdentifier"].ToString());
+        return (eventType, deliveryKey);
+    }
+
     /// <summary>
     /// Disparo de webhook v2 (SPEC-20261021-harness-seams RF-D1/D2):
     /// verificação HMAC-SHA256 quando <c>Secret</c> configurado, filtro de
@@ -568,23 +640,7 @@ public static class AutomationHookEndpoints
 
         var isGithub = provider is "github";
         var isExternal = ExternalWebhookProviderService.IsExternalProvider(provider);
-        var eventType = OrNull(isGithub
-            ? http.Request.Headers["X-GitHub-Event"].ToString()
-            : provider switch
-            {
-                "linear" => http.Request.Headers["Linear-Event"].ToString(),
-                _ => http.Request.Headers["X-Event-Type"].ToString(),
-            });
-        var deliveryKey = OrNull(isGithub
-            ? http.Request.Headers["X-GitHub-Delivery"].ToString()
-            : provider switch
-            {
-                "jira" => http.Request.Headers["X-Atlassian-Webhook-Identifier"].ToString(),
-                "linear" => http.Request.Headers["Linear-Delivery"].ToString(),
-                _ => http.Request.Headers["X-Delivery-Id"].ToString(),
-            })
-            ?? OrNull(http.Request.Headers["X-GitHub-Delivery"].ToString())
-            ?? OrNull(http.Request.Headers["X-Atlassian-WebhookIdentifier"].ToString());
+        var (eventType, deliveryKey) = ResolveEventHeaders(provider, isGithub, http.Request);
 
         // Assinatura: hook com secret exige X-Hub-Signature-256 válida;
         // sem secret aceita (legado) com warning de auditoria. Toda dedup
@@ -657,44 +713,9 @@ public static class AutomationHookEndpoints
 
         if (string.Equals(hook.Pipeline, PrReviewPipelineName, StringComparison.OrdinalIgnoreCase))
         {
-            if (!string.Equals(eventType, PullRequestEventName, StringComparison.OrdinalIgnoreCase))
-            {
-                const string eventError = "pr-review exige header X-GitHub-Event: pull_request.";
-                await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, DeliveryStatusRejected, null, eventError,
-                    securityWarning, idempotencyKey), ct);
-                return Results.UnprocessableEntity(new { detail = eventError });
-            }
-            var parsed = ParsePullRequestReview(raw, hook, signingSecret);
-            if (parsed.Status is DeliveryStatusFiltered)
-            {
-                await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, DeliveryStatusFiltered, null, parsed.Error,
-                    securityWarning, idempotencyKey, parsed.MetadataJson), ct);
-                return Results.Ok(new { status = DeliveryStatusFiltered, reason = parsed.Error });
-            }
-            if (parsed.Status is DeliveryStatusRejected || parsed.Meta is null)
-            {
-                await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, DeliveryStatusRejected, null, parsed.Error,
-                    securityWarning, idempotencyKey, parsed.MetadataJson), ct);
-                return Results.UnprocessableEntity(new { detail = parsed.Error });
-            }
-            var (_, lightBindError) = await deps.Repos.EnsureLightChatBindingAsync(
-                hook.UserId, hook.ChatId, hook.RepoSlug!, parsed.Meta.BaseRef, ct);
-            if (lightBindError is not null)
-            {
-                await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, DeliveryStatusFailed, null, $"repo: {lightBindError}",
-                    securityWarning, idempotencyKey, parsed.MetadataJson), ct);
-                return Results.UnprocessableEntity(new { detail = $"repo: {lightBindError}" });
-            }
-            return await EnqueueHookRunAsync(
-                deps, db,
-                new HookRunRequest(hook, BuildPrReviewPrompt(parsed.Meta, hook, signingSecret), hook.ModelId!,
-                    deliveryKey, eventType, securityWarning, idempotencyKey,
-                    parsed.MetadataJson),
-                ct);
+            return await FirePrReviewPipelineAsync(
+                deps, db, hook, raw, deliveryKey, eventType,
+                securityWarning, idempotencyKey, signingSecret, ct);
         }
 
         // Prompt: template {{path}} sobre o payload, ou o parse legado.

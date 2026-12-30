@@ -361,6 +361,34 @@ public class AutomationHookV2Tests
     }
 
     [Test]
+    public async Task Webhook_Generic_HeadersDeEventoEDelivery_Dedup()
+    {
+        var auth = await SignUpAsync("Gx", $"gx-{Guid.NewGuid():N}@hooks.local");
+        UseToken(auth.Token);
+        var chat = await CriarChatAsync("Chat gx", ["llama3"]);
+        var hook = await CreateHookAsync(new AutomationHookCreateRequest(
+            "generic headers", chat.Id));
+
+        var body = """{"prompt":"vai"}""";
+        var first = await FireRawAsync(hook.Url, body,
+            [("X-Event-Type", "deploy"), ("X-Delivery-Id", "gx-1")]);
+        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await first.Content.ReadAsStringAsync());
+        var fired1 = (await first.Content
+            .ReadFromJsonAsync<AutomationHookFireResponse>())!;
+
+        var second = await FireRawAsync(hook.Url, body,
+            [("X-Event-Type", "deploy"), ("X-Delivery-Id", "gx-1")]);
+        var fired2 = (await second.Content
+            .ReadFromJsonAsync<AutomationHookFireResponse>())!;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(fired2.Status, Is.EqualTo("duplicate"));
+            Assert.That(fired2.RunId, Is.EqualTo(fired1.RunId));
+        }
+    }
+
+    [Test]
     public async Task Webhook_Template_Resolve_Payload_E_CampoAusente_422()
     {
         var auth = await SignUpAsync("T", "t@hooks.local");
