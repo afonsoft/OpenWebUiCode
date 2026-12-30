@@ -112,7 +112,7 @@ public sealed class ReadRichBuiltinToolsTests
         var r = await new ReadSqliteBuiltinTool().ExecuteAsync(
             Args("""{"path":"d.db","query":"SELECT id, name FROM t1 ORDER BY id"}"""),
             _ctx, default);
-        var meta = System.Text.Json.JsonSerializer.SerializeToElement(r.Result);
+        var meta = JsonSerializer.SerializeToElement(r.Result);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("alpha"));
