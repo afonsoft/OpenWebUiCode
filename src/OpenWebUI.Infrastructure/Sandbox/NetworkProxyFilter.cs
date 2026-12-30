@@ -116,36 +116,44 @@ public sealed class SandboxProxyServer : IAsyncDisposable
     /// <summary>
     /// Processa a solicitação recebida de forma assíncrona.
     /// </summary>
+    private async Task<byte[]?> ReadHeaderAsync(NetworkStream stream)
+    {
+        var header = new List<byte>();
+        var buf = new byte[1];
+        try
+        {
+            // Lê até \r\n\r\n.
+            while (header.Count < 64 * 1024)
+            {
+                var n = await stream.ReadAsync(buf.AsMemory(), _stop.Token);
+                if (n <= 0) { return null; }
+                header.Add(buf[0]);
+                var count = header.Count;
+                if (count >= 4
+                    && header[count - 4] == (byte)'\r'
+                    && header[count - 3] == (byte)'\n'
+                    && header[count - 2] == (byte)'\r'
+                    && header[count - 1] == (byte)'\n')
+                {
+                    break;
+                }
+            }
+        }
+        catch (IOException) { return null; }
+        catch (SocketException) { return null; }
+
+        return header.ToArray();
+    }
+
     private async Task HandleAsync(TcpClient client)
     {
         using (client)
         {
             var stream = client.GetStream();
-            var header = new List<byte>();
-            var buf = new byte[1];
-            try
-            {
-                // Lê até \r\n\r\n.
-                while (header.Count < 64 * 1024)
-                {
-                    var n = await stream.ReadAsync(buf.AsMemory(), _stop.Token);
-                    if (n <= 0) { return; }
-                    header.Add(buf[0]);
-                    var count = header.Count;
-                    if (count >= 4
-                        && header[count - 4] == (byte)'\r'
-                        && header[count - 3] == (byte)'\n'
-                        && header[count - 2] == (byte)'\r'
-                        && header[count - 1] == (byte)'\n')
-                    {
-                        break;
-                    }
-                }
-            }
-            catch (IOException) { return; }
-            catch (SocketException) { return; }
+            var header = await ReadHeaderAsync(stream);
+            if (header is null) { return; }
 
-            var request = Encoding.ASCII.GetString(header.ToArray());
+            var request = Encoding.ASCII.GetString(header);
             var first = request.Split("\r\n", 2)[0];
             var parts = first.Split(' ');
             if (parts.Length < 2)
