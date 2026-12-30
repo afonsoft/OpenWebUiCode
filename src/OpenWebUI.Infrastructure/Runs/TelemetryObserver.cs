@@ -45,9 +45,9 @@ public sealed partial class TelemetryObserver(ILogger<TelemetryObserver> logger)
                     if (TryGet(e.PayloadJson, "callId", out var doneId)
                         && _toolStartedAt.Remove(doneId!, out var startedAt))
                     {
-                        LogToolLatency(
-                            logger, e.RunId, doneId!,
-                            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - startedAt);
+                        var latencyMs =
+                            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - startedAt;
+                        LogToolLatency(logger, e.RunId, doneId!, latencyMs);
                     }
                     break;
                 case "run.completed" or "run.failed" or "run.stopped":

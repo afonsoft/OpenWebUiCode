@@ -369,10 +369,11 @@ public static partial class WorkspaceFileEndpoints
 
         var etag = ETagOf(full, new FileInfo(full).Length);
         var lastModified = File.GetLastWriteTimeUtc(full);
+        var rel = WorkspaceFiles.RelativeOf(workdir, full);
         LogWorkspaceFileWrite(
-            deps.Logger, uid, WorkspaceFiles.RelativeOf(workdir, full), content.Length);
+            deps.Logger, uid, rel, content.Length);
         return Results.Ok(new WorkspaceFileWriteResponse(
-            true, WorkspaceFiles.RelativeOf(workdir, full), etag, lastModified));
+            true, rel, etag, lastModified));
     }
 
     // ---------- POST /mkdir ----------
@@ -403,9 +404,9 @@ public static partial class WorkspaceFileEndpoints
         }
 
         Directory.CreateDirectory(full);
-        LogWorkspaceFileMkdir(
-            logger, uid, WorkspaceFiles.RelativeOf(workdir, full));
-        return Results.Ok(new { ok = true, path = WorkspaceFiles.RelativeOf(workdir, full) });
+        var rel = WorkspaceFiles.RelativeOf(workdir, full);
+        LogWorkspaceFileMkdir(logger, uid, rel);
+        return Results.Ok(new { ok = true, path = rel });
     }
 
     // ---------- POST /rename ----------
@@ -445,10 +446,10 @@ public static partial class WorkspaceFileEndpoints
             Directory.Move(from!, to!);
         }
 
-        LogWorkspaceFileRename(
-            logger, uid, WorkspaceFiles.RelativeOf(workdir, from!),
-            WorkspaceFiles.RelativeOf(workdir, to!));
-        return Results.Ok(new { ok = true, path = WorkspaceFiles.RelativeOf(workdir, to!) });
+        var relFrom = WorkspaceFiles.RelativeOf(workdir, from!);
+        var relTo = WorkspaceFiles.RelativeOf(workdir, to!);
+        LogWorkspaceFileRename(logger, uid, relFrom, relTo);
+        return Results.Ok(new { ok = true, path = relTo });
     }
 
     /// <summary>Resolve e valida origem/destino do rename — jail, raiz,
@@ -537,9 +538,9 @@ public static partial class WorkspaceFileEndpoints
             return Results.Conflict(new { ok = false, error = "Não foi possível remover." });
         }
 
-        LogWorkspaceFileDelete(
-            logger, uid, WorkspaceFiles.RelativeOf(workdir, full));
-        return Results.Ok(new { ok = true, path = WorkspaceFiles.RelativeOf(workdir, full) });
+        var rel = WorkspaceFiles.RelativeOf(workdir, full);
+        LogWorkspaceFileDelete(logger, uid, rel);
+        return Results.Ok(new { ok = true, path = rel });
     }
 
     /// <summary>True quando <paramref name="full"/> é a própria raiz do workdir.</summary>
