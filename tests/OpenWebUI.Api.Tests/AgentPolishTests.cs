@@ -1523,7 +1523,7 @@ public class AgentPolishTests
     public async Task NativeCompactor_EnviaContextManagementEDevolveTexto()
     {
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         await config.SetAsync("connections",
             new ConnectionsConfig(["http://ollama.test"], [], []));
