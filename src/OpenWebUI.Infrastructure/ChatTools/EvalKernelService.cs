@@ -612,6 +612,8 @@ public sealed class EvalKernelService : IDisposable
         [ExcludeFromCodeCoverage(Justification = "Baixo nível dependente de corrida/OS; comportamento externo coberto pelos testes de timeout/cancelamento.")]
         private static void KillRecordedTree(Process root)
         {
+            const string childKillOperation = "child-kill";
+
             var pids = OperatingSystem.IsLinux()
                 ? TreePids(root.Id)
                 : [];
@@ -635,10 +637,10 @@ public sealed class EvalKernelService : IDisposable
                         child.Kill();
                     }
                 }
-                catch (ArgumentException ex) { EvalKernelCleanupDiagnostics.Record("child-kill", ex); }
-                catch (InvalidOperationException ex) { EvalKernelCleanupDiagnostics.Record("child-kill", ex); }
-                catch (System.ComponentModel.Win32Exception ex) { EvalKernelCleanupDiagnostics.Record("child-kill", ex); }
-                catch (NotSupportedException ex) { EvalKernelCleanupDiagnostics.Record("child-kill", ex); }
+                catch (ArgumentException ex) { EvalKernelCleanupDiagnostics.Record(childKillOperation, ex); }
+                catch (InvalidOperationException ex) { EvalKernelCleanupDiagnostics.Record(childKillOperation, ex); }
+                catch (System.ComponentModel.Win32Exception ex) { EvalKernelCleanupDiagnostics.Record(childKillOperation, ex); }
+                catch (NotSupportedException ex) { EvalKernelCleanupDiagnostics.Record(childKillOperation, ex); }
             }
         }
 
