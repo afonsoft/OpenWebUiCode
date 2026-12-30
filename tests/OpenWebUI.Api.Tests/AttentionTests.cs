@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Application.Interfaces;
@@ -131,8 +132,8 @@ public class AttentionTests
         using var db = NewDb();
         await SeedChatAsync(db, "u-obs", "chat-obs", "Chat Obs");
 
-        var observer = new AttentionObserver(
-            Scopes(), NullLogger<AttentionObserver>.Instance);
+        var logger = new ListLogger<AttentionObserver>();
+        var observer = new AttentionObserver(Scopes(), logger);
 
         await observer.OnRunEventAsync(
             new AgentRunEvent("r-ok", "chat-obs", "u-obs",
@@ -159,6 +160,10 @@ public class AttentionTests
                 Is.EqualTo("Chat Obs"));
             Assert.That(items.Single(i => i.Key == "run:r-ok").ChatId,
                 Is.EqualTo("chat-obs"));
+            Assert.That(logger.Messages.Count(m => m.Contains("attention run_completed")),
+                Is.EqualTo(1));
+            Assert.That(logger.Messages.Count(m => m.Contains("attention run_failed")),
+                Is.EqualTo(1));
         }
     }
 
@@ -304,4 +309,18 @@ public class AttentionTests
     private void UseToken(string token) =>
         _client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", token);
+    private sealed class ListLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
+    }
+
 }

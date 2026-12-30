@@ -14,7 +14,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// <see cref="Instinct.Body"/> em tool call; tudo vira texto marcado
 /// "not policy" no prompt.
 /// </summary>
-public sealed class InstinctService(
+public sealed partial class InstinctService(
     AppDbContext db,
     ConfigService config,
     UserConfigOverlayService overlay,
@@ -413,11 +413,15 @@ public sealed class InstinctService(
         {
             db.Instincts.RemoveRange(overflow);
             await db.SaveChangesAsync(ct);
-            logger.LogDebug(
-                "instincts: podou {Count} instincts excedentes de {UserId}",
-                overflow.Count, userId);
+            LogInstinctsPruned(logger, overflow.Count, userId);
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "instincts: podou {Count} instincts excedentes de {UserId}")]
+    private static partial void LogInstinctsPruned(
+        ILogger logger, int count, string userId);
 
     /// <summary>Normaliza trigger para dedup: minúsculas, whitespace
     /// colapsado, pontuação das bordas removida.</summary>
