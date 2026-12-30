@@ -1285,9 +1285,8 @@ public partial class ProviderService(
         }
         if (dsmlCalls.Count > 0)
         {
-            LogDsmlBufferedExtraction(
-                logger, dsmlCalls.Count,
-                string.Join(", ", dsmlCalls.Select(c => c.Name).Distinct()));
+            var names = string.Join(", ", dsmlCalls.Select(c => c.Name).Distinct());
+            LogDsmlBufferedExtraction(logger, dsmlCalls.Count, names);
         }
         return (content, rawReasoning, dsmlCalls);
     }
@@ -1759,10 +1758,9 @@ public partial class ProviderService(
         calls.AddRange(dsmlReasoning.Calls);
         if (dsmlContent.Calls.Count + dsmlReasoning.Calls.Count is > 0 and var dsmlCount)
         {
-            LogDsmlStreamExtraction(
-                logger, dsmlCount,
-                string.Join(", ", dsmlContent.Calls.Concat(dsmlReasoning.Calls)
-                    .Select(c => c.Name).Distinct()));
+            var names = string.Join(", ", dsmlContent.Calls.Concat(dsmlReasoning.Calls)
+                .Select(c => c.Name).Distinct());
+            LogDsmlStreamExtraction(logger, dsmlCount, names);
         }
 
         // Observabilidade do round: o trace por-chunk é opt-in; o "round
@@ -5312,10 +5310,13 @@ public partial class ProviderService(
             Str(ParamToJsonNode(raw)), profile, exactOnly);
         if (decision.Status != ReasoningEffortDecisionStatus.Exact)
         {
+            var status = decision.Status.ToString().ToLowerInvariant();
+            var requested = decision.Requested.HasValue
+                ? ReasoningEffortPolicy.Canonical(decision.Requested.Value) : "invalid";
+            var canonical = decision.CanonicalValue ?? "omitted";
             LogReasoningEffortDecision(
-                logger, decision.Status.ToString().ToLowerInvariant(), provider, baseModel,
-                decision.Requested.HasValue ? ReasoningEffortPolicy.Canonical(decision.Requested.Value) : "invalid",
-                decision.CanonicalValue ?? "omitted", profile.CapabilitySource, decision.Reason);
+                logger, status, provider, baseModel,
+                requested, canonical, profile.CapabilitySource, decision.Reason);
         }
 
         var normalized = new Dictionary<string, object>(request.Params);

@@ -1924,7 +1924,8 @@ public class ProviderServiceTests
         {
             Assert.That(result.ToolCalls.Single().Name, Is.EqualTo("r"));
             Assert.That(result.Reasoning, Is.EqualTo("pe"));
-            Assert.That(result.Content, Is.EqualTo("oi"));
+            Assert.That(result.Content, Is.EqualTo("oi"),
+                "markup DSML deve sair do texto persistido");
         }
     }
 
