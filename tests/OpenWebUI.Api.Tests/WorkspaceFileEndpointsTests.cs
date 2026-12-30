@@ -347,8 +347,10 @@ public class WorkspaceFileEndpointsTests
         Assert.That(rn.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(File.Exists(Path.Join(w, "novo/movido.txt")), Is.True);
-            Assert.That(File.Exists(Path.Join(w, "orig.txt")), Is.False);
+            Assert.That(File.Exists(Path.Join(w, "novo/movido.txt")), Is.True,
+                "rename deve mover o arquivo para o destino");
+            Assert.That(File.Exists(Path.Join(w, "orig.txt")), Is.False,
+                "rename deve remover o arquivo de origem");
         }
 
         // rename para destino existente → 409

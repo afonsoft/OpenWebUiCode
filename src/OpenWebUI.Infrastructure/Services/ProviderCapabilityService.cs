@@ -229,7 +229,8 @@ public partial class ProviderCapabilityService(
 
         if (report.Count > 0)
         {
-            LogCapabilitiesApplied(logger, url, string.Join(", ", report));
+            var applied = string.Join(", ", report);
+            LogCapabilitiesApplied(logger, url, applied);
         }
     }
 
