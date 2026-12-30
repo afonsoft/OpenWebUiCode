@@ -75,8 +75,7 @@ public class LspFramingTests
     [Test]
     public void ParseContentLength_IgnoraLinhasInvalidasEUsaUltimoValido()
     {
-        var header = Encoding.ASCII.GetBytes(
-            "Content-Length: invalido\r\nContent-Length: 12\r\nX-Test: 99\r\n\r\n");
+        var header = "Content-Length: invalido\r\nContent-Length: 12\r\nX-Test: 99\r\n\r\n"u8.ToArray();
 
         Assert.That(LspFraming.ParseContentLength(header), Is.EqualTo(12));
     }
