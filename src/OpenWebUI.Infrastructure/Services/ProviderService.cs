@@ -18,7 +18,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// Resolve conexões com provedores de IA (Ollama e APIs compatíveis com OpenAI),
 /// lista modelos e transmite completions no formato SSE da OpenAI.
 /// </summary>
-public class ProviderService(
+public partial class ProviderService(
     IHttpClientFactory httpClientFactory,
     ConfigService config,
     ILogger<ProviderService> logger,
@@ -96,6 +96,26 @@ public class ProviderService(
         cts.CancelAfter(RequestTimeout);
         return await client.SendAsync(request, option, cts.Token);
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "prompt_cache_mode_unknown legacy_url_heuristic model={Model} source={Source}")]
+    private static partial void LogPromptCacheModeUnknown(
+        ILogger logger, string model, string source);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "structured_output_negotiation provider={Provider} model={Model} mode={Mode} reason={Reason} source={Source}")]
+    private static partial void LogStructuredOutputNegotiation(
+        ILogger logger, string provider, string model, string mode,
+        string reason, string source);
+
+    [LoggerMessage(
+        Level = LogLevel.Debug,
+        Message = "reasoning_effort_decision status={Status} provider={Provider} model={Model} requested={Requested} effective={Effective} source={Source} reason={Reason}")]
+    private static partial void LogReasoningEffortDecision(
+        ILogger logger, string status, string provider, string model,
+        string requested, string effective, string source, string reason);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -2917,9 +2937,7 @@ public class ProviderService(
             connectionId: ProviderTypes.Anthropic);
         if (profile.PromptCache == PromptCacheMode.Unknown)
         {
-            logger.LogDebug(
-                "prompt_cache_mode_unknown legacy_url_heuristic model={Model} source={Source}",
-                baseModel, profile.CapabilitySource);
+            LogPromptCacheModeUnknown(logger, baseModel, profile.CapabilitySource);
         }
         return ModelExecutionProfileResolver.AllowsLocalCache(
             profile, legacyGatewayManaged);
@@ -5168,9 +5186,8 @@ public class ProviderService(
         if (decision.ExecutionMode is null
             || decision.ExecutionMode != profile.StructuredOutput)
         {
-            logger.LogDebug(
-                "structured_output_negotiation provider={Provider} model={Model} mode={Mode} reason={Reason} source={Source}",
-                provider, baseModel, decision.ProviderMode, decision.Reason,
+            LogStructuredOutputNegotiation(
+                logger, provider, baseModel, decision.ProviderMode, decision.Reason,
                 decision.CapabilitySource);
         }
         return decision;
@@ -5218,9 +5235,8 @@ public class ProviderService(
             Str(ParamToJsonNode(raw)), profile, exactOnly);
         if (decision.Status != ReasoningEffortDecisionStatus.Exact)
         {
-            logger.LogDebug(
-                "reasoning_effort_decision status={Status} provider={Provider} model={Model} requested={Requested} effective={Effective} source={Source} reason={Reason}",
-                decision.Status.ToString().ToLowerInvariant(), provider, baseModel,
+            LogReasoningEffortDecision(
+                logger, decision.Status.ToString().ToLowerInvariant(), provider, baseModel,
                 decision.Requested.HasValue ? ReasoningEffortPolicy.Canonical(decision.Requested.Value) : "invalid",
                 decision.CanonicalValue ?? "omitted", profile.CapabilitySource, decision.Reason);
         }
