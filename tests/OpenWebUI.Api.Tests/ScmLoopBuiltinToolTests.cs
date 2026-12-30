@@ -281,7 +281,7 @@ public class ScmLoopBuiltinToolTests
         var dir = await NewRepoAsync();
         var tool = Tool();
         await tool.ExecuteAsync(Args("""{"action":"prepare_branch"}"""), Ctx(dir), default);
-        File.WriteAllText(Path.Join(dir, ".env"), "TOKEN=secret");
+        await File.WriteAllTextAsync(Path.Join(dir, ".env"), "TOKEN=secret");
         var before = Git(dir, "rev-parse", "HEAD");
         var result = await tool.ExecuteAsync(
             Args("""{"action":"commit","message":"x","files":[".env"]}"""), Ctx(dir), default);
