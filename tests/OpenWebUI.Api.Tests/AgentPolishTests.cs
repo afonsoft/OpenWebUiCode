@@ -476,7 +476,7 @@ public class AgentPolishTests
     };
 
     private McpClientService NewMcpDb(AppDbContext db) =>
-        new(db, TestCache.Create());
+        new(db, TestCache.Create(), logger: NullLogger<McpClientService>.Instance);
 
     [Test]
     public async Task Mcp_Resources_MaterializamReadResource()
@@ -561,6 +561,9 @@ public class AgentPolishTests
             var mcp = NewMcpDb(db);
 
             var count = await mcp.RefreshToolsAsync(server, default);
+            var fresh = new McpClientService(
+                db, TestCache.Create(), logger: NullLogger<McpClientService>.Instance);
+            var listed = await fresh.ListResourceTemplatesAsync(server, default);
 
             var hasReadResource = db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource");
             var hasReadTemplate = db.Tools.Any(t => t.Url == $"mcp://{server.Id}/read_resource_template");
@@ -570,7 +573,34 @@ public class AgentPolishTests
                     "quatro tools reais + read_resource concreto permanecem disponíveis");
                 Assert.That(hasReadResource, Is.True);
                 Assert.That(hasReadTemplate, Is.False);
+                Assert.That(listed, Is.Empty);
             }
+        }
+    }
+
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_DiscoveryFalha_NaoExecutaRead()
+    {
+        using var failing = new FakeMcpServer { FailResourceTemplatesList = true };
+        failing.Start();
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        server.Url = failing.Url;
+        db.McpServers.Add(server);
+        await db.SaveChangesAsync();
+        var mcp = new McpClientService(
+            db, TestCache.Create(), logger: NullLogger<McpClientService>.Instance);
+        var readsBefore = failing.ResourcesReadRequests;
+
+        var text = await mcp.CallToolAsync(
+            server, "read_resource_template",
+            """{"template":"note-by-id","noteId":"1"}""", default);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(text, Does.Contain("resource template inválido"));
+            Assert.That(failing.ResourcesReadRequests, Is.EqualTo(readsBefore));
         }
     }
 
