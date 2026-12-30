@@ -455,6 +455,32 @@ public class BuiltinToolsTests
         }
     }
 
+    /// <summary>Covers validação cruzada dos parâmetros de shell extraída
+    /// para ParseShellParams: boolean inválido, session com caracteres
+    /// inválidos e session/reset exigindo persistent=true.</summary>
+    [Test]
+    public async Task ShellExec_ParametrosDeSessaoInvalidos_SaoRejeitadosComMensagemClara()
+    {
+        var tool = new ShellExecBuiltinTool(NewJobService());
+
+        var persistentInvalido = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo x\",\"persistent\":\"yes\"}"), Ctx(), default);
+        var sessionInvalida = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo x\",\"session\":\"com espaço!\"}"), Ctx(), default);
+        var sessionSemPersistent = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo x\",\"persistent\":false,\"session\":\"s1\"}"), Ctx(), default);
+        var backgroundComSession = await tool.ExecuteAsync(
+            Args("{\"command\":\"echo x\",\"background\":true,\"session\":\"s1\"}"), Ctx(), default);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(persistentInvalido.Text, Does.Contain("'persistent' inválido"));
+            Assert.That(sessionInvalida.Text, Does.Contain("'session' inválido"));
+            Assert.That(sessionSemPersistent.Text, Does.Contain("exigem persistent=true"));
+            Assert.That(backgroundComSession.Text, Does.Contain("não se aplicam a background"));
+        }
+    }
+
     [Test]
     public async Task ShellExec_ComandoInexistenteSugereInstalarTool()
     {
