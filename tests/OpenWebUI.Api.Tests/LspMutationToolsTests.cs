@@ -311,6 +311,32 @@ public sealed class LspMutationToolsTests
     }
 
     [Test]
+    public async Task WorkspaceEdit_TrailingRenameParaPathSecreto_RejeitaSemEscrever()
+    {
+        Write("a.py", "old = 1\n");
+        var edit = JsonSerializer.SerializeToElement(new
+        {
+            changes = new Dictionary<string, object[]>
+            {
+                [LspClient.UriForPath(Path.Join(_workdir, "a.py"))] =
+                    [new { range = Range(0, 0, 0, 3), newText = "changed" }],
+            },
+        });
+        var trailing = new[]
+        {
+            new LspFileRenameOperation(
+                Path.Join(_workdir, "a.py"), Path.Join(_workdir, ".env")),
+        };
+
+        var ex = await Assert.ThrowsAsync<LspWorkspaceEditException>(() =>
+            LspWorkspaceEditApplier.ApplyAsync(
+                _workdir, edit, CancellationToken.None, trailing));
+
+        Assert.That(Read("a.py"), Is.EqualTo("old = 1\n"));
+        Assert.That(ex!.Message, Does.Contain(".env"));
+    }
+
+    [Test]
     public async Task WorkspaceEdit_Rf002_RangeInvalido_EValidadoAntesDeQualquerEscrita()
     {
         Write("a.py", "old = 1\n");
