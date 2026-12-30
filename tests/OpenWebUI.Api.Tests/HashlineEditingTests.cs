@@ -102,6 +102,27 @@ public sealed class HashlineEditingTests
         Assert.That(ReadText("a.txt"), Is.EqualTo("one\ninserted\nfour\ntwo\nthree\n"));
     }
 
+    /// <summary>Covers validação do terceiro passe: insert mirando
+    /// boundary dentro de intervalo mutado é rejeitado sem escrever.</summary>
+    [Test]
+    public async Task HashlineEdit_InsertDentroDeIntervaloMutado_RejeitaSemEscrever()
+    {
+        const string original = "one\ntwo\nthree\nfour\n";
+        Write("a.txt", original);
+        var read = await Read("a.txt", hashline: true);
+
+        var result = await HashlineEdit("a.txt", SnapshotOf(read)!, new object[]
+        {
+            new { op = "delete", start = 2, end = 3 },
+            new { op = "insert", before = 3, text = "intruso" },
+        });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Text, Does.Contain("dentro de intervalo mutado"));
+            Assert.That(ReadText("a.txt"), Is.EqualTo(original));
+        }
+    }
     [Test]
     public async Task HashlineEdit_BaseStale_Ac005RejeitaSemEscrever()
     {

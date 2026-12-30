@@ -282,29 +282,10 @@ public sealed class HashlineEditBuiltinTool(
         var insertions = new Dictionary<int, List<(int Order, string[] Lines)>>();
         var ranges = new List<(int Start, int End, int Order)>();
 
-        foreach (var op in operations)
+        if (ClassifyOperations(operations, original.Length, insertions, ranges)
+            is { } classifyError)
         {
-            switch (op.Op)
-            {
-                case InsertOperation:
-                {
-                    if (!TryBoundary(op, original.Length, out var boundary, out var error))
-                    {
-                        return (null, error);
-                    }
-                    AddInsertion(insertions, boundary, op.Order, HashlineSnapshot.LogicalLines(op.Text!));
-                    break;
-                }
-                case ReplaceOperation or DeleteOperation or MoveOperation:
-                {
-                    if (!ValidateRange(op, original.Length, out var error))
-                    {
-                        return (null, error);
-                    }
-                    ranges.Add((op.Start!.Value, op.End!.Value, op.Order));
-                    break;
-                }
-            }
+            return (null, classifyError);
         }
 
         var rangeError = FindRangeConflict(ranges);
@@ -313,51 +294,16 @@ public sealed class HashlineEditBuiltinTool(
             return (null, rangeError);
         }
 
-        foreach (var op in operations)
+        if (ApplyRangeOperations(operations, original, removed, insertions, ranges)
+            is { } applyError)
         {
-            if (op.Op is not (ReplaceOperation or DeleteOperation or MoveOperation))
-            {
-                continue;
-            }
-            var start = op.Start!.Value;
-            var end = op.End!.Value;
-            for (var line = start; line <= end; line++)
-            {
-                removed[line] = true;
-            }
-
-            if (op.Op == ReplaceOperation)
-            {
-                AddInsertion(insertions, start - 1, op.Order,
-                    HashlineSnapshot.LogicalLines(op.Text!));
-                continue;
-            }
-
-            if (op.Op == MoveOperation)
-            {
-                if (!TryBoundary(op, original.Length, out var boundary, out var error))
-                {
-                    return (null, error);
-                }
-                if (BoundaryInsideAnyRange(boundary, ranges))
-                {
-                    return (null, $"Operação {op.Order}: destino do move dentro de intervalo mutado.");
-                }
-                var block = original[(start - 1)..end];
-                AddInsertion(insertions, boundary, op.Order, block);
-            }
+            return (null, applyError);
         }
 
-        foreach (var op in operations.Where(o => o.Op is InsertOperation or MoveOperation))
+        if (ValidateInsertionBoundaries(operations, original.Length, ranges)
+            is { } boundaryError)
         {
-            if (!TryBoundary(op, original.Length, out var boundary, out _))
-            {
-                continue;
-            }
-            if (op.Op == InsertOperation && BoundaryInsideAnyRange(boundary, ranges))
-            {
-                return (null, $"Operação {op.Order}: destino do insert dentro de intervalo mutado.");
-            }
+            return (null, boundaryError);
         }
 
         var output = new List<string>(original.Length + operations.Count * 2);
@@ -382,6 +328,109 @@ public sealed class HashlineEditBuiltinTool(
             joined += newline;
         }
         return (joined, null);
+    }
+
+    /// <summary>Primeiro passe: classifica cada operação validada em
+    /// inserção por boundary ou intervalo de mutação, acumulando para os
+    /// passes seguintes. Devolve o erro da primeira operação inválida.
+    /// </summary>
+    private static string? ClassifyOperations(
+        IReadOnlyList<Operation> operations, int lineCount,
+        Dictionary<int, List<(int Order, string[] Lines)>> insertions,
+        List<(int Start, int End, int Order)> ranges)
+    {
+        foreach (var op in operations)
+        {
+            switch (op.Op)
+            {
+                case InsertOperation:
+                {
+                    if (!TryBoundary(op, lineCount, out var boundary, out var error))
+                    {
+                        return error;
+                    }
+                    AddInsertion(insertions, boundary, op.Order, HashlineSnapshot.LogicalLines(op.Text!));
+                    break;
+                }
+                case ReplaceOperation or DeleteOperation or MoveOperation:
+                {
+                    if (!ValidateRange(op, lineCount, out var error))
+                    {
+                        return error;
+                    }
+                    ranges.Add((op.Start!.Value, op.End!.Value, op.Order));
+                    break;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Segundo passe: marca as linhas removidas de cada intervalo
+    /// e aplica replace/move como inserções — move valida boundary fora de
+    /// qualquer intervalo mutado. Devolve o erro da primeira violação.
+    /// </summary>
+    private static string? ApplyRangeOperations(
+        IReadOnlyList<Operation> operations, string[] original, bool[] removed,
+        Dictionary<int, List<(int Order, string[] Lines)>> insertions,
+        List<(int Start, int End, int Order)> ranges)
+    {
+        foreach (var op in operations)
+        {
+            if (op.Op is not (ReplaceOperation or DeleteOperation or MoveOperation))
+            {
+                continue;
+            }
+            var start = op.Start!.Value;
+            var end = op.End!.Value;
+            for (var line = start; line <= end; line++)
+            {
+                removed[line] = true;
+            }
+
+            if (op.Op == ReplaceOperation)
+            {
+                AddInsertion(insertions, start - 1, op.Order,
+                    HashlineSnapshot.LogicalLines(op.Text!));
+                continue;
+            }
+
+            if (op.Op == MoveOperation)
+            {
+                if (!TryBoundary(op, original.Length, out var boundary, out var error))
+                {
+                    return error;
+                }
+                if (BoundaryInsideAnyRange(boundary, ranges))
+                {
+                    return $"Operação {op.Order}: destino do move dentro de intervalo mutado";
+                }
+                var block = original[(start - 1)..end];
+                AddInsertion(insertions, boundary, op.Order, block);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Terceiro passe: insert não pode mirar boundary dentro de
+    /// intervalo mutado (move já foi validado no segundo passe). Devolve o
+    /// erro da primeira violação.</summary>
+    private static string? ValidateInsertionBoundaries(
+        IReadOnlyList<Operation> operations, int lineCount,
+        List<(int Start, int End, int Order)> ranges)
+    {
+        foreach (var op in operations.Where(o => o.Op is InsertOperation or MoveOperation))
+        {
+            if (!TryBoundary(op, lineCount, out var boundary, out _))
+            {
+                continue;
+            }
+            if (op.Op == InsertOperation && BoundaryInsideAnyRange(boundary, ranges))
+            {
+                return $"Operação {op.Order}: destino do insert dentro de intervalo mutado";
+            }
+        }
+        return null;
     }
 
     /// <summary>
