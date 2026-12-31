@@ -493,6 +493,10 @@ public sealed class DevPipelineE2ETests
                 $"error={final.Error}; keys={keys}");
             Assert.That(final.PhaseResults.Keys, Does.Contain("p1:wA"));
             Assert.That(final.PhaseResults.Keys, Does.Contain("p1:wB"));
+            // Runs por item registradas na preparação extraída da wave:
+            // chave composta step:item aponta a tentativa enfileirada.
+            Assert.That(final.Runs.Keys, Does.Contain("p1:wA"));
+            Assert.That(final.Runs.Keys, Does.Contain("p1:wB"));
             Assert.That(final.PhaseResults["p1:wA"].Verdict,
                 Is.EqualTo("pass"));
             Assert.That(final.PhaseResults["p1:wB"].Verdict,
