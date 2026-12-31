@@ -237,23 +237,10 @@ public sealed class MemorySearchBuiltinTool(AppDbContext db, WorkspaceRepoServic
 
     /// <summary>Filtro de escopo do search: all/global/repo/(default=global+repo bound).</summary>
     private IQueryable<AgentMemory> ScopedMemories(
-        string userId, string? scopeArg, string? repoSlug)
-    {
-        var scoped = db.AgentMemories.AsNoTracking()
-            .Where(m => m.UserId == userId);
-        return scopeArg switch
-        {
-            "all" => scoped,
-            MemoryToolScopes.Global => scoped.Where(m => m.Scope == MemoryToolScopes.Global),
-            "repo" => repoSlug is not null
-                ? scoped.Where(m => m.Scope == "repo" && m.RepoSlug == repoSlug)
-                : scoped.Where(m => false),
-            _ => repoSlug is not null
-                ? scoped.Where(m => m.Scope == MemoryToolScopes.Global
-                    || (m.Scope == "repo" && m.RepoSlug == repoSlug))
-                : scoped.Where(m => m.Scope == MemoryToolScopes.Global),
-        };
-    }
+        string userId, string? scopeArg, string? repoSlug) =>
+        MemoryScopeFilter.Apply(
+            db.AgentMemories.AsNoTracking().Where(m => m.UserId == userId),
+            scopeArg, repoSlug);
 
     /// <summary>
     /// Reduz o conteúdo ao limite configurado, preservando o trecho mais relevante.
