@@ -1464,6 +1464,34 @@ public class DevPipelineIntegrationTests
         }
     }
 
+    /// <summary>Covers branch extraída: steps llm/parallel do workflow
+    /// roteiam pelo worker model herdado do par fusion.</summary>
+    [Test]
+    public async Task StartAsync_StepsLlm_RoteiamPeloWorkerFusion()
+    {
+        var (userId, chatId, runId) = await SeedParentAsync("fu4@pipeline.local");
+        await SeedFusionKvAsync(runId, "gpt-lead", "sk-1");
+        var ctx = new BuiltinToolContext(
+            userId, chatId, runId, Path.GetTempPath(), Path.GetTempPath(),
+            "fusion:gpt-lead>sk-1");
+        var steps = new List<DevPipelineService.WorkflowStep>
+        {
+            new() { Kind = "llm", Key = "review", Prompt = "revise {task}" },
+            new() { Kind = "validate", Key = "v" },
+        };
+
+        var state = await NewService().StartAsync(
+            ctx, "tarefa com workflow", null, push: false,
+            maxFixAttempts: 1, CancellationToken.None, steps: steps);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(state.Models["review"], Is.EqualTo("sk-1"),
+                "step llm roteia pelo worker (sidekick) herdado");
+            Assert.That(state.Models.ContainsKey("v"), Is.False,
+                "step validate não é roteado por modelo");
+        }
+    }
     [Test]
     public async Task StartAsync_SemFusion_ModelsVazioHerdaDoPai()
     {

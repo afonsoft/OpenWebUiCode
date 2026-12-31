@@ -218,6 +218,52 @@ public sealed class DevPipelineService(
         var repos = scope.ServiceProvider.GetRequiredService<WorkspaceRepoService>();
         var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
 
+        await ResolvePhaseModelsAsync(
+            config, context, workerModel, fixModel, steps, state, ct);
+
+        var preset = context.ChatId is { } pid
+            ? await db.Chats.AsNoTracking()
+                .Where(c => c.Id == pid)
+                .Select(c => c.ApprovalPreset).FirstOrDefaultAsync(ct)
+            : null;
+        var title = task.Length > 56 ? task[..56] + "…" : task;
+        var childChat = new Chat
+        {
+            UserId = context.UserId,
+            Title = $"pipeline: {title}",
+            ParentChatId = context.ChatId,
+            ModelsJson = JsonSerializer.Serialize(new[] { context.Model ?? "default" }, JsonOptions),
+            ApprovalPreset = preset ?? "approve-mutations",
+            Mode = PermissionRuleset.BuildMode,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        db.Chats.Add(childChat);
+
+        // Binding por chat do pai precede o global — o filho trabalha no
+        // mesmo repo (worktree próprio por conversa, SPEC-15).
+        if (context.ChatId is { } boundParent
+            && await repos.GetChatBindingAsync(boundParent, ct) is { } binding)
+        {
+            await repos.SetChatBindingAsync(
+                childChat.Id,
+                repos.InheritChatBinding(childChat.Id, binding), ct);
+        }
+        await db.SaveChangesAsync(ct);
+        state.ChildChatId = childChat.Id;
+
+        await SaveAsync(scope, state, ct);
+        return state;
+    }
+
+    /// <summary>RF-007: resolve os modelos por fase no state — worker
+    /// (implement/test/verify/plan salvo planner) e fixer herdam o par
+    /// fusion da run pai quando não há override explícito; steps llm/
+    /// parallel do workflow roteiam pelo worker.</summary>
+    private static async Task ResolvePhaseModelsAsync(
+        ConfigService config, BuiltinToolContext context, string? workerModel,
+        string? fixModel, List<WorkflowStep>? steps, State state, CancellationToken ct)
+    {
         // RF-007: modelo por fase. Sem override explícito e a run pai em
         // fusion:{L}>{S}, os papéis herdam o par — worker (implement/
         // test/verify) ← sidekick (a kv já vem como chain:{S,…,L} com os
@@ -263,40 +309,6 @@ public sealed class DevPipelineService(
                 state.Models[s.Key] = worker;
             }
         }
-
-        var preset = context.ChatId is { } pid
-            ? await db.Chats.AsNoTracking()
-                .Where(c => c.Id == pid)
-                .Select(c => c.ApprovalPreset).FirstOrDefaultAsync(ct)
-            : null;
-        var title = task.Length > 56 ? task[..56] + "…" : task;
-        var childChat = new Chat
-        {
-            UserId = context.UserId,
-            Title = $"pipeline: {title}",
-            ParentChatId = context.ChatId,
-            ModelsJson = JsonSerializer.Serialize(new[] { context.Model ?? "default" }, JsonOptions),
-            ApprovalPreset = preset ?? "approve-mutations",
-            Mode = PermissionRuleset.BuildMode,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
-        db.Chats.Add(childChat);
-
-        // Binding por chat do pai precede o global — o filho trabalha no
-        // mesmo repo (worktree próprio por conversa, SPEC-15).
-        if (context.ChatId is { } boundParent
-            && await repos.GetChatBindingAsync(boundParent, ct) is { } binding)
-        {
-            await repos.SetChatBindingAsync(
-                childChat.Id,
-                repos.InheritChatBinding(childChat.Id, binding), ct);
-        }
-        await db.SaveChangesAsync(ct);
-        state.ChildChatId = childChat.Id;
-
-        await SaveAsync(scope, state, ct);
-        return state;
     }
 
     /// <summary>Lê o estado corrente do kv (null se inexistente).</summary>
@@ -2060,7 +2072,7 @@ public sealed class DevPipelineService(
     {
         var icon = state.Status == "done" ? "✅" : "❌";
         var phases = string.Join(" → ", state.Runs.Keys.Concat(
-            state.Status == "done" ? Second : Array.Empty<string>()));
+            state.Status == "done" ? Second : []));
         var commit = state.CommitSha is { } sha
             ? $"commit {sha}"
             : state.Status == "done" ? "commit skipped (nada a commitar)" : "sem commit";
