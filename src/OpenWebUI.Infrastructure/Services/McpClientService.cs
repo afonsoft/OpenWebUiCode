@@ -613,6 +613,41 @@ public partial class McpClientService(
     /// <summary>Faz parse de um subconjunto conservador de RFC 6570. Operadores
     /// reservados para uso futuro, explode e prefix modifiers são rejeitados em
     /// vez de parcialmente expandidos.</summary>
+    /// <summary>Consome uma expressão <c>{...}</c> a partir de
+    /// <paramref name="open"/>: valida fechamento/conteúdo, registra o
+    /// literal pendente, acumula as variáveis e devolve a posição do
+    /// fechamento em <paramref name="close"/>.</summary>
+    private static bool TryAppendTemplateExpression(
+        string uriTemplate, int open, int literalStart,
+        List<TemplateSegment> segments, HashSet<string> variables,
+        out int close)
+    {
+        close = uriTemplate.IndexOf('}', open + 1);
+        if (close < 0 || close == open + 1)
+        {
+            return false;
+        }
+
+        var expression = uriTemplate[(open + 1)..close];
+        if (expression.Contains('{')
+            || !TryParseTemplateExpression(expression, out var op, out var names))
+        {
+            return false;
+        }
+
+        if (open > literalStart)
+        {
+            segments.Add(new TemplateSegment(
+                uriTemplate[literalStart..open], '\0', []));
+        }
+        foreach (var name in names)
+        {
+            variables.Add(name);
+        }
+        segments.Add(new TemplateSegment(null, op, names));
+        return true;
+    }
+
     private static bool TryParseResourceTemplate(
         string uriTemplate,
         out List<TemplateSegment> segments,
@@ -643,29 +678,12 @@ public partial class McpClientService(
                 break;
             }
 
-            var close = uriTemplate.IndexOf('}', open + 1);
-            if (close < 0 || close == open + 1)
+            if (!TryAppendTemplateExpression(
+                    uriTemplate, open, literalStart,
+                    segments, variables, out var close))
             {
                 return false;
             }
-
-            var expression = uriTemplate[(open + 1)..close];
-            if (expression.Contains('{')
-                || !TryParseTemplateExpression(expression, out var op, out var names))
-            {
-                return false;
-            }
-
-            if (open > literalStart)
-            {
-                segments.Add(new TemplateSegment(
-                    uriTemplate[literalStart..open], '\0', []));
-            }
-            foreach (var name in names)
-            {
-                variables.Add(name);
-            }
-            segments.Add(new TemplateSegment(null, op, names));
             index = close + 1;
             literalStart = index;
         }

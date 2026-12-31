@@ -670,6 +670,38 @@ public class AgentPolishTests
         }
     }
 
+    /// <summary>Covers o branch de rejeição estrutural do parse extraído:
+    /// template anunciado pelo server com expressão vazia (<c>{}</c>) fecha
+    /// como inválido antes de qualquer resources/read.</summary>
+    [Test]
+    public async Task Mcp_ReadResourceTemplate_ExpressaoVazia_NaoExecutaRead()
+    {
+        await using var db = Db();
+        db.Database.EnsureCreated();
+        var server = HttpServer();
+        var mcp = NewMcpDb(db);
+        var original = _mcp.TemplateUriTemplate;
+        _mcp.TemplateUriTemplate = "memo://notes/{}";
+        try
+        {
+            var readsBefore = _mcp.ResourcesReadRequests;
+            var text = await mcp.CallToolAsync(
+                server, "read_resource_template",
+                """{"template":"note-by-id","variables":{"noteId":"alpha"}}""",
+                default);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(text, Does.Contain("resource template inválido"));
+                Assert.That(_mcp.ResourcesReadRequests, Is.EqualTo(readsBefore));
+            }
+        }
+        finally
+        {
+            _mcp.TemplateUriTemplate = original;
+        }
+    }
+
     /// <summary>Covers RF-004/AC-04/AC-05: qualquer variável inválida,
     /// desconhecida ou fora dos limites fecha antes de resources/read.</summary>
     [Test]
