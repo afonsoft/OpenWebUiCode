@@ -34,11 +34,11 @@ public sealed class PromptHookEvaluator(
         {
             var model = await config.GetAsync("hooks.promptModel", (string?)null, ct)
                 ?? await roles.ResolveAsync("advisor", run.UserId, run.Model, ct);
-            var messages = new List<ChatCompletionMessage>
-            {
+            List<ChatCompletionMessage> messages =
+            [
                 new("system", Instruction.Replace("{rule}", hook.Command)),
                 new("user", payload.GetRawText()),
-            };
+            ];
             var step = await complete(
                 new ChatCompletionRequest(model, messages, Stream: false),
                 run.UserId, ct);
