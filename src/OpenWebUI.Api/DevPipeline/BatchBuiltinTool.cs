@@ -207,7 +207,7 @@ public sealed class BatchBuiltinTool(
         }
 
         input = new BatchInput(
-            task, string.IsNullOrWhiteSpace(context) ? null : context,
+            task!, string.IsNullOrWhiteSpace(context) ? null : context,
             units, maxParallel, validate, aggregate);
         steps = BuildWorkflow(input);
         return null;
