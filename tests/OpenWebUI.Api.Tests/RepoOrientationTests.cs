@@ -133,6 +133,20 @@ public class RepoOrientationTests
         }
     }
 
+    /// <summary>Branch do TryGetInfo extraído: arquivo vazio (0 bytes)
+    /// não entra no scan nem no mapa.</summary>
+    [Test]
+    public void Mapa_ArquivoVazio_NaoEntraNoScan()
+    {
+        File.WriteAllText(Path.Join(_workspace, "vazio.cs"), string.Empty);
+        File.WriteAllText(Path.Join(_workspace, "cheio.cs"), "public class Cheio { }");
+        var service = new RepoOrientationService();
+
+        var snapshot = service.GetSnapshot(_workspace, forceRefresh: true);
+
+        Assert.That(snapshot.Map, Does.Not.Contain("vazio.cs"));
+    }
+
     [Test]
     public void Cache_ReutilizaMapaQuandoNadaMuda()
     {

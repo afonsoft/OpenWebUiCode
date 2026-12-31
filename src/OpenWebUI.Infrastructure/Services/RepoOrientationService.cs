@@ -146,18 +146,13 @@ public sealed class RepoOrientationService
             {
                 continue;
             }
-            FileInfo info;
-            try { info = new FileInfo(file); }
-            catch (Exception) { continue; }
-            if (!info.Exists || info.Length is 0 or > MaxFactsFileBytes)
+            if (!TryGetInfo(file, out var info))
             {
                 continue;
             }
             scanned++;
             seen.Add(rel);
-            if (state.Facts.TryGetValue(rel, out var old)
-                && old.MtimeTicks == info.LastWriteTimeUtc.Ticks
-                && old.Size == info.Length)
+            if (IsUnchanged(state, rel, info))
             {
                 continue;
             }
@@ -186,11 +181,63 @@ public sealed class RepoOrientationService
     }
 
 
+    /// <summary>Stat defensivo do arquivo: path inválido/protegido, não
+    /// existente, vazio ou acima do cap de bytes não entra no scan.</summary>
+    private static bool TryGetInfo(string file, out FileInfo info)
+    {
+        try { info = new FileInfo(file); }
+        catch (Exception)
+        {
+            info = null!;
+            return false;
+        }
+        if (!info.Exists || info.Length is 0 or > MaxFactsFileBytes)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>Fatos frescos quando mtime e tamanho batem com o cache —
+    /// dispensa re-extração cara de símbolos.</summary>
+    private static bool IsUnchanged(WorkspaceState state, string rel, FileInfo info) =>
+        state.Facts.TryGetValue(rel, out var old)
+            && old.MtimeTicks == info.LastWriteTimeUtc.Ticks
+            && old.Size == info.Length;
+
+    /// <summary>Classifica uma entrada do workspace: reparse points nunca
+    /// são seguidos (conteúdo não confiável), diretórios elegíveis descem
+    /// até 8 níveis na pilha e arquivos comuns rendem ao enumerador.</summary>
+    private static bool IsFileEntry(
+        string entry, int depth, Stack<(string Dir, int Depth)> pending)
+    {
+        var name = Path.GetFileName(entry);
+        FileAttributes attributes;
+        try { attributes = File.GetAttributes(entry); }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        // Checkouts são conteúdo não confiável: nunca seguir symlink,
+        // junction ou outro reparse point para fora do workspace.
+        if (attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            return false;
+        }
+        if (!attributes.HasFlag(FileAttributes.Directory))
+        {
+            return true;
+        }
+        if (depth < 8 && !SkipDirs.Contains(name))
+        {
+            pending.Push((entry, depth + 1));
+        }
+        return false;
+    }
+
     /// <summary>Enumeração própria: poda diretórios pesados antes de gastar o
     /// cap de arquivos — WorkspaceFiles.EnumerateFiles só poda .git.</summary>
     private static IEnumerable<string> EnumerateWorkspaceFiles(string root)
     {
-        var pending = new Stack<(string Dir, int Depth)>();
+        Stack<(string Dir, int Depth)> pending = new();
         pending.Push((root, 0));
         while (pending.Count > 0)
         {
@@ -200,26 +247,10 @@ public sealed class RepoOrientationService
             catch (Exception) { continue; }
             foreach (var entry in entries)
             {
-                var name = Path.GetFileName(entry);
-                FileAttributes attributes;
-                try { attributes = File.GetAttributes(entry); }
-                catch (IOException) { continue; }
-                catch (UnauthorizedAccessException) { continue; }
-                // Checkouts são conteúdo não confiável: nunca seguir symlink,
-                // junction ou outro reparse point para fora do workspace.
-                if (attributes.HasFlag(FileAttributes.ReparsePoint))
+                if (IsFileEntry(entry, depth, pending))
                 {
-                    continue;
+                    yield return entry;
                 }
-                if (attributes.HasFlag(FileAttributes.Directory))
-                {
-                    if (depth < 8 && !SkipDirs.Contains(name))
-                    {
-                        pending.Push((entry, depth + 1));
-                    }
-                    continue;
-                }
-                yield return entry;
             }
         }
     }
@@ -250,7 +281,7 @@ public sealed class RepoOrientationService
         string[] lines;
         try { lines = File.ReadAllLines(info.FullName); }
         catch (Exception) { return null; }
-        var symbols = new List<string>();
+        List<string> symbols = [];
         foreach (var line in lines.Take(500))
         {
             var match = SymbolLine.Match(line);
@@ -300,12 +331,12 @@ public sealed class RepoOrientationService
             .Select(g => $"{(g.Key == "." ? "." : g.Key + "/")} ({g.Count()})")
             .ToList();
 
-        var lines = new List<string>
-        {
+        List<string> lines =
+        [
             "<repo_orientation>",
             "Compact heuristic repository map. Use it to choose what to read first; verify details with file/search tools before editing.",
             $"Files indexed: {state.Facts.Count}; directories: {string.Join(", ", dirs)}",
-        };
+        ];
         foreach (var fact in facts.Take(18))
         {
             var symbols = fact.Symbols.Count == 0
