@@ -76,6 +76,10 @@ public class BrowserVerificationTests
             Assert.That(File.Exists(Path.Join(_workspace, report.Artifacts.Markdown)), Is.True);
             Assert.That(File.Exists(Path.Join(_workspace, report.Artifacts.Trace!)), Is.True);
             Assert.That(report.Artifacts.Report, Does.Contain("chat-a/run-1"));
+            Assert.That(report.Steps, Has.Count.EqualTo(1));
+            Assert.That(report.Steps[0].Action, Is.EqualTo("click"));
+            Assert.That(report.Steps[0].Target, Is.EqualTo("#save"));
+            Assert.That(report.Steps[0].Passed, Is.True);
         }
     }
 
