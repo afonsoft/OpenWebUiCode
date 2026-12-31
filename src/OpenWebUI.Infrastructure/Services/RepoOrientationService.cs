@@ -191,7 +191,11 @@ public sealed class RepoOrientationService
             info = null!;
             return false;
         }
-        return info.Exists && info.Length is not (0 or > MaxFactsFileBytes);
+        if (!info.Exists || info.Length is 0 or > MaxFactsFileBytes)
+        {
+            return false;
+        }
+        return true;
     }
 
     /// <summary>Fatos frescos quando mtime e tamanho batem com o cache —
