@@ -222,7 +222,7 @@ public static class ChatRunEndpoints
         // do repo vinculado rodam antes da mensagem entrar na fila —
         // block rejeita com a reason; additionalContext injeta nota.
         var (hookedRequest, hookFail) = await ApplyPromptSubmitHooksAsync(
-            deps, user, chat, request, ct);
+            deps, user!, chat, request, ct);
         if (hookFail is not null)
         {
             return hookFail;
@@ -1349,7 +1349,7 @@ public static class ChatRunEndpoints
         var approved = request.Decision == "approve";
         await RehydratePendingApprovalGatesAsync(
             run!, deps.Db, deps.Approvals, callId, ct);
-        var pending = await deps.Approvals.PendingInfoAsync(run.Id, callId);
+        var pending = await deps.Approvals.PendingInfoAsync(run!.Id, callId);
         var canRemember = pending?.CanRemember != false;
         var effectiveRemember = request.Remember && canRemember;
         var effectiveRememberPersist = request.RememberPersist && canRemember;
@@ -1367,7 +1367,7 @@ public static class ChatRunEndpoints
         // approve → allow, deny → deny (rejeição durável revogável).
         if (effectiveRemember)
         {
-            await PersistSavedApprovalAsync(deps, user, run, callId, approved, ct);
+            await PersistSavedApprovalAsync(deps, user!, run, callId, approved, ct);
         }
         // A mensagem vai mesmo em approve: no ask_user a resposta do dono
         // é justamente decision=approve + message (RF-005); numa aprovação
