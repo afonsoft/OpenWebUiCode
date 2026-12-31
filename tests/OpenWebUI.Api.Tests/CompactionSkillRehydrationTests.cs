@@ -114,10 +114,17 @@ public class CompactionSkillRehydrationTests
     {
         await WriteSkillAsync("repo-rules", "Use o padrão atual do repositório.");
         var (compaction, _, _) = await NewCompactionAsync();
-        var window = await CompactHistoryWithSkillAsync(compaction, "repo-rules");
+        var window = await CompactHistoryWithSkillAsync(compaction, "repo-rules", "repo-rules");
 
-        Assert.That(window[0].Content, Does.Contain("repo-rules")
-            .And.Contain("Use o padrão atual do repositório."));
+        var content = window[0].Content;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(content, Does.Contain("repo-rules")
+                .And.Contain("Use o padrão atual do repositório."));
+            var first = content.IndexOf("Use o padrão atual do repositório.", StringComparison.Ordinal);
+            Assert.That(content.IndexOf("Use o padrão atual do repositório.", first + 1, StringComparison.Ordinal),
+                Is.EqualTo(-1), "dedupe case-insensitive não injeta corpo duplicado");
+        }
     }
 
     [Test]
