@@ -178,34 +178,10 @@ public sealed class BatchBuiltinTool(
         input = null;
         steps = null;
 
-        var task = ReadString(args, "task")?.Trim();
-        if (string.IsNullOrWhiteSpace(task))
+        var (textError, task, context) = ValidateTextFields(args);
+        if (textError is not null)
         {
-            return "Parâmetro 'task' é obrigatório e não pode ser vazio.";
-        }
-        if (task.Length > MaxTaskChars)
-        {
-            return $"Parâmetro 'task' excede {MaxTaskChars} caracteres.";
-        }
-        if (HasUnsafeInvisibleChars(task, allowWhitespace: true))
-        {
-            return "Parâmetro 'task' contém caracteres invisíveis ou de controle.";
-        }
-
-        if (args.TryGetProperty("context", out var contextEl)
-            && contextEl.ValueKind != JsonValueKind.String)
-        {
-            return "Parâmetro 'context' precisa ser string quando informado.";
-        }
-        var context = ReadString(args, "context")?.Trim();
-        if (context?.Length > MaxContextChars)
-        {
-            return $"Parâmetro 'context' excede {MaxContextChars} caracteres.";
-        }
-        if (context is not null
-            && HasUnsafeInvisibleChars(context, allowWhitespace: true))
-        {
-            return "Parâmetro 'context' contém caracteres invisíveis ou de controle.";
+            return textError;
         }
 
         if (!args.TryGetProperty("items", out var itemsEl)
@@ -223,28 +199,12 @@ public sealed class BatchBuiltinTool(
             return unitsError;
         }
 
-        int? maxParallel = null;
-        if (args.TryGetProperty("max_parallel", out var maxEl))
+        var (scalarError, maxParallel, validate, aggregate) =
+            ParseScalarOptions(args);
+        if (scalarError is not null)
         {
-            if (maxEl.ValueKind != JsonValueKind.Number
-                || !maxEl.TryGetInt32(out var requested))
-            {
-                return "Parâmetro 'max_parallel' precisa ser inteiro.";
-            }
-            maxParallel = Math.Clamp(requested, 1, 8);
+            return scalarError;
         }
-        if (args.TryGetProperty(ValidateName, out var validateEl)
-            && validateEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-        {
-            return "Parâmetro 'validate' precisa ser boolean.";
-        }
-        if (args.TryGetProperty("aggregate", out var aggregateEl)
-            && aggregateEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-        {
-            return "Parâmetro 'aggregate' precisa ser boolean.";
-        }
-        var validate = ReadBool(args, ValidateName, defaultValue: false);
-        var aggregate = ReadBool(args, "aggregate", defaultValue: true);
 
         input = new BatchInput(
             task, string.IsNullOrWhiteSpace(context) ? null : context,
@@ -253,6 +213,84 @@ public sealed class BatchBuiltinTool(
         return null;
     }
 
+
+    /// <summary>Valida os campos de texto do batch: task obrigatória
+    /// com cap e sem caracteres invisíveis; context opcional com as
+    /// mesmas regras quando informado.</summary>
+    private static (string? Error, string? Task, string? Context)
+        ValidateTextFields(JsonElement args)
+    {
+        var task = ReadString(args, "task")?.Trim();
+        if (string.IsNullOrWhiteSpace(task))
+        {
+            return ("Parâmetro 'task' é obrigatório e não pode ser vazio.",
+                null, null);
+        }
+        if (task.Length > MaxTaskChars)
+        {
+            return ($"Parâmetro 'task' excede {MaxTaskChars} caracteres.",
+                null, null);
+        }
+        if (HasUnsafeInvisibleChars(task, allowWhitespace: true))
+        {
+            return ("Parâmetro 'task' contém caracteres invisíveis ou de controle.",
+                null, null);
+        }
+
+        if (args.TryGetProperty("context", out var contextEl)
+            && contextEl.ValueKind != JsonValueKind.String)
+        {
+            return ("Parâmetro 'context' precisa ser string quando informado.",
+                null, null);
+        }
+        var context = ReadString(args, "context")?.Trim();
+        if (context?.Length > MaxContextChars)
+        {
+            return ($"Parâmetro 'context' excede {MaxContextChars} caracteres.",
+                null, null);
+        }
+        if (context is not null
+            && HasUnsafeInvisibleChars(context, allowWhitespace: true))
+        {
+            return ("Parâmetro 'context' contém caracteres invisíveis ou de controle.",
+                null, null);
+        }
+        return (null, task, context);
+    }
+
+    /// <summary>Faz o parse das opções escalares: max_parallel inteiro
+    /// clampado em 1..8 e flags booleanas validate/aggregate com tipo
+    /// estrito quando presentes.</summary>
+    private static (string? Error, int? MaxParallel, bool Validate, bool Aggregate)
+        ParseScalarOptions(JsonElement args)
+    {
+        int? maxParallel = null;
+        if (args.TryGetProperty("max_parallel", out var maxEl))
+        {
+            if (maxEl.ValueKind != JsonValueKind.Number
+                || !maxEl.TryGetInt32(out var requested))
+            {
+                return ("Parâmetro 'max_parallel' precisa ser inteiro.",
+                    null, false, true);
+            }
+            maxParallel = Math.Clamp(requested, 1, 8);
+        }
+        if (args.TryGetProperty(ValidateName, out var validateEl)
+            && validateEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return ("Parâmetro 'validate' precisa ser boolean.",
+                null, false, true);
+        }
+        if (args.TryGetProperty("aggregate", out var aggregateEl)
+            && aggregateEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return ("Parâmetro 'aggregate' precisa ser boolean.",
+                null, false, true);
+        }
+        return (null, maxParallel,
+            ReadBool(args, ValidateName, defaultValue: false),
+            ReadBool(args, "aggregate", defaultValue: true));
+    }
 
     /// <summary>Converte e valida todas as unidades antes de qualquer
     /// efeito — erro em qualquer item invalida o batch inteiro.</summary>

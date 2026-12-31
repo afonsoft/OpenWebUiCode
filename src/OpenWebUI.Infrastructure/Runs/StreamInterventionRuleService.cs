@@ -74,60 +74,14 @@ public static class StreamInterventionRuleService
         }
         catch (JsonException)
         {
-            if (partial)
-            {
-                return new(StreamInterventionAction.Wait,
-                    "arguments JSON ainda incompletos no stream.",
-                    "partial_json", Confidence: "low", Rule: JsonRepairRuleKey);
-            }
-            if (ToolArgRepair.TryRepair(args, out var repaired))
-            {
-                return new(StreamInterventionAction.Rewrite,
-                    "arguments JSON malformados foram reparados deterministicamente.",
-                    "json_repaired", RewriteArgsJson: repaired, Rule: JsonRepairRuleKey);
-            }
-            return new(StreamInterventionAction.Veto,
-                "arguments JSON inválidos. Reemita um objeto JSON completo e válido antes de executar a tool.",
-                "invalid_arguments_json", Rule: JsonRepairRuleKey);
+            return InvalidJsonDecision(args, partial);
         }
 
         using (doc)
         {
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            if (EvaluateParsedDocument(doc, tool, partial) is { } decision)
             {
-                return partial
-                    ? new StreamInterventionDecision(StreamInterventionAction.Wait,
-                        Code: "partial_json", Confidence: "low", Rule: JsonRepairRuleKey)
-                    : new StreamInterventionDecision(StreamInterventionAction.Veto,
-                        "arguments devem ser um objeto JSON.", "invalid_arguments_json", Rule: JsonRepairRuleKey);
-            }
-
-            if (FindSecretPath(doc.RootElement) is { } secretPath)
-            {
-                return new(StreamInterventionAction.Veto,
-                    $"path proibido '{secretPath}' aponta para arquivo de credenciais. Escolha um arquivo não sensível no workspace.",
-                    SecretPathRuleKey, Rule: SecretPathRuleKey);
-            }
-
-            if (tool == "apply_patch" && IsCriticalTool(tool))
-            {
-                var patch = ReadString(doc.RootElement, "patch");
-                var malformed = MalformedPatch(patch, partial);
-                if (malformed is not null)
-                {
-                    return malformed;
-                }
-            }
-
-            if (tool == "shell_exec")
-            {
-                var command = ReadString(doc.RootElement, "command");
-                if (ClearlyDestructive(command))
-                {
-                    return new(StreamInterventionAction.Veto,
-                        "comando claramente destrutivo fora do workspace/host autorizado. Não execute; proponha uma alternativa confinada e reversível.",
-                        DestructiveCommandRuleKey, Rule: DestructiveCommandRuleKey);
-                }
+                return decision;
             }
         }
 
@@ -135,6 +89,75 @@ public static class StreamInterventionRuleService
             ? new StreamInterventionDecision(StreamInterventionAction.Wait,
                 Code: "waiting_completion", Confidence: "low", Rule: "partial_probe")
             : StreamInterventionDecision.PassInstance;
+    }
+
+
+    /// <summary>Decisão para JSON que não parseou: stream parcial
+    /// aguarda, malformado reparável vira rewrite determinístico e o
+    /// restante é veto com orientação de reemissão.</summary>
+    private static StreamInterventionDecision InvalidJsonDecision(
+        string args, bool partial)
+    {
+        if (partial)
+        {
+            return new(StreamInterventionAction.Wait,
+                "arguments JSON ainda incompletos no stream.",
+                "partial_json", Confidence: "low", Rule: JsonRepairRuleKey);
+        }
+        if (ToolArgRepair.TryRepair(args, out var repaired))
+        {
+            return new(StreamInterventionAction.Rewrite,
+                "arguments JSON malformados foram reparados deterministicamente.",
+                "json_repaired", RewriteArgsJson: repaired, Rule: JsonRepairRuleKey);
+        }
+        return new(StreamInterventionAction.Veto,
+            "arguments JSON inválidos. Reemita um objeto JSON completo e válido antes de executar a tool.",
+            "invalid_arguments_json", Rule: JsonRepairRuleKey);
+    }
+
+    /// <summary>Avalia o documento parseado: shape de objeto, paths de
+    /// credenciais, patch malformado e comando destrutivo. Null quando
+    /// nenhuma regra dispara — o chamador aplica o veredito de pass.</summary>
+    private static StreamInterventionDecision? EvaluateParsedDocument(
+        JsonDocument doc, string tool, bool partial)
+    {
+        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return partial
+                ? new StreamInterventionDecision(StreamInterventionAction.Wait,
+                    Code: "partial_json", Confidence: "low", Rule: JsonRepairRuleKey)
+                : new StreamInterventionDecision(StreamInterventionAction.Veto,
+                    "arguments devem ser um objeto JSON.", "invalid_arguments_json", Rule: JsonRepairRuleKey);
+        }
+
+        if (FindSecretPath(doc.RootElement) is { } secretPath)
+        {
+            return new(StreamInterventionAction.Veto,
+                $"path proibido '{secretPath}' aponta para arquivo de credenciais. Escolha um arquivo não sensível no workspace.",
+                SecretPathRuleKey, Rule: SecretPathRuleKey);
+        }
+
+        if (tool == "apply_patch" && IsCriticalTool(tool))
+        {
+            var patch = ReadString(doc.RootElement, "patch");
+            var malformed = MalformedPatch(patch, partial);
+            if (malformed is not null)
+            {
+                return malformed;
+            }
+        }
+
+        if (tool == "shell_exec")
+        {
+            var command = ReadString(doc.RootElement, "command");
+            if (ClearlyDestructive(command))
+            {
+                return new(StreamInterventionAction.Veto,
+                    "comando claramente destrutivo fora do workspace/host autorizado. Não execute; proponha uma alternativa confinada e reversível.",
+                    DestructiveCommandRuleKey, Rule: DestructiveCommandRuleKey);
+            }
+        }
+        return null;
     }
 
     /// <summary>Probe explícito de buffer parcial — conveniência para o stream OpenAI.</summary>
@@ -211,21 +234,31 @@ public static class StreamInterventionRuleService
             {
                 return Path.GetFileName(property.Value.GetString()!);
             }
-            if (property.NameEquals("patch") && property.Value.ValueKind == JsonValueKind.String)
+            if (property.NameEquals("patch") && property.Value.ValueKind == JsonValueKind.String
+                && FindSecretInPatchLines(property.Value.GetString()!) is { } patchHit)
             {
-                foreach (var line in property.Value.GetString()!.Split('\n'))
-                {
-                    if (!line.StartsWith("*** ", StringComparison.Ordinal)
-                        || line.IndexOf("File:", StringComparison.Ordinal) < 0)
-                    {
-                        continue;
-                    }
-                    var path = line[(line.IndexOf("File:", StringComparison.Ordinal) + 5)..].Trim();
-                    if (SecretPathGuard.IsSecretPath(path))
-                    {
-                        return Path.GetFileName(path);
-                    }
-                }
+                return patchHit;
+            }
+        }
+        return null;
+    }
+
+
+    /// <summary>Varre as linhas <c>*** … File:</c> de um patch apply_patch
+    /// procurando path de credenciais; devolve o nome do arquivo ou null.</summary>
+    private static string? FindSecretInPatchLines(string patch)
+    {
+        foreach (var line in patch.Split('\n'))
+        {
+            if (!line.StartsWith("*** ", StringComparison.Ordinal)
+                || line.IndexOf("File:", StringComparison.Ordinal) < 0)
+            {
+                continue;
+            }
+            var path = line[(line.IndexOf("File:", StringComparison.Ordinal) + 5)..].Trim();
+            if (SecretPathGuard.IsSecretPath(path))
+            {
+                return Path.GetFileName(path);
             }
         }
         return null;
