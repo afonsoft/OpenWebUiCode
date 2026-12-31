@@ -310,8 +310,8 @@ public sealed class MemoryReflectBuiltinTool(AppDbContext db, WorkspaceRepoServi
     /// <summary>Filtro de escopo do digest: all devolve tudo; global só
     /// o escopo global; repo só o slug resolvido (sem binding não retorna
     /// nada) e o default mistura global + repo corrente.</summary>
-    private static IQueryable<Domain.AgentMemory> ApplyScopeFilter(
-        IQueryable<Domain.AgentMemory> scoped, string? scopeArg, string? repoSlug) =>
+    private static IQueryable<AgentMemory> ApplyScopeFilter(
+        IQueryable<AgentMemory> scoped, string? scopeArg, string? repoSlug) =>
         scopeArg switch
         {
             "all" => scoped,
