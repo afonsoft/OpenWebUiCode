@@ -276,13 +276,13 @@ public sealed partial class ChatRunDispatcher(
             var forceAfter = Math.Max(1, configuration.GetValue(
                 "ChatRuns:WatchdogInterruptAfter", WatchdogInterruptAfter));
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            var requeue = new List<string>();
+            List<string> requeue = [];
             var activeLocal = _runCancels.Keys.ToHashSet();
-            var staleLocalSeen = new HashSet<string>();
+            HashSet<string> staleLocalSeen = [];
             var resumed = 0;
             var interrupted = 0;
             var stoppedLocal = 0;
-            var transitions = new List<(string RunId, string Reason)>();
+            List<(string RunId, string Reason)> transitions = [];
 
             foreach (var run in orphans)
             {
