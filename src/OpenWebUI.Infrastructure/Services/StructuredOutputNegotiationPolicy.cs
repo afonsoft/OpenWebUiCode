@@ -135,6 +135,17 @@ public static class StructuredOutputNegotiationPolicy
             }
         }
 
+        return ValidateProviderConstraints(schema, provider)
+            ?? ValidateChildren(schema, provider);
+    }
+
+    /// <summary>Valida as restrições específicas de provider no nó:
+    /// additionalProperties proibido no Google e como objeto aberto no
+    /// OpenAI/Anthropic, objeto precisa ser fechado (false) no
+    /// OpenAI/Anthropic, todas as propriedades required no OpenAI e anyOf
+    /// sem keyword estrutural irmã no Anthropic.</summary>
+    private static string? ValidateProviderConstraints(JsonElement schema, string provider)
+    {
         if (schema.TryGetProperty("additionalProperties", out var additional))
         {
             if (provider == ProviderTypes.Google
@@ -170,7 +181,14 @@ public static class StructuredOutputNegotiationPolicy
         {
             return SchemaFeatureUnsupportedReason;
         }
+        return null;
+    }
 
+    /// <summary>Valida recursivamente os filhos estruturais do nó:
+    /// properties (cada valor), items (precisa ser objeto) e anyOf (cada
+    /// alternativa).</summary>
+    private static string? ValidateChildren(JsonElement schema, string provider)
+    {
         if (schema.TryGetProperty(PropertiesKey, out var properties)
             && properties.ValueKind == JsonValueKind.Object)
         {
@@ -237,14 +255,14 @@ public static class StructuredOutputNegotiationPolicy
         {
             return true;
         }
-        var required = schema.TryGetProperty("required", out var requiredEl)
+        HashSet<string> required = schema.TryGetProperty("required", out var requiredEl)
             && requiredEl.ValueKind == JsonValueKind.Array
                 ? requiredEl.EnumerateArray()
                     .Select(item => item.GetString())
                     .Where(item => item is not null)
                     .Cast<string>()
                     .ToHashSet(StringComparer.Ordinal)
-                : new HashSet<string>(StringComparer.Ordinal);
+                : [];
         return properties.EnumerateObject().All(property => required.Contains(property.Name));
     }
 
