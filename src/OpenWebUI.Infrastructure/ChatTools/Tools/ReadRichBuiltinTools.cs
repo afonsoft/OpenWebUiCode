@@ -269,7 +269,7 @@ public sealed class ReadSqliteBuiltinTool : IBuiltinChatTool
             "SELECT name FROM sqlite_master WHERE type='table' "
                 + "AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT "
                 + MaxTables;
-        var tables = new List<string>();
+        List<string> tables = [];
         await using (var rd = await cmd.ExecuteReaderAsync(ct))
         {
             while (await rd.ReadAsync(ct))
