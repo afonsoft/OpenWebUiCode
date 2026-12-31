@@ -573,18 +573,16 @@ public sealed class DevPipelineE2ETests
         // segunda passada — pipeline conclui com FixAttempts=2.
         var chat = await CriarChatComRepoAsync();
         var repoDir = RepoDir();
-        var markerPath = Path.Join(repoDir, "validate-passed.marker");
-        if (File.Exists(markerPath))
-        {
-            File.Delete(markerPath);
-        }
+        var markerPath = Path.Join(Path.GetTempPath(),
+            $"validate-passed-{Guid.NewGuid():N}.marker");
         await File.WriteAllTextAsync(Path.Join(repoDir, "package.json"),
             "{\"name\":\"valtest\",\"private\":true,\"scripts\":"
                 + "{\"test\":\"node fail-once.js\"}}");
+        var markerJs = markerPath.Replace("\\", "/").Replace("'", "");
         await File.WriteAllTextAsync(Path.Join(repoDir, "fail-once.js"),
             "const fs=require('fs');"
-                + "if(fs.existsSync('validate-passed.marker'))process.exit(0);"
-                + "fs.writeFileSync('validate-passed.marker','1');"
+                + $"if(fs.existsSync('{markerJs}'))process.exit(0);"
+                + $"fs.writeFileSync('{markerJs}','1');"
                 + "console.error('falha proposital da primeira validacao');"
                 + "process.exit(1);");
         // O workdir de validate é worktree/clone do estado COMMITADO do
@@ -656,13 +654,17 @@ public sealed class DevPipelineE2ETests
             // Isolamento: o repo a__b é compartilhado entre os testes da
             // fixture — remove os seeds e commita a remoção para que o
             // HEAD checkout dos próximos testes não detecte stack algum.
-            foreach (var f in new[] { "package.json", "fail-once.js", "validate-passed.marker" })
+            foreach (var f in new[] { "package.json", "fail-once.js" })
             {
                 var fp = Path.Join(repoDir, f);
                 if (File.Exists(fp))
                 {
                     File.Delete(fp);
                 }
+            }
+            if (File.Exists(markerPath))
+            {
+                File.Delete(markerPath);
             }
             Git(repoDir, "add -A");
             Git(repoDir, "-c user.email=t@t -c user.name=t "
