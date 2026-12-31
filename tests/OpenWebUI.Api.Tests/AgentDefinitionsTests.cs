@@ -890,6 +890,38 @@ public class AgentDefinitionsTests
         Assert.That(request!.ToolIds, Is.EqualTo(["builtin:file_read"]));
     }
 
+    /// <summary>Covers o branch ["*"] do filtro de tools extraído: a
+    /// allowlist coringa passa o conjunto do pai integralmente (inclusive
+    /// escrita), sem ampliar além dele.</summary>
+    [Test]
+    public async Task Delegate_AgentToolsCoringa_HerdeiraConjuntoDoPaiIntegral()
+    {
+        WriteAgent(Path.Join(DataRoot, "users", "u1", "agents"), "coringa.agent.md", """
+            ---
+            name: coringa
+            description: herda tudo
+            tools: *
+            ---
+            corpo
+            """);
+        var (parentRun, tool) = await SeedParentRunAsync(
+            toolIds: ["builtin:file_read", "builtin:file_write"]);
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"agent":"coringa","prompt":"x","wait":false}""").RootElement;
+
+        await tool.ExecuteAsync(args, ctx, default);
+
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        var request = JsonSerializer
+            .Deserialize<ChatCompletionRequest>(childRun.RequestJson,
+                CachedJsonSerializerOptions);
+        Assert.That(request!.ToolIds,
+            Is.EquivalentTo(["builtin:file_read", "builtin:file_write"]));
+    }
+
     [Test]
     public async Task Delegate_AgentInexistente_ErroComCatalogo()
     {

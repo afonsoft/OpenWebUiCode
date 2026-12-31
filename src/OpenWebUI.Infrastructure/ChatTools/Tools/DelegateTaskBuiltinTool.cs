@@ -931,6 +931,34 @@ public sealed class DelegateTaskBuiltinTool(
     private sealed record ChildToolPlan(
         IReadOnlyList<string>? ToolIds, int SpawnDepth, bool CanSpawn);
 
+    /// <summary>RF-003: o agente filtra o conjunto herdado — allowlist ∩
+    /// tools do pai (nunca amplia o preset do chat); ausente = só tools
+    /// Read-tier; ["*"] = herda integral.</summary>
+    private static IReadOnlyList<string>? ApplyAgentToolFilter(
+        IServiceScope scope, AgentDefinition? agent,
+        IReadOnlyList<string>? childToolIds)
+    {
+        if (agent is null)
+        {
+            return childToolIds;
+        }
+        var registry = scope.ServiceProvider
+            .GetRequiredService<BuiltinToolRegistry>();
+        if (agent.Tools is null)
+        {
+            return childToolIds?.Where(id =>
+                    registry.TierOfName(StripPrefix(id)) == ApprovalTier.Read)
+                .ToList();
+        }
+        if (!agent.Tools.Contains("*"))
+        {
+            return childToolIds?.Where(id => agent.Tools.Contains(
+                    StripPrefix(id), StringComparer.OrdinalIgnoreCase))
+                .ToList();
+        }
+        return childToolIds; // ["*"]: sem restrição — passa integral.
+    }
+
     /// <summary>
     /// Herança de tools do pai ∩ allowlist do agente, com
     /// <c>delegate_task</c> removida ao atingir <see cref="MaxDepth"/> ou
@@ -968,24 +996,7 @@ public sealed class DelegateTaskBuiltinTool(
         // pai (nunca amplia o preset do chat); ausente = só tools Read-tier;
         // ["*"] = herda integral. `spawns` vazio ou depth residual esgotado
         // também removem delegate_task do filho.
-        if (agent is not null)
-        {
-            var registry = scope.ServiceProvider
-                .GetRequiredService<BuiltinToolRegistry>();
-            if (agent.Tools is null)
-            {
-                childToolIds = childToolIds?.Where(id =>
-                        registry.TierOfName(StripPrefix(id)) == ApprovalTier.Read)
-                    .ToList();
-            }
-            else if (!agent.Tools.Contains("*"))
-            {
-                childToolIds = childToolIds?.Where(id => agent.Tools.Contains(
-                        StripPrefix(id), StringComparer.OrdinalIgnoreCase))
-                    .ToList();
-            }
-            // ["*"]: sem restrição — childToolIds passa integral.
-        }
+        childToolIds = ApplyAgentToolFilter(scope, agent, childToolIds);
         // Depth residual do filho: min(maxDepth do agente, teto global) —
         // gravado como kv para enforcement quando ele próprio delegar.
         var spawnDepth = agent is null ? 0
