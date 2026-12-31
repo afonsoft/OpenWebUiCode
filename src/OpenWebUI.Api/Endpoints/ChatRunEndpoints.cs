@@ -248,8 +248,6 @@ public static class ChatRunEndpoints
             request = command.Request;
         }
         var commandAgentDef = command?.AgentDef;
-        var commandMode = command?.Mode;
-        var commandSubagent = command?.Subagent == true;
 
         // Ramificação atômica (RF-004): ativa o alvo como leaf — resumindo o
         // ramo abandonado — antes de pendurar a nova mensagem nele.
@@ -284,31 +282,8 @@ public static class ChatRunEndpoints
         // não voltam ao modelo — o marcador "compaction" carrega o report.
         // FileIds por mensagem (do FilesJson) alimentam a resolução
         // preguiçosa de imagens na pipeline (RF-006 media-attachments).
-        var path = BranchService.WalkPath(chat);
-        var visible = await deps.Boundaries.FilterAsync(chat.Id, path, ct);
-        var history = visible
-            .Select(m => new ChatCompletionMessage(
-                m.Role, m.Content, m.ToolCallId, m.ToolCallsJson,
-                FileIds: ParseFileIds(m.FilesJson)))
-            .ToList();
-        // Overrides do command viram marcadores no request serializado —
-        // o executor resolve mode/agent/subagent por run (chat intocado).
-        var runParams = MergeCommandParams(
-            request.Params, commandMode, commandAgentDef, commandSubagent);
-
-        var runToolIds = AddRequiredCommandTools(
-            deps.Builtins, command?.Entry,
-            ResolveCommandAgentToolIds(
-                deps.Builtins, commandAgentDef?.Tools, request.ToolIds,
-                commandAgentDef?.Source == "builtin"),
-            commandAgentDef?.Tools is { } agentTools && !agentTools.Contains("*"));
-
-        var completionRequest = new ChatCompletionRequest(
-            request.Model, history, Stream: true,
-            FileIds: request.FileIds, Params: runParams,
-            ToolIds: runToolIds,
-            WebSearch: request.WebSearch,
-            MentionPaths: request.MentionPaths);
+        var completionRequest = await BuildRunCompletionRequestAsync(
+            deps, chat, request, command, ct);
 
         // Gate pré-run (SPEC-20261023-run-cost-budgets RF-002/004): mês
         // estourado ou modelo fora do tier → 429 com error_code, antes de
@@ -325,7 +300,7 @@ public static class ChatRunEndpoints
         var run = new ChatRun
         {
             ChatId = chat.Id,
-            UserId = user!.Id,
+            UserId = user.Id,
             Model = request.Model,
             RequestJson = JsonSerializer.Serialize(completionRequest, JsonOptions),
             CreatedAt = now,
@@ -353,6 +328,48 @@ public static class ChatRunEndpoints
                 statusCode: 429);
         }
         return Results.Accepted(value: ToResponse(run));
+    }
+
+    /// <summary>Montagem do request de completion da run: caminho
+    /// ativo leaf→raiz (RF-002) filtrado por boundaries fechadas
+    /// (SPEC-20261013 RF-002 — o marcador compaction carrega o report),
+    /// FileIds preguiçosos (RF-006) e resolução de tools/overrides do
+    /// command (o executor resolve mode/agent por run — chat intocado).
+    /// </summary>
+    private static async Task<ChatCompletionRequest> BuildRunCompletionRequestAsync(
+        EnqueueRunDeps deps, Chat chat, EnqueueChatRunRequest request,
+        ExpandedCommand? command, CancellationToken ct)
+    {
+        var commandAgentDef = command?.AgentDef;
+        var commandMode = command?.Mode;
+        var commandSubagent = command?.Subagent == true;
+        var path = BranchService.WalkPath(chat);
+        var visible = await deps.Boundaries.FilterAsync(chat.Id, path, ct);
+        var history = visible
+            .Select(m => new ChatCompletionMessage(
+                m.Role, m.Content, m.ToolCallId, m.ToolCallsJson,
+                FileIds: ParseFileIds(m.FilesJson)))
+            .ToList();
+        // Overrides do command viram marcadores no request serializado —
+        // o executor resolve mode/agent/subagent por run (chat intocado).
+        var runParams = MergeCommandParams(
+            request.Params, commandMode, commandAgentDef, commandSubagent);
+
+        var runToolIds = AddRequiredCommandTools(
+            deps.Builtins, command?.Entry,
+            ResolveCommandAgentToolIds(
+                deps.Builtins, commandAgentDef?.Tools, request.ToolIds,
+                commandAgentDef?.Source == "builtin"),
+            commandAgentDef?.Tools is { } agentTools && !agentTools.Contains("*"));
+
+        var completionRequest = new ChatCompletionRequest(
+            request.Model, history, Stream: true,
+            FileIds: request.FileIds, Params: runParams,
+            ToolIds: runToolIds,
+            WebSearch: request.WebSearch,
+            MentionPaths: request.MentionPaths);
+
+        return completionRequest;
     }
 
     /// <summary>Retomada automática de loops pausados do chat: a pausa

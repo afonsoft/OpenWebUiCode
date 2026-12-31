@@ -330,6 +330,19 @@ public class ChatRunEndpointsTests
         Assert.That(detalhe!.Messages.Select(m => (m.Role, m.Content)),
             Contains.Item(("user", "olá")));
 
+        // Montagem do request extraída: o histórico reconstruído no servidor
+        // (não o enviado pelo cliente) vai serializado na run.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var row = await db.ChatRuns.AsNoTracking()
+                .FirstAsync(r => r.Id == run.Id);
+            // System.Text.Json escapa non-ASCII (olá → ol\u00E1).
+            Assert.That(row.RequestJson, Does.Contain("ol\\u00E1"),
+                "histórico montado no servidor carrega a mensagem do usuário");
+            Assert.That(row.RequestJson, Does.Contain("\"role\":\"user\""));
+        }
+
         // Sem provider configurado o dispatcher leva a run a failed — prova que
         // a execução aconteceu em background, independente da conexão do cliente.
         var final = await AguardarFinalAsync(chat.Id, run.Id);
