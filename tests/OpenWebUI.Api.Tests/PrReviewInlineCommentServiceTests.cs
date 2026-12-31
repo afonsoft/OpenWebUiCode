@@ -131,7 +131,7 @@ public class PrReviewInlineCommentServiceTests
         var fileCap = PrReviewInlineCommentService.Select(candidates, files, "hook-1");
 
         var manyFiles = Files(Enumerable.Range(1, 30)
-            .Select(i => (Path: $"src/F{i}.cs", Patch: "@@ -0,0 +1,1 @@\n+line"))
+            .Select(i => ((string Path, string? Patch))($"src/F{i}.cs", "@@ -0,0 +1,1 @@\n+line"))
             .ToArray());
         var reviewCandidates = Enumerable.Range(1, 30)
             .Select(i => Candidate(path: $"src/F{i}.cs", line: 1, fingerprint: $"fp-review-{i:D2}"))
@@ -235,7 +235,7 @@ public class PrReviewInlineCommentServiceTests
         var reduced = PrReviewInlineCommentService.Select(
             candidates, files, "hook-1", maxPerReview: 2, maxPerFile: 2);
         var manyFiles = Files(Enumerable.Range(1, 25)
-            .Select(i => (Path: $"src/C{i}.cs", Patch: "@@ -0,0 +1,1 @@\n+line"))
+            .Select(i => ((string Path, string? Patch))($"src/C{i}.cs", "@@ -0,0 +1,1 @@\n+line"))
             .ToArray());
         var reviewCandidates = Enumerable.Range(1, 25)
             .Select(i => Candidate(path: $"src/C{i}.cs", line: 1, fingerprint: $"fp-hard-{i:D2}"))

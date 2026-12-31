@@ -40,7 +40,7 @@ public sealed class ServerSecretBackfillService(
         var gatewayRefs = channels
             .SelectMany(c => new[]
             {
-                new { c.OwnerUserId, Ref = c.SecretRef },
+                new { c.OwnerUserId, Ref = (string?)c.SecretRef },
                 new { c.OwnerUserId, Ref = c.VerificationSecretRef },
             })
             .Where(x => !string.IsNullOrWhiteSpace(x.Ref))
