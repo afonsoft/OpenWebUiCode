@@ -29,6 +29,34 @@ public class DebugSessionBuiltinToolTests
     }
 
     [Test]
+    public void ResolveRequestKind_BranchesCobertas()
+    {
+        // Branch coverage do helper hoistado: explícito válido, inválido
+        // (throw), inferência por program e default attach.
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(DebugSessionService.ResolveRequestKind(
+                new Dictionary<string, System.Text.Json.JsonElement>
+                {
+                    ["request"] = System.Text.Json.JsonDocument.Parse("\"attach\"").RootElement.Clone(),
+                }), Is.EqualTo("attach"));
+            Assert.That(DebugSessionService.ResolveRequestKind(
+                new Dictionary<string, System.Text.Json.JsonElement>
+                {
+                    ["program"] = System.Text.Json.JsonDocument.Parse("\"app\"").RootElement.Clone(),
+                }), Is.EqualTo("launch"));
+            Assert.That(DebugSessionService.ResolveRequestKind(
+                []), Is.EqualTo("attach"));
+            Assert.Throws<InvalidOperationException>(() =>
+                DebugSessionService.ResolveRequestKind(
+                    new Dictionary<string, System.Text.Json.JsonElement>
+                    {
+                        ["request"] = System.Text.Json.JsonDocument.Parse("\"bogus\"").RootElement.Clone(),
+                    }));
+        }
+    }
+
+    [Test]
     public void DebugSession_AmbienteSeguro_NaoUsaTmpPublico()
     {
         var previous = Environment.GetEnvironmentVariable("TMPDIR");

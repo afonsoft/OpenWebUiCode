@@ -27,6 +27,28 @@ internal sealed record DebugInitialBreakpoints(
 /// <summary>Lifecycle efêmero de sessões Debug Adapter Protocol.</summary>
 public sealed class DebugSessionService : IAsyncDisposable
 {
+    /// <summary>Resolve o request kind do launch: explícito validado, ou
+    /// inferido — com program é launch, sem é attach (SPEC-DAP).</summary>
+    internal static string ResolveRequestKind(
+        Dictionary<string, JsonElement> launchArguments)
+    {
+        string requestKind;
+        if (launchArguments.TryGetValue("request", out var requestEl)
+            && requestEl.ValueKind == JsonValueKind.String)
+        {
+            requestKind = requestEl.GetString() ?? "launch";
+        }
+        else
+        {
+            requestKind = launchArguments.ContainsKey("program") ? "launch" : "attach";
+        }
+        if (requestKind is not ("launch" or "attach"))
+        {
+            throw new InvalidOperationException("launch.request deve ser 'launch' ou 'attach'");
+        }
+        return requestKind;
+    }
+
     private const int DefaultMaxSessions = 16;
     private const string ErrorState = "error";
     private const string TerminatedState = "terminated";
@@ -290,26 +312,6 @@ public sealed class DebugSessionService : IAsyncDisposable
         /// <summary>Kind do request DAP: explícito via launch.request,
         /// senão inferido — program presente é launch, ausente é attach.
         /// Valida que o valor final é launch|attach.</summary>
-        private static string ResolveRequestKind(
-            Dictionary<string, JsonElement> launchArguments)
-        {
-            string requestKind;
-            if (launchArguments.TryGetValue("request", out var requestEl)
-                && requestEl.ValueKind == JsonValueKind.String)
-            {
-                requestKind = requestEl.GetString() ?? "launch";
-            }
-            else
-            {
-                requestKind = launchArguments.ContainsKey("program") ? "launch" : "attach";
-            }
-            if (requestKind is not ("launch" or "attach"))
-            {
-                throw new InvalidOperationException("launch.request deve ser 'launch' ou 'attach'");
-            }
-            return requestKind;
-        }
-
         /// <summary>
         /// Inicia a operação de forma assíncrona.
         /// </summary>
