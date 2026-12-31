@@ -314,7 +314,7 @@ public static class ChatRunEndpoints
         // estourado ou modelo fora do tier → 429 com error_code, antes de
         // criar a run (o executor repete o check — defesa em profundidade
         // para os demais caminhos de enqueue).
-        var gate = await deps.Budgets.CheckStartAsync(user.Id, request.Model, ct);
+        var gate = await deps.Budgets.CheckStartAsync(user!.Id, request.Model, ct);
         if (!gate.Allowed)
         {
             return Results.Json(
@@ -325,7 +325,7 @@ public static class ChatRunEndpoints
         var run = new ChatRun
         {
             ChatId = chat.Id,
-            UserId = user.Id,
+            UserId = user!.Id,
             Model = request.Model,
             RequestJson = JsonSerializer.Serialize(completionRequest, JsonOptions),
             CreatedAt = now,
