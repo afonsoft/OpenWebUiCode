@@ -314,6 +314,10 @@ public class AdminUsageTests
                 Is.EqualTo(1500));
             Assert.That(top.GetProperty("costUsd").GetDouble(),
                 Is.EqualTo(0.9).Within(1e-6));
+            // Branch do ResolveChatStatus extraído: chat vivo sem flag
+            // de arquivo reporta status active.
+            Assert.That(top.GetProperty("status").GetString(),
+                Is.EqualTo("active"));
         }
     }
 

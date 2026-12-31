@@ -172,6 +172,22 @@ public static class ChatRunEndpoints
     }
 
     /// <summary>Enfileira mensagem + run — reusado pelo JSON-RPC runs.start.</summary>
+    /// <summary>Validações de entrada do enqueue: usuário autenticado
+    /// e model obrigatório — devolve o IResult de erro ou null.</summary>
+    private static IResult? ValidateEnqueueBasics(
+        User? user, EnqueueChatRunRequest request)
+    {
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+        if (string.IsNullOrWhiteSpace(request.Model))
+        {
+            return Results.BadRequest(new { detail = "model é obrigatório." });
+        }
+        return null;
+    }
+
     internal static async Task<IResult> EnqueueMessageAsync(
         string id,
         EnqueueChatRunRequest request,
@@ -180,13 +196,9 @@ public static class ChatRunEndpoints
         CancellationToken ct)
     {
         var user = await AuthEndpoints.FindUserAsync(http, deps.Db, ct);
-        if (user is null)
+        if (ValidateEnqueueBasics(user, request) is { } basicsFail)
         {
-            return Results.Unauthorized();
-        }
-        if (string.IsNullOrWhiteSpace(request.Model))
-        {
-            return Results.BadRequest(new { detail = "model é obrigatório." });
+            return basicsFail;
         }
         if (!StructuredOutput.TryReadRunContract(
                 request.OutputSchema, request.SchemaMode,
@@ -200,7 +212,7 @@ public static class ChatRunEndpoints
         }
 
         var chat = await deps.Db.Chats.Include(c => c.Messages)
-            .FirstOrDefaultAsync(c => c.Id == id && c.UserId == user.Id, ct);
+            .FirstOrDefaultAsync(c => c.Id == id && c.UserId == user!.Id, ct);
         if (chat is null)
         {
             return Results.NotFound(new { detail = ChatNotFoundMessage });
@@ -210,7 +222,7 @@ public static class ChatRunEndpoints
         // do repo vinculado rodam antes da mensagem entrar na fila —
         // block rejeita com a reason; additionalContext injeta nota.
         var (hookedRequest, hookFail) = await ApplyPromptSubmitHooksAsync(
-            deps, user, chat, request, ct);
+            deps, user!, chat, request, ct);
         if (hookFail is not null)
         {
             return hookFail;
@@ -226,7 +238,7 @@ public static class ChatRunEndpoints
         // servidor expande o template (a mensagem persistida mostra o texto
         // final) e aplica overrides de agent/mode/model declarados no
         // frontmatter. Erros de validação voltam 400; command ausente, 404.
-        var (command, cmdFail) = await ExpandCommandAsync(deps, user, chat, request, ct);
+        var (command, cmdFail) = await ExpandCommandAsync(deps, user!, chat, request, ct);
         if (cmdFail is not null)
         {
             return cmdFail;
@@ -252,7 +264,7 @@ public static class ChatRunEndpoints
 
         // SPEC-20261013-chat-media-attachments RF-003: metadados dos anexos
         // do envio (somente arquivos do dono) viram FilesJson da mensagem.
-        var attached = await ResolveAttachmentsAsync(deps, user, request, ct);
+        var attached = await ResolveAttachmentsAsync(deps, user!, request, ct);
 
         if (PersistUserMessage(chat, request, attached, now) is { } msgFail)
         {
@@ -302,7 +314,7 @@ public static class ChatRunEndpoints
         // estourado ou modelo fora do tier → 429 com error_code, antes de
         // criar a run (o executor repete o check — defesa em profundidade
         // para os demais caminhos de enqueue).
-        var gate = await deps.Budgets.CheckStartAsync(user.Id, request.Model, ct);
+        var gate = await deps.Budgets.CheckStartAsync(user!.Id, request.Model, ct);
         if (!gate.Allowed)
         {
             return Results.Json(
@@ -313,7 +325,7 @@ public static class ChatRunEndpoints
         var run = new ChatRun
         {
             ChatId = chat.Id,
-            UserId = user.Id,
+            UserId = user!.Id,
             Model = request.Model,
             RequestJson = JsonSerializer.Serialize(completionRequest, JsonOptions),
             CreatedAt = now,
@@ -1273,16 +1285,11 @@ public static class ChatRunEndpoints
     /// + <c>remember</c> opcional (válido só nesta conversa, em memória).
     /// 404 quando a call não está pendente; 410 quando a run já finalizou.
     /// </summary>
-    private static async Task<IResult> DecideApprovalAsync(
-        string id,
-        string runId,
-        string callId,
-        RunApprovalDecisionRequest request,
-        HttpContext http,
-        [AsParameters] ApprovalDeps deps,
-        CancellationToken ct)
+    /// <summary>Validações de entrada da decisão de aprovação: usuário
+    /// autenticado, decision approve|deny e message com cap de 2KB.</summary>
+    private static IResult? ValidateDecisionInput(
+        User? user, RunApprovalDecisionRequest request)
     {
-        var user = await AuthEndpoints.FindUserAsync(http, deps.Db, ct);
         if (user is null)
         {
             return Results.Unauthorized();
@@ -1291,10 +1298,17 @@ public static class ChatRunEndpoints
         {
             return Results.BadRequest(new { detail = "decision deve ser approve|deny." });
         }
+        if (request.Message is { Length: > 2048 })
+        {
+            return Results.BadRequest(new { detail = "message deve ter até 2KB." });
+        }
+        return null;
+    }
 
-        var run = await deps.Db.ChatRuns.AsNoTracking()
-            .FirstOrDefaultAsync(
-                r => r.Id == runId && r.ChatId == id && r.UserId == user.Id, ct);
+    /// <summary>Guarda de estado da run para decidir aprovação: 404 sem
+    /// run; 410 quando já finalizou (decisão tardia não se aplica).</summary>
+    private static IResult? ValidateRunState(ChatRun? run)
+    {
         if (run is null)
         {
             return Results.NotFound(new { detail = RunNotFoundMessage });
@@ -1306,16 +1320,36 @@ public static class ChatRunEndpoints
                 new { detail = $"Run já finalizada ({run.Status})." },
                 statusCode: StatusCodes.Status410Gone);
         }
+        return null;
+    }
 
-        if (request.Message is { Length: > 2048 })
+    private static async Task<IResult> DecideApprovalAsync(
+        string id,
+        string runId,
+        string callId,
+        RunApprovalDecisionRequest request,
+        HttpContext http,
+        [AsParameters] ApprovalDeps deps,
+        CancellationToken ct)
+    {
+        var user = await AuthEndpoints.FindUserAsync(http, deps.Db, ct);
+        if (ValidateDecisionInput(user, request) is { } inputFail)
         {
-            return Results.BadRequest(new { detail = "message deve ter até 2KB." });
+            return inputFail;
+        }
+
+        var run = await deps.Db.ChatRuns.AsNoTracking()
+            .FirstOrDefaultAsync(
+                r => r.Id == runId && r.ChatId == id && r.UserId == user!.Id, ct);
+        if (ValidateRunState(run) is { } stateFail)
+        {
+            return stateFail;
         }
 
         var approved = request.Decision == "approve";
         await RehydratePendingApprovalGatesAsync(
-            run, deps.Db, deps.Approvals, callId, ct);
-        var pending = await deps.Approvals.PendingInfoAsync(run.Id, callId);
+            run!, deps.Db, deps.Approvals, callId, ct);
+        var pending = await deps.Approvals.PendingInfoAsync(run!.Id, callId);
         var canRemember = pending?.CanRemember != false;
         var effectiveRemember = request.Remember && canRemember;
         var effectiveRememberPersist = request.RememberPersist && canRemember;
@@ -1324,7 +1358,7 @@ public static class ChatRunEndpoints
         // remember da sessão resolvido abaixo.
         if (approved && effectiveRememberPersist && pending is { } persistInfo)
         {
-            await deps.ToolOverrides.MergeAsync(user.Id,
+            await deps.ToolOverrides.MergeAsync(user!.Id,
                 new Dictionary<string, string?>
                 { [PermissionRuleset.BuiltinName(persistInfo.ToolName)] = "allow" }, ct);
         }
@@ -1333,7 +1367,7 @@ public static class ChatRunEndpoints
         // approve → allow, deny → deny (rejeição durável revogável).
         if (effectiveRemember)
         {
-            await PersistSavedApprovalAsync(deps, user, run, callId, approved, ct);
+            await PersistSavedApprovalAsync(deps, user!, run, callId, approved, ct);
         }
         // A mensagem vai mesmo em approve: no ask_user a resposta do dono
         // é justamente decision=approve + message (RF-005); numa aprovação
@@ -1347,7 +1381,7 @@ public static class ChatRunEndpoints
             try
             {
                 decisionWorkdir = await deps.Repos.ResolveWorkdirAsync(
-                    user.Id, run.ChatId, ct);
+                    user!.Id, run.ChatId, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
