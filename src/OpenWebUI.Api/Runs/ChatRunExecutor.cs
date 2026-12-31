@@ -2542,12 +2542,18 @@ public sealed partial class ChatRunExecutor(
     /// <summary>
     /// Processa execução failure de forma assíncrona.
     /// </summary>
-    private async Task<FailureDecision> HandleRunFailureAsync(
-        RunFailure f)
+    /// <summary>Tenta avançar para o próximo candidato do combo/chain:
+    /// combo reporta e retenta quando há tentativas; fusion/chain avalia o
+    /// fallback tipado e avança a posição publicando a decisão de routing.
+    /// Devolve null quando não há avanço — caller segue para a finalização
+    /// terminal (e usa <paramref name="fallbackDecision"/> quando a chain
+    /// avaliou e decidiu não avançar).</summary>
+    private async Task<(FailureDecision? Advance, RoutingFallbackDecision? Fallback)>
+        TryAdvanceCandidateAsync(
+        RunFailure f, RoutingFailureAssessment typedFailure)
     {
         var (run, ex, content, toolMessages, comboRef, currentModel,
-            modelChain, chainPos, sw, comboAttemptsLeft, routingPlan) = f;
-        var typedFailure = ModelRoutingPolicy.ClassifyFailure(ex);
+            modelChain, chainPos, _, comboAttemptsLeft, routingPlan) = f;
         // Combo: falha transitória sem nenhum delta emitido → report e
         // retenta com o próximo candidato (content vazio garante que o
         // cliente ainda não viu resposta parcial).
@@ -2562,7 +2568,7 @@ public sealed partial class ChatRunExecutor(
                 logger.LogWarning(
                     "Run {RunId}: modelo {Model} do combo {Combo} falhou — próximo candidato.",
                     run.Id, currentModel, comboRef);
-                return new FailureDecision(true, comboAttemptsLeft - 1, null);
+                return (new FailureDecision(true, comboAttemptsLeft - 1, null), null);
             }
         }
 
@@ -2587,8 +2593,23 @@ public sealed partial class ChatRunExecutor(
                     "Run {RunId}: modelo {Model} falhou ({Error}) — avançando para {Next} ({Pos}/{Total}).",
                     run.Id, modelChain[chainPos], ex.Message,
                     modelChain[nextPosition], nextPosition + 1, modelChain.Count);
-                return new FailureDecision(true, comboAttemptsLeft, nextPosition);
+                return (new FailureDecision(true, comboAttemptsLeft, nextPosition), fallbackDecision);
             }
+        }
+
+        return (null, fallbackDecision);
+    }
+
+    private async Task<FailureDecision> HandleRunFailureAsync(
+        RunFailure f)
+    {
+        var (run, ex, content, toolMessages, comboRef, currentModel,
+            modelChain, chainPos, sw, comboAttemptsLeft, routingPlan) = f;
+        var typedFailure = ModelRoutingPolicy.ClassifyFailure(ex);
+        var (advance, fallbackDecision) = await TryAdvanceCandidateAsync(f, typedFailure);
+        if (advance is not null)
+        {
+            return advance;
         }
 
         if (fallbackDecision is not null)
