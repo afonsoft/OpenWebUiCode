@@ -307,10 +307,8 @@ public sealed class HashlineEditingTests
         Write("a.txt", original);
         var read = await Read("a.txt", hashline: true);
 
-        var result = await HashlineEdit("a.txt", SnapshotOf(read)!, new object[]
-        {
-            new { op = "move", start = 2, end = 3, before = 3 },
-        });
+        var result = await HashlineEdit("a.txt", SnapshotOf(read)!,
+            [new { op = "move", start = 2, end = 3, before = 3 }]);
 
         using (Assert.EnterMultipleScope())
         {
