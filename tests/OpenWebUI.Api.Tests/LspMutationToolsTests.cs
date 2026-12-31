@@ -232,6 +232,9 @@ public sealed class LspMutationToolsTests
             Assert.That(result.Text, Does.Contain("1. Mark cleaned"));
             Assert.That(result.Text, Does.Contain("Diagnostics: 1"));
             Assert.That(result.Text, Does.Not.Contain("Command only"));
+            // Branch do RenderActionList extraído: a lista fecha com a
+            // instrução de apply para o agente executar a action.
+            Assert.That(result.Text, Does.Contain("apply=<número>"));
         }
     }
 

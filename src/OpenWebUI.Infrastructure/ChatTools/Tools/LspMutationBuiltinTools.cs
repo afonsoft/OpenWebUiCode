@@ -390,6 +390,27 @@ public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoServi
     /// <inheritdoc />
     public override bool SafeInParallel => false;
 
+    /// <summary>Posição final do range da code action: end_line/end_col
+    /// explícitos quando informados, senão espelha line/col do ponto.</summary>
+    private static (int EndLine, int EndCol) ResolveEndPosition(
+        JsonElement args, int line, int col) =>
+        (args.TryGetProperty(EndLineArgument, out _) ? Position(args, EndLineArgument) : line,
+         args.TryGetProperty(EndColArgument, out _) ? Position(args, EndColArgument) : col);
+
+    /// <summary>Lista numerada das actions executáveis com instrução de
+    /// apply — o agente chama de novo com apply=N para executar.</summary>
+    private static string RenderActionList(IReadOnlyList<JsonElement> actions)
+    {
+        var list = new StringBuilder("Code actions executáveis:");
+        for (var i = 0; i < actions.Count; i++)
+        {
+            var actionTitle = actions[i].TryGetProperty("title", out var t) ? t.GetString() : "(sem título)";
+            list.AppendLine().Append(i + 1).Append(". ").Append(actionTitle);
+        }
+        list.AppendLine().Append("Chame novamente com apply=<número> para aplicar.");
+        return list.ToString();
+    }
+
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
     /// </summary>
@@ -418,6 +439,7 @@ public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoServi
             var line = Position(args, "line");
             var col = Position(args, "col");
             var uri = LspClient.UriForPath(full);
+            var (endLine, endCol) = ResolveEndPosition(args, line, col);
             var diagnostics = client.DiagnosticsSnapshot().TryGetValue(uri, out var cached)
                 ? cached.Select(d => new
                 {
@@ -440,8 +462,8 @@ public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoServi
                     start = new { line, character = col },
                     end = new
                     {
-                        line = args.TryGetProperty(EndLineArgument, out _) ? Position(args, EndLineArgument) : line,
-                        character = args.TryGetProperty(EndColArgument, out _) ? Position(args, EndColArgument) : col,
+                        line = endLine,
+                        character = endCol,
                     },
                 },
                 context = new { diagnostics },
@@ -462,19 +484,12 @@ public sealed class LspCodeActionsBuiltinTool(LspService lsp, WorkspaceRepoServi
                 return new BuiltinToolResult("Nenhuma code action com WorkspaceEdit executável.");
             }
             var cacheKey = string.Join('|', context.WorkspacePath, full, line, col,
-                args.TryGetProperty(EndLineArgument, out _) ? Position(args, EndLineArgument) : line,
-                args.TryGetProperty(EndColArgument, out _) ? Position(args, EndColArgument) : col);
+                endLine, endCol);
             ListedActions.Set(cacheKey, actions.Select(a => a.Clone()).ToArray(), new MemoryCacheEntryOptions { Size = 1, SlidingExpiration = TimeSpan.FromMinutes(10) });
             if (!args.TryGetProperty("apply", out var applyEl))
             {
-                var list = new StringBuilder("Code actions executáveis:");
-                for (var i = 0; i < actions.Count; i++)
-                {
-                    var actionTitle = actions[i].TryGetProperty("title", out var t) ? t.GetString() : "(sem título)";
-                    list.AppendLine().Append(i + 1).Append(". ").Append(actionTitle);
-                }
-                list.AppendLine().Append("Chame novamente com apply=<número> para aplicar.");
-                return new BuiltinToolResult(list.ToString(), new { count = actions.Count });
+                return new BuiltinToolResult(
+                    RenderActionList(actions), new { count = actions.Count });
             }
 
             var apply = applyEl.TryGetInt32(out var n) ? n : 0;

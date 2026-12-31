@@ -287,6 +287,29 @@ public sealed class DebugSessionService : IAsyncDisposable
         /// </summary>
         public void Touch() => LastUsed = DateTimeOffset.UtcNow;
 
+        /// <summary>Kind do request DAP: explícito via launch.request,
+        /// senão inferido — program presente é launch, ausente é attach.
+        /// Valida que o valor final é launch|attach.</summary>
+        private static string ResolveRequestKind(
+            Dictionary<string, JsonElement> launchArguments)
+        {
+            string requestKind;
+            if (launchArguments.TryGetValue("request", out var requestEl)
+                && requestEl.ValueKind == JsonValueKind.String)
+            {
+                requestKind = requestEl.GetString() ?? "launch";
+            }
+            else
+            {
+                requestKind = launchArguments.ContainsKey("program") ? "launch" : "attach";
+            }
+            if (requestKind is not ("launch" or "attach"))
+            {
+                throw new InvalidOperationException("launch.request deve ser 'launch' ou 'attach'");
+            }
+            return requestKind;
+        }
+
         /// <summary>
         /// Inicia a operação de forma assíncrona.
         /// </summary>
@@ -326,15 +349,8 @@ public sealed class DebugSessionService : IAsyncDisposable
             }, requestTimeout, ct);
             var launchArguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(launch.GetRawText())
                 ?? new Dictionary<string, JsonElement>();
-            var requestKind = launchArguments.TryGetValue("request", out var requestEl)
-                && requestEl.ValueKind == JsonValueKind.String
-                    ? requestEl.GetString() ?? "launch"
-                    : launchArguments.ContainsKey("program") ? "launch" : "attach";
+            var requestKind = ResolveRequestKind(launchArguments);
             launchArguments.Remove("request");
-            if (requestKind is not ("launch" or "attach"))
-            {
-                throw new InvalidOperationException("launch.request deve ser 'launch' ou 'attach'");
-            }
             var launchResponse = client.RequestAsync(requestKind, launchArguments, requestTimeout, ct);
             if (initialize.TryGetProperty("body", out var capabilities)
                 && capabilities.TryGetProperty("supportsConfigurationDoneRequest", out var supported)
