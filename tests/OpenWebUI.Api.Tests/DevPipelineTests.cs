@@ -379,6 +379,25 @@ public class DevPipelineUnitTests
         };
 
     [Test]
+    public void TryConsumeStallBudget_Esgotado_NaoConsome()
+    {
+        // Branch da extração do stall-retry: budget da key esgotado
+        // devolve false sem incrementar; com folga consome por key.
+        var state = NewState() with { MaxStallRetries = 1 };
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(DevPipelineService.TryConsumeStallBudget(state, "implement:api"), Is.True);
+            Assert.That(state.StallRetriesByKey["implement:api"], Is.EqualTo(1));
+            Assert.That(state.StallRetries, Is.EqualTo(1));
+            Assert.That(DevPipelineService.TryConsumeStallBudget(state, "implement:api"), Is.False);
+            Assert.That(state.StallRetries, Is.EqualTo(1), "esgotado não incrementa");
+            // Key independente tem budget próprio (SPEC-20261123).
+            Assert.That(DevPipelineService.TryConsumeStallBudget(state, "implement:ui"), Is.True);
+        }
+    }
+
+    [Test]
     public void LlmPhases_ComPlan_PlanPrimeiro()
     {
         var phases = DevPipelineService.LlmPhases(NewState(enablePlan: true))
