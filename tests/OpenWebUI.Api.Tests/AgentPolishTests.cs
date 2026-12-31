@@ -1409,7 +1409,7 @@ public class AgentPolishTests
     private async Task<Completions.Contributors.SkillCatalogContributor> NewCatalogContributor()
     {
         var db = Db();
-        db.Database.EnsureCreated();
+        await db.Database.EnsureCreatedAsync();
         var config = new ConfigService(db, TestCache.Create());
         var overlay = new UserConfigOverlayService(db, config);
         var catalog = new RemoteSkillCatalog(new StubFactory(new CatalogHandler()));
