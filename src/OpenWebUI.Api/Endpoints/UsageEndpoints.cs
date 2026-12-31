@@ -109,6 +109,33 @@ public static class UsageEndpoints
                 r.CreatedAt)).ToList()));
     }
 
+
+    /// <summary>Shape interno do estado de chat vivo para o dashboard.</summary>
+    private sealed record ChatStateRow(string Id, string Title, bool Archived);
+
+    /// <summary>Título do chat vivo ou do meta de arquivo — chats
+    /// deletados antes do meta ficam sem título (SPEC-20261115).</summary>
+    private static string? ResolveChatTitle(
+        string chatId,
+        IReadOnlyDictionary<string, ChatStateRow> chatStates,
+        IReadOnlyDictionary<string, ChatArchiveMeta> metas) =>
+        chatStates.TryGetValue(chatId, out var st)
+            ? st.Title
+            : metas.GetValueOrDefault(chatId)?.Title;
+
+    /// <summary>Status do top chat: vivo sem meta vira active/archived
+    /// conforme o flag; ausente do EF é deletado.</summary>
+    private static string ResolveChatStatus(
+        string chatId,
+        IReadOnlyDictionary<string, ChatStateRow> chatStates)
+    {
+        if (!chatStates.TryGetValue(chatId, out var st))
+        {
+            return ChatLifecycleService.StatusDeleted;
+        }
+        return st.Archived ? ChatLifecycleService.StatusArchived : "active";
+    }
+
     /// <summary>
     /// Dashboard de uso admin (SPEC-20261102): totais, série diária de
     /// tokens, agregado por modelo, ranking por usuário com cap efetivo
@@ -158,7 +185,7 @@ public static class UsageEndpoints
             .ToDictionaryAsync(u => u.Id, u => u.Email, ct);
         var chatStates = await db.Chats.AsNoTracking()
             .Where(c => topChats.Select(x => x.ChatId).Contains(c.Id))
-            .Select(c => new { c.Id, c.Title, c.Archived })
+            .Select(c => new ChatStateRow(c.Id, c.Title, c.Archived))
             .ToDictionaryAsync(c => c.Id, ct);
         // SPEC-20261115: título/status de chats arquivados/deletados
         // vivem no meta — chats deletados antes do meta ficam sem título.
@@ -197,16 +224,11 @@ public static class UsageEndpoints
             rows,
             topChats.Select(c => new AdminUsageTopChat(
                 c.ChatId,
-                chatStates.TryGetValue(c.ChatId, out var st)
-                    ? st.Title
-                    : metas.GetValueOrDefault(c.ChatId)?.Title,
+                ResolveChatTitle(c.ChatId, chatStates, metas),
                 c.UserId,
                 emails.GetValueOrDefault(c.UserId), c.Tokens,
                 Math.Round(c.CostUsd, 6),
-                st is not null
-                    ? (st.Archived
-                        ? ChatLifecycleService.StatusArchived : "active")
-                    : ChatLifecycleService.StatusDeleted)).ToList()));
+                ResolveChatStatus(c.ChatId, chatStates))).ToList()));
     }
 
     /// <summary>

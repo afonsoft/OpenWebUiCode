@@ -172,6 +172,22 @@ public static class ChatRunEndpoints
     }
 
     /// <summary>Enfileira mensagem + run — reusado pelo JSON-RPC runs.start.</summary>
+    /// <summary>Validações de entrada do enqueue: usuário autenticado
+    /// e model obrigatório — devolve o IResult de erro ou null.</summary>
+    private static IResult? ValidateEnqueueBasics(
+        User? user, EnqueueChatRunRequest request)
+    {
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+        if (string.IsNullOrWhiteSpace(request.Model))
+        {
+            return Results.BadRequest(new { detail = "model é obrigatório." });
+        }
+        return null;
+    }
+
     internal static async Task<IResult> EnqueueMessageAsync(
         string id,
         EnqueueChatRunRequest request,
@@ -180,13 +196,9 @@ public static class ChatRunEndpoints
         CancellationToken ct)
     {
         var user = await AuthEndpoints.FindUserAsync(http, deps.Db, ct);
-        if (user is null)
+        if (ValidateEnqueueBasics(user, request) is { } basicsFail)
         {
-            return Results.Unauthorized();
-        }
-        if (string.IsNullOrWhiteSpace(request.Model))
-        {
-            return Results.BadRequest(new { detail = "model é obrigatório." });
+            return basicsFail;
         }
         if (!StructuredOutput.TryReadRunContract(
                 request.OutputSchema, request.SchemaMode,
@@ -1273,16 +1285,11 @@ public static class ChatRunEndpoints
     /// + <c>remember</c> opcional (válido só nesta conversa, em memória).
     /// 404 quando a call não está pendente; 410 quando a run já finalizou.
     /// </summary>
-    private static async Task<IResult> DecideApprovalAsync(
-        string id,
-        string runId,
-        string callId,
-        RunApprovalDecisionRequest request,
-        HttpContext http,
-        [AsParameters] ApprovalDeps deps,
-        CancellationToken ct)
+    /// <summary>Validações de entrada da decisão de aprovação: usuário
+    /// autenticado, decision approve|deny e message com cap de 2KB.</summary>
+    private static IResult? ValidateDecisionInput(
+        User? user, RunApprovalDecisionRequest request)
     {
-        var user = await AuthEndpoints.FindUserAsync(http, deps.Db, ct);
         if (user is null)
         {
             return Results.Unauthorized();
@@ -1291,10 +1298,17 @@ public static class ChatRunEndpoints
         {
             return Results.BadRequest(new { detail = "decision deve ser approve|deny." });
         }
+        if (request.Message is { Length: > 2048 })
+        {
+            return Results.BadRequest(new { detail = "message deve ter até 2KB." });
+        }
+        return null;
+    }
 
-        var run = await deps.Db.ChatRuns.AsNoTracking()
-            .FirstOrDefaultAsync(
-                r => r.Id == runId && r.ChatId == id && r.UserId == user.Id, ct);
+    /// <summary>Guarda de estado da run para decidir aprovação: 404 sem
+    /// run; 410 quando já finalizou (decisão tardia não se aplica).</summary>
+    private static IResult? ValidateRunState(ChatRun? run)
+    {
         if (run is null)
         {
             return Results.NotFound(new { detail = RunNotFoundMessage });
@@ -1306,10 +1320,30 @@ public static class ChatRunEndpoints
                 new { detail = $"Run já finalizada ({run.Status})." },
                 statusCode: StatusCodes.Status410Gone);
         }
+        return null;
+    }
 
-        if (request.Message is { Length: > 2048 })
+    private static async Task<IResult> DecideApprovalAsync(
+        string id,
+        string runId,
+        string callId,
+        RunApprovalDecisionRequest request,
+        HttpContext http,
+        [AsParameters] ApprovalDeps deps,
+        CancellationToken ct)
+    {
+        var user = await AuthEndpoints.FindUserAsync(http, deps.Db, ct);
+        if (ValidateDecisionInput(user, request) is { } inputFail)
         {
-            return Results.BadRequest(new { detail = "message deve ter até 2KB." });
+            return inputFail;
+        }
+
+        var run = await deps.Db.ChatRuns.AsNoTracking()
+            .FirstOrDefaultAsync(
+                r => r.Id == runId && r.ChatId == id && r.UserId == user!.Id, ct);
+        if (ValidateRunState(run) is { } stateFail)
+        {
+            return stateFail;
         }
 
         var approved = request.Decision == "approve";
