@@ -69,6 +69,35 @@ public sealed class ReadRichBuiltinToolsTests
         Assert.That(r.Text, Does.Contain("conteúdo do membro"));
     }
 
+    /// <summary>Branches do ReadMemberAsync extraído: membro ausente é
+    /// erro orientativo e conteúdo com NUL é recusado como binário.</summary>
+    [Test]
+    public async Task ReadArchive_MembroAusenteOuBinario_ErroOrientativo()
+    {
+        await MakeZipAsync("pack.zip");
+        var ausente = await new ReadArchiveBuiltinTool().ExecuteAsync(
+            Args("""{"path":"pack.zip","member":"nope.txt"}"""), _ctx, default);
+
+        var full = Path.Join(_workspace, "bin.zip");
+        await using (var fs = File.Create(full))
+        using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+        {
+            var e = zip.CreateEntry("raw.bin");
+            await using (var w = new BinaryWriter(e.Open()))
+            {
+                w.Write(new byte[] { 0x41, 0x00, 0x42 });
+            }
+        }
+        var binario = await new ReadArchiveBuiltinTool().ExecuteAsync(
+            Args("""{"path":"bin.zip","member":"raw.bin"}"""), _ctx, default);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ausente.Text, Does.Contain("não existe"));
+            Assert.That(binario.Text, Does.Contain("binário"));
+        }
+    }
+
     [Test]
     public async Task ReadArchive_ForaDoSandbox_Recusa()
     {

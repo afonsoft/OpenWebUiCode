@@ -42,6 +42,70 @@ public sealed class ReadArchiveBuiltinTool : IBuiltinChatTool
         }
         """;
 
+
+    /// <summary>Lê um membro do zip com cap defensivo: erro orientativo
+    /// quando inexistente ou binário (NUL no conteúdo decodificado) e
+    /// sufixo de truncamento quando excede o cap.</summary>
+    private static async Task<BuiltinToolResult> ReadMemberAsync(
+        ZipArchive zip, string member, CancellationToken ct)
+    {
+        var entry = zip.GetEntry(member);
+        if (entry is null)
+        {
+            return new BuiltinToolResult($"Erro: membro '{member}' não existe no arquivo.");
+        }
+        await using var ms = await entry.OpenAsync(ct);
+        var buf = new byte[Math.Min(entry.Length, MaxMemberChars)];
+        var read = 0;
+        while (read < buf.Length)
+        {
+            var n = await ms.ReadAsync(buf.AsMemory(read, buf.Length - read), ct);
+            if (n == 0)
+            {
+                break;
+            }
+            read += n;
+        }
+        var text = Encoding.UTF8.GetString(buf, 0, read);
+        if (text.Contains('\0'))
+        {
+            return new BuiltinToolResult(
+                $"Erro: membro '{member}' parece binário — extraia no workspace.");
+        }
+        if (entry.Length > MaxMemberChars)
+        {
+            text += $"\n… (truncado em {MaxMemberChars} de {entry.Length} bytes)";
+        }
+        return new BuiltinToolResult(
+            text,
+            new
+            {
+                truncated = entry.Length > MaxMemberChars,
+                originalBytes = entry.Length,
+                capBytes = MaxMemberChars,
+                partialResult = true,
+            });
+    }
+
+    /// <summary>Render da listagem de entradas com cap: excedentes viram
+    /// linha de resumo <c>… +N entradas</c>.</summary>
+    private static StringBuilder RenderListing(string path, ZipArchive zip)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"# {path} — {zip.Entries.Count} entradas");
+        var shown = 0;
+        foreach (var entry in zip.Entries)
+        {
+            if (shown++ >= MaxEntries)
+            {
+                sb.AppendLine($"… +{zip.Entries.Count - MaxEntries} entradas");
+                break;
+            }
+            sb.AppendLine($"{entry.Length,10}  {entry.FullName}");
+        }
+        return sb;
+    }
+
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
@@ -75,53 +139,10 @@ public sealed class ReadArchiveBuiltinTool : IBuiltinChatTool
                 : null;
             if (member is not null)
             {
-                var entry = zip.GetEntry(member);
-                if (entry is null)
-                {
-                    return new BuiltinToolResult($"Erro: membro '{member}' não existe no arquivo.");
-                }
-                await using var ms = await entry.OpenAsync(ct);
-                var buf = new byte[Math.Min(entry.Length, MaxMemberChars)];
-                var read = 0;
-                while (read < buf.Length)
-                {
-                    var n = await ms.ReadAsync(buf.AsMemory(read, buf.Length - read), ct);
-                    if (n == 0) break;
-                    read += n;
-                }
-                var text = Encoding.UTF8.GetString(buf, 0, read);
-                if (text.Contains('\0'))
-                {
-                    return new BuiltinToolResult(
-                        $"Erro: membro '{member}' parece binário — extraia no workspace.");
-                }
-                if (entry.Length > MaxMemberChars)
-                {
-                    text += $"\n… (truncado em {MaxMemberChars} de {entry.Length} bytes)";
-                }
-                return new BuiltinToolResult(
-                    text,
-                    new
-                    {
-                        truncated = entry.Length > MaxMemberChars,
-                        originalBytes = entry.Length,
-                        capBytes = MaxMemberChars,
-                        partialResult = true,
-                    });
+                return await ReadMemberAsync(zip, member, ct);
             }
 
-            var sb = new StringBuilder();
-            sb.AppendLine($"# {pathEl.GetString()} — {zip.Entries.Count} entradas");
-            var shown = 0;
-            foreach (var entry in zip.Entries)
-            {
-                if (shown++ >= MaxEntries)
-                {
-                    sb.AppendLine($"… +{zip.Entries.Count - MaxEntries} entradas");
-                    break;
-                }
-                sb.AppendLine($"{entry.Length,10}  {entry.FullName}");
-            }
+            var sb = RenderListing(pathEl.GetString()!, zip);
             return new BuiltinToolResult(
                 sb.ToString(),
                 new
