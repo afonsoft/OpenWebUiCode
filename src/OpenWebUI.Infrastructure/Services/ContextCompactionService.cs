@@ -881,7 +881,7 @@ public sealed partial class ContextCompactionService(
     private static IReadOnlyList<string> ExtractSkillNames(
         IReadOnlyList<ChatCompletionMessage> head)
     {
-        var names = new List<string>();
+        List<string> names = [];
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var message in head)
         {
@@ -898,50 +898,7 @@ public sealed partial class ContextCompactionService(
                 }
                 foreach (var call in callsDoc.RootElement.EnumerateArray())
                 {
-                    if (call.ValueKind != JsonValueKind.Object
-                        || !call.TryGetProperty("function", out var function)
-                        || function.ValueKind != JsonValueKind.Object
-                        || !function.TryGetProperty("name", out var toolName)
-                        || toolName.ValueKind != JsonValueKind.String)
-                    {
-                        continue;
-                    }
-                    var bare = ChatTools.PermissionRuleset.BuiltinName(
-                        toolName.GetString() ?? string.Empty);
-                    if (!bare.Equals("skill", StringComparison.OrdinalIgnoreCase)
-                        || !function.TryGetProperty("arguments", out var argsEl))
-                    {
-                        continue;
-                    }
-                    var argsJson = argsEl.ValueKind == JsonValueKind.String
-                        ? argsEl.GetString() : argsEl.GetRawText();
-                    if (string.IsNullOrWhiteSpace(argsJson))
-                    {
-                        continue;
-                    }
-                    try
-                    {
-                        using var args = JsonDocument.Parse(argsJson);
-                        if (args.RootElement.ValueKind == JsonValueKind.Object
-                            && args.RootElement.TryGetProperty("name", out var skillName)
-                            && skillName.ValueKind == JsonValueKind.String
-                            && !string.IsNullOrWhiteSpace(skillName.GetString()))
-                        {
-                            var name = skillName.GetString()!.Trim();
-                            if (name.Length > 128)
-                            {
-                                continue;
-                            }
-                            if (seen.Add(name) && names.Count < 16)
-                            {
-                                names.Add(name);
-                            }
-                        }
-                    }
-                    catch (JsonException)
-                    {
-                        // arguments malformados não invalidam as demais calls.
-                    }
+                    TryCollectSkillName(call, seen, names);
                 }
             }
             catch (JsonException)
@@ -950,6 +907,58 @@ public sealed partial class ContextCompactionService(
             }
         }
         return names;
+    }
+
+    /// <summary>Extrai o nome de skill de uma tool_call builtin:skill e
+    /// acumula em <paramref name="names"/> respeitando dedupe case-insensitive
+    /// e cap de 16 entradas/128 chars — malformados são ignorados.</summary>
+    private static void TryCollectSkillName(
+        JsonElement call, HashSet<string> seen, List<string> names)
+    {
+        if (call.ValueKind != JsonValueKind.Object
+            || !call.TryGetProperty("function", out var function)
+            || function.ValueKind != JsonValueKind.Object
+            || !function.TryGetProperty("name", out var toolName)
+            || toolName.ValueKind != JsonValueKind.String)
+        {
+            return;
+        }
+        var bare = ChatTools.PermissionRuleset.BuiltinName(
+            toolName.GetString() ?? string.Empty);
+        if (!bare.Equals("skill", StringComparison.OrdinalIgnoreCase)
+            || !function.TryGetProperty("arguments", out var argsEl))
+        {
+            return;
+        }
+        var argsJson = argsEl.ValueKind == JsonValueKind.String
+            ? argsEl.GetString() : argsEl.GetRawText();
+        if (string.IsNullOrWhiteSpace(argsJson))
+        {
+            return;
+        }
+        try
+        {
+            using var args = JsonDocument.Parse(argsJson);
+            if (args.RootElement.ValueKind == JsonValueKind.Object
+                && args.RootElement.TryGetProperty("name", out var skillName)
+                && skillName.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(skillName.GetString()))
+            {
+                var name = skillName.GetString()!.Trim();
+                if (name.Length > 128)
+                {
+                    return;
+                }
+                if (seen.Add(name) && names.Count < 16)
+                {
+                    names.Add(name);
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // arguments malformados não invalidam as demais calls.
+        }
     }
 
     /// <summary>
@@ -1187,7 +1196,7 @@ public sealed partial class ContextCompactionService(
         var found = await files
             .Select(f => new { f.Id, f.Size })
             .ToListAsync(ct);
-        var foundIds = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> foundIds = [];
         foreach (var f in found)
         {
             bytes += Math.Max(0L, f.Size);
@@ -1195,7 +1204,7 @@ public sealed partial class ContextCompactionService(
         }
         // Arquivo sem registro cai na estimativa chars×0.75 do primeiro dono
         // lógico; ids repetidos não dobram a pressão estrutural.
-        var countedMissingIds = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> countedMissingIds = [];
         foreach (var message in history.Where(m => m.FileIds is { Count: > 0 }))
         {
             foreach (var id in message.FileIds!)
@@ -1226,7 +1235,7 @@ public sealed partial class ContextCompactionService(
             }
             if (m.FileIds is { Count: > 0 } ids)
             {
-                fileIds ??= new HashSet<string>(StringComparer.Ordinal);
+                fileIds ??= [];
                 foreach (var id in ids)
                 {
                     fileIds.Add(id);
