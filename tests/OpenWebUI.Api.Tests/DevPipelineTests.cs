@@ -930,6 +930,35 @@ public class DevPipelineUnitTests
         }
     }
 
+    /// <summary>Covers as seções condicionais extraídas do relatório:
+    /// gate pendente, sufixo de entrega (branch+push+PR+erro) e seção de
+    /// workers do fan-out sem telemetria.</summary>
+    [Test]
+    public void BuildReport_SecoesCondicionais_GateEntregaEFanout()
+    {
+        var state = NewState();
+        state.Status = "failed";
+        state.ChildChatId = "filho";
+        state.Runs["plan"] = "r-plan";
+        state.AwaitingGate = "aprovar-deploy";
+        state.WorkBranch = "pipeline/x";
+        state.Push = true;
+        state.PrUrl = "https://pr/1";
+        state.Error = "falhou feio";
+        state.FanoutItemChats["implement:api"] = "chat-a";
+
+        var report = DevPipelineService.BuildReport(state);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report, Does.Contain(
+                "Gate pendente: 'aprovar-deploy' — responda via dev_pipeline op=answer."));
+            Assert.That(report, Does.Contain(" em pipeline/x + push → PR https://pr/1"));
+            Assert.That(report, Does.Contain("Erro: falhou feio"));
+            Assert.That(report, Does.Contain("implement:api→/c/chat-a"));
+        }
+    }
+
     // ---------- run_workflow v2: when / optional / gate ----------
 
     [Test]

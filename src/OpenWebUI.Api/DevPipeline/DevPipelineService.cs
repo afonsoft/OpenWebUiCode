@@ -2159,31 +2159,47 @@ public sealed class DevPipelineService(
                 ? "Runs: " + string.Join(" · ", telemetry.Select(
                     kv => FormatRunTelemetry(kv.Key, kv.Value))) + "\n"
                 : string.Empty)
-            + (state.AwaitingGate is { } gate
-                ? $"Gate pendente: '{gate}' — responda via dev_pipeline "
-                    + "op=answer.\n"
-                : string.Empty)
+            + GateSection(state)
             + (state.SkippedSteps.Count > 0
                 ? $"Pulados (when): {string.Join(", ", state.SkippedSteps)}\n"
                 : string.Empty)
             + (state.StallRetries > 0
                 ? $"Stalls recuperados: {state.StallRetries}\n" : string.Empty)
             + $"Entrega: {commit}"
-            + (state.WorkBranch is { } wb ? $" em {wb}" : string.Empty)
-            + (state.Push ? " + push" : string.Empty)
-            + (state.PrUrl is { } pr ? $" → PR {pr}" : string.Empty)
-            + (state.Error is { } e ? $"\nErro: {e}" : string.Empty)
+            + DeliverySuffix(state)
             + $"\nChat da pipeline: /c/{state.ChildChatId}\n"
-            + (state.FanoutItemChats.Count > 0
-                ? "Workers do fan-out: "
-                    + string.Join(", ", state.FanoutItemChats.Select(
-                        kv => $"{kv.Key}→/c/{kv.Value}"
-                            + (telemetry is not null
-                                && telemetry.TryGetValue(kv.Key, out var t)
-                                    ? $" ({FormatTelemetryValue(t)})"
-                                    : string.Empty))) + "\n"
-                : string.Empty)
+            + FanoutSection(state, telemetry)
             + "Apresente este resultado ao usuário de forma resumida.";
+    }
+
+    /// <summary>Seção do gate pendente (quando aguardando resposta).</summary>
+    private static string GateSection(State state) =>
+        state.AwaitingGate is { } gate
+            ? $"Gate pendente: '{gate}' — responda via dev_pipeline op=answer.\n"
+            : string.Empty;
+
+    /// <summary>Sufixo de entrega: branch, push, PR e erro terminal.</summary>
+    private static string DeliverySuffix(State state) =>
+        (state.WorkBranch is { } wb ? $" em {wb}" : string.Empty)
+        + (state.Push ? " + push" : string.Empty)
+        + (state.PrUrl is { } pr ? $" → PR {pr}" : string.Empty)
+        + (state.Error is { } e ? $"\nErro: {e}" : string.Empty);
+
+    /// <summary>Seção de workers do fan-out com telemetria por item.</summary>
+    private static string FanoutSection(
+        State state, IReadOnlyDictionary<string, RunTelemetry>? telemetry)
+    {
+        if (state.FanoutItemChats.Count == 0)
+        {
+            return string.Empty;
+        }
+        return "Workers do fan-out: "
+            + string.Join(", ", state.FanoutItemChats.Select(
+                kv => $"{kv.Key}→/c/{kv.Value}"
+                    + (telemetry is not null
+                        && telemetry.TryGetValue(kv.Key, out var t)
+                            ? $" ({FormatTelemetryValue(t)})"
+                            : string.Empty))) + "\n";
     }
 
     /// <summary>
