@@ -4692,54 +4692,17 @@ public sealed partial class ChatRunExecutor(
     /// <see cref="ToolGateDecision.Output"/>; negado: devolve o caminho
     /// para o modelo ajustar o plano.
     /// </summary>
-    private async Task<ToolGateDecision> PlanExitAsync(
-        ChatRun run, IReadOnlyList<Tool> tools, ProviderToolCall call,
-        BuiltinToolContext builtinContext, string mode, string? preset,
+    /// <summary>Seção de aprovação do plan_exit: pergunta ao dono pelo
+    /// mecanismo do ask_user — exceto nos presets de autonomia total
+    /// (SPEC-15 RF-003), que aprovam direto e auditam via decision_auto.
+    /// smart NÃO é autopick (SPEC-20261122 RF-005): a aprovação do plano
+    /// é o gate humano do modo. Devolve a decisão de negação ou null
+    /// quando aprovado (seguir para a promoção).</summary>
+    private async Task<ToolGateDecision?> AskPlanApprovalAsync(
+        ChatRun run, ProviderToolCall call, ToolExecutionOutcome? write,
+        string writeText, RecoveredApprovalGate? recovered, string? preset,
         CancellationToken ct)
     {
-        if (mode != PermissionRuleset.PlanMode)
-        {
-            return new ToolGateDecision(true, Output:
-                "Erro: plan_exit só existe no modo plan — a conversa já está em build.");
-        }
-
-        var wasRecovered = _resumedPreExecutionCallIds.Remove(call.Id);
-        var recovered = wasRecovered
-            ? await ReadRecoveredApprovalGateAsync(run, call, PlanExitToolName, ct)
-            : null;
-        if (wasRecovered
-            && (recovered is null
-                || !RecoveredPlanArtifactExists(builtinContext, recovered.Gate.PlanPath!)))
-        {
-            return ConservativeInterruptedDecision();
-        }
-
-        // 1. Grava o plano no workdir jailed — mesmo negado, fica salvo. Na
-        // retomada o artifact já gravado é obrigatório: reusamos somente os
-        // paths duráveis e nunca reescrevemos o arquivo.
-        ToolExecutionOutcome? write = null;
-        string writeText;
-        if (recovered is not null)
-        {
-            writeText = RecoveredPlanWriteText(recovered.Gate);
-        }
-        else
-        {
-            write = await toolExecutor.ExecuteAsync(
-                tools, call.Name, call.ArgumentsJson, builtinContext, ct);
-            writeText = write.Text;
-            if (write.Text.StartsWith("Erro", StringComparison.Ordinal))
-            {
-                return new ToolGateDecision(true, Output: write.Text);
-            }
-        }
-
-        // 2. Pergunta ao dono pelo mesmo mecanismo do ask_user — exceto
-        //    nos presets de autonomia total (SPEC-15 RF-003), que aprovam
-        //    direto e auditam a escolha via decision_auto. smart NÃO é
-        //    autopick aqui (SPEC-20261122 RF-005): virou o preset padrão
-        //    de plan/build e a aprovação do plano é o gate humano do modo
-        //    — auto-responder esvaziaria o "aprovar → build".
         var recoveredDecision = recovered?.Decision;
         if (recoveredDecision is null && preset is not (AlwaysAllowPreset or "auto"))
         {
@@ -4814,6 +4777,62 @@ public sealed partial class ChatRunExecutor(
         else if (recoveredDecision is null)
         {
             PublishDecisionAuto(run, call.Id, PlanExitToolName, "Executar o plano");
+        }
+        return null;
+    }
+
+    private async Task<ToolGateDecision> PlanExitAsync(
+        ChatRun run, IReadOnlyList<Tool> tools, ProviderToolCall call,
+        BuiltinToolContext builtinContext, string mode, string? preset,
+        CancellationToken ct)
+    {
+        if (mode != PermissionRuleset.PlanMode)
+        {
+            return new ToolGateDecision(true, Output:
+                "Erro: plan_exit só existe no modo plan — a conversa já está em build.");
+        }
+
+        var wasRecovered = _resumedPreExecutionCallIds.Remove(call.Id);
+        var recovered = wasRecovered
+            ? await ReadRecoveredApprovalGateAsync(run, call, PlanExitToolName, ct)
+            : null;
+        if (wasRecovered
+            && (recovered is null
+                || !RecoveredPlanArtifactExists(builtinContext, recovered.Gate.PlanPath!)))
+        {
+            return ConservativeInterruptedDecision();
+        }
+
+        // 1. Grava o plano no workdir jailed — mesmo negado, fica salvo. Na
+        // retomada o artifact já gravado é obrigatório: reusamos somente os
+        // paths duráveis e nunca reescrevemos o arquivo.
+        ToolExecutionOutcome? write = null;
+        string writeText;
+        if (recovered is not null)
+        {
+            writeText = RecoveredPlanWriteText(recovered.Gate);
+        }
+        else
+        {
+            write = await toolExecutor.ExecuteAsync(
+                tools, call.Name, call.ArgumentsJson, builtinContext, ct);
+            writeText = write.Text;
+            if (write.Text.StartsWith("Erro", StringComparison.Ordinal))
+            {
+                return new ToolGateDecision(true, Output: write.Text);
+            }
+        }
+
+        // 2. Pergunta ao dono pelo mesmo mecanismo do ask_user — exceto
+        //    nos presets de autonomia total (SPEC-15 RF-003), que aprovam
+        //    direto e auditam a escolha via decision_auto. smart NÃO é
+        //    autopick aqui (SPEC-20261122 RF-005): virou o preset padrão
+        //    de plan/build e a aprovação do plano é o gate humano do modo
+        //    — auto-responder esvaziaria o "aprovar → build".
+        if (await AskPlanApprovalAsync(run, call, write, writeText,
+                recovered, preset, ct) is { } planDenied)
+        {
+            return planDenied;
         }
 
         // 3. Promoção plan → build: persiste no chat, publica o evento
