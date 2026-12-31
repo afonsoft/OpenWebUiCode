@@ -1871,6 +1871,23 @@ public static partial class ChatPipeline
         return output;
     }
 
+    /// <summary>Status do envelope unificado: cancelamento e negação do
+    /// gate têm prioridade; output começando com Erro vira error, senão
+    /// success.</summary>
+    private static string ResolveEnvelopeStatus(
+        bool cancellationRequested, bool denied, string output)
+    {
+        if (cancellationRequested)
+        {
+            return "cancelled";
+        }
+        if (denied)
+        {
+            return "denied";
+        }
+        return output.StartsWith("Erro", StringComparison.OrdinalIgnoreCase) ? "error" : "success";
+    }
+
     /// <summary>Publicação sequencial do resultado: contagem de tarefas
     /// pendentes (reabre o budget de nudges), evento OnResult e a
     /// mensagem role=tool na janela e no tail.</summary>
@@ -1891,13 +1908,8 @@ public static partial class ChatPipeline
         var publishedResult = outcome.Result;
         if (unifiedEnvelope)
         {
-            var status = outcome.CancellationRequested
-                ? "cancelled"
-                : denied
-                    ? "denied"
-                    : output.StartsWith("Erro", StringComparison.OrdinalIgnoreCase)
-                        ? "error"
-                        : "success";
+            var status = ResolveEnvelopeStatus(
+                outcome.CancellationRequested, denied, output);
             publishedResult = ToolResultRuntimeEnvelope.Apply(
                 outcome.Result, CanonicalizeToolInvocationId(call.InvocationId), call.Name, status,
                 (long)Math.Max(0, elapsed.TotalMilliseconds), output,
