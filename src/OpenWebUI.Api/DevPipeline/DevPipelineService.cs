@@ -735,6 +735,58 @@ public sealed class DevPipelineService(
     /// <see cref="State.Steps"/> a partir de <see cref="State.StepIndex"/>
     /// — cada step bem-sucedido avança o índice e persiste, então resume
     /// retoma do ponto. Sem auto-commit: <c>kind:commit</c> é explícito.</summary>
+    /// <summary>Execução de um step do workflow sob budget de timeout
+    /// próprio (SPEC-20261124): despacha por kind; estouro do budget vira
+    /// issue (a run filha órfã é varrida pelo watchdog global).</summary>
+    private async Task<bool> ExecuteStepWithBudgetAsync(
+        State state, WorkflowStep step, int index, CancellationToken ct)
+    {
+        var anchor = AnchorRunId(state, index);
+        var budgetSec = step.TimeoutSec ?? 0;
+        bool ok;
+        using var budget = budgetSec > 0
+            ? CancellationTokenSource.CreateLinkedTokenSource(ct)
+            : null;
+        var stepCt = ct;
+        if (budget is not null)
+        {
+            budget.CancelAfter(TimeSpan.FromSeconds(budgetSec));
+            stepCt = budget.Token;
+        }
+        try
+        {
+            ok = step.Kind switch
+            {
+                "llm" => await RunLlmPhaseAsync(
+                    state, step.Key,
+                    Interpolate(step.Prompt ?? state.Task, state)
+                        + ResultTrailer, stepCt, runKey: step.Key,
+                    parentRunId: anchor),
+                "parallel" => await RunParallelStepAsync(
+                    state, step, anchor, stepCt),
+                "tool" => await RunToolStepAsync(state, step, stepCt),
+                "validate" => await RunValidateStepAsync(
+                    state, step, stepCt),
+                "commit" => await RunCommitStepAsync(
+                    state, step, stepCt),
+                "gate" => await GateStepAsync(state, step, stepCt),
+                _ => await IssueAsync(state, step,
+                    $"kind desconhecido '{step.Kind}' "
+                        + $"no step '{step.Key}'"),
+            };
+        }
+        catch (OperationCanceledException)
+            when (budget?.IsCancellationRequested == true
+                && !ct.IsCancellationRequested)
+        {
+            // Só o budget do step estourou — a run filha órfã é
+            // varrida pelo watchdog global (SPEC-20261124-run-watchdog).
+            ok = await IssueAsync(state, step,
+                $"timeout após {budgetSec}s");
+        }
+        return ok;
+    }
+
     private async Task RunStepsAsync(State state, CancellationToken ct)
     {
         for (var i = state.StepIndex; i < state.Steps!.Count; i++)
@@ -753,51 +805,7 @@ public sealed class DevPipelineService(
                 await SaveAsync(null, state, ct);
                 continue;
             }
-            var anchor = AnchorRunId(state, i);
-            var budgetSec = step.TimeoutSec ?? 0;
-            bool ok;
-            using (var budget = budgetSec > 0
-                ? CancellationTokenSource.CreateLinkedTokenSource(ct)
-                : null)
-            {
-                var stepCt = ct;
-                if (budget is not null)
-                {
-                    budget.CancelAfter(TimeSpan.FromSeconds(budgetSec));
-                    stepCt = budget.Token;
-                }
-                try
-                {
-                    ok = step.Kind switch
-                    {
-                        "llm" => await RunLlmPhaseAsync(
-                            state, step.Key,
-                            Interpolate(step.Prompt ?? state.Task, state)
-                                + ResultTrailer, stepCt, runKey: step.Key,
-                            parentRunId: anchor),
-                        "parallel" => await RunParallelStepAsync(
-                            state, step, anchor, stepCt),
-                        "tool" => await RunToolStepAsync(state, step, stepCt),
-                        "validate" => await RunValidateStepAsync(
-                            state, step, stepCt),
-                        "commit" => await RunCommitStepAsync(
-                            state, step, stepCt),
-                        "gate" => await GateStepAsync(state, step, stepCt),
-                        _ => await IssueAsync(state, step,
-                            $"kind desconhecido '{step.Kind}' "
-                                + $"no step '{step.Key}'"),
-                    };
-                }
-                catch (OperationCanceledException)
-                    when (budget?.IsCancellationRequested == true
-                        && !ct.IsCancellationRequested)
-                {
-                    // Só o budget do step estourou — a run filha órfã é
-                    // varrida pelo watchdog global (SPEC-20261124-run-watchdog).
-                    ok = await IssueAsync(state, step,
-                        $"timeout após {budgetSec}s");
-                }
-            }
+            var ok = await ExecuteStepWithBudgetAsync(state, step, i, ct);
             if (!ok)
             {
                 // Runner LLM já marcou failed; gate parqueou AwaitingGate —

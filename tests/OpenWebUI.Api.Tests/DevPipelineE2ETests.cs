@@ -311,6 +311,10 @@ public sealed class DevPipelineE2ETests
             Assert.That(final.Status, Is.EqualTo("failed"));
             Assert.That(final.PhaseResults["s1"].Summary,
                 Does.Contain("timeout"));
+            // Formato canônico do catch de budget extraído: timeout do
+            // step (não cancelamento externo) vira issue com o budget.
+            Assert.That(final.PhaseResults["s1"].Summary,
+                Does.Contain("timeout após 2s"));
         }
     }
 
