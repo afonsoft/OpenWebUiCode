@@ -244,12 +244,16 @@ public class DebugSessionBuiltinToolTests
         var outside = await tool.ExecuteAsync(Args("""{"action":"breakpoints","path":"../outside.py","lines":[1]}"""), Ctx(), default);
         var outsideLaunch = await tool.ExecuteAsync(Args("""{"action":"start","adapterCommand":"/bin/sh","launch":{"program":"../outside.py"}}"""), Ctx(), default);
         var forbiddenAdapter = await tool.ExecuteAsync(Args("""{"action":"start","adapterCommand":"/sbin/shutdown","launch":{"program":"x.py"}}"""), Ctx(), default);
+        // Branch do ParseBreakpointObject extraído: breakpoint rico sem
+        // line numérica falha na validação antes de tocar a sessão.
+        var bpSemLine = await tool.ExecuteAsync(Args("""{"action":"breakpoints","path":"app.py","breakpoints":[{"column":2}]}"""), Ctx(), CancellationToken.None);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(invalidSession.Text, Does.Contain("session' inválido"));
             Assert.That(outside.Text, Does.Contain("fora do workspace"));
             Assert.That(outsideLaunch.Text, Does.Contain("fora do workspace"));
             Assert.That(forbiddenAdapter.Text, Does.Contain("recusado"));
+            Assert.That(bpSemLine.Text, Does.Contain("line numérica"));
         }
     }
 
