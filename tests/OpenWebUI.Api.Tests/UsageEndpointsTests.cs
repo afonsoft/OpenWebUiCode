@@ -87,15 +87,16 @@ public class UsageEndpointsTests
             db.RunUsageRecords.RemoveRange(db.RunUsageRecords.Where(
                 r => r.UserId == userId));
         }
-        var start = new DateTimeOffset(DateTimeOffset.UtcNow.Year,
-            DateTimeOffset.UtcNow.Month, 1, 0, 0, 0,
-            TimeSpan.Zero).ToUnixTimeSeconds();
+        // "Agora" está sempre dentro do mês corrente e da janela
+        // rolante de 30 dias do /admin/usage — semear no dia 1 do mês
+        // fica fora da janela quando o teste roda no fim do mês.
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         db.RunUsageRecords.Add(new RunUsageRecord
         {
             RunId = Guid.NewGuid().ToString(), ChatId = chatId,
             UserId = userId, PromptTokens = tokens / 2,
             CompletionTokens = tokens / 2, CostUsd = costUsd,
-            Steps = 1, CreatedAt = start + 60,
+            Steps = 1, CreatedAt = now,
         });
         await db.SaveChangesAsync();
     }
