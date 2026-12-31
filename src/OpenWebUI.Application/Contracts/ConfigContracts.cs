@@ -89,7 +89,7 @@ public sealed record ConnectionsConfig(
 
     /// <summary>Conexões tipadas (nunca null — lista vazia quando ausente).</summary>
     public IReadOnlyList<ProviderConnection> ProvidersOrEmpty =>
-        Providers ?? (IReadOnlyList<ProviderConnection>)[];
+        Providers ?? [];
 }
 
 /// <summary>Visão pública das conexões: chaves de API são omitidas.</summary>
