@@ -467,64 +467,8 @@ public sealed class DevPipelineService(
         // até MaxFixAttempts; verify (LLM read-only, RF-009) corre quando os
         // testes passam — issues dela também contam como falha e alimentam
         // o fix.
-        state.Phase = "validate";
-        await SaveAsync(null, state, ct);
-        var outcome = await ValidateAsync(state, ct);
-        var verifyIssues = false;
-        for (;;)
+        if (await DriveValidatePhaseAsync(state, ct))
         {
-            if (outcome is { Passed: false })
-            {
-                if (state.FixAttempts >= state.MaxFixAttempts)
-                {
-                    break;
-                }
-                state.FixAttempts++;
-                if (!await RunFixAsync(state, outcome.Output, null, ct))
-                {
-                    return;
-                }
-                outcome = await ValidateAsync(state, ct);
-                continue;
-            }
-
-            var verifyClean = await RunVerifyAsync(state, ct);
-            if (verifyClean is null)
-            {
-                return; // run de verify falhou — pipeline já marcada failed
-            }
-            verifyIssues = !verifyClean.Value;
-            if (!verifyIssues || state.FixAttempts >= state.MaxFixAttempts)
-            {
-                break;
-            }
-            state.FixAttempts++;
-            var issues = state.PhaseResults.TryGetValue("verify", out var vr)
-                ? string.Join("; ", vr.Issues ?? [])
-                : null;
-            if (!await RunFixAsync(state, null, issues, ct))
-            {
-                return;
-            }
-            outcome = await ValidateAsync(state, ct);
-        }
-        state.ValidationOutput = outcome?.Summary;
-        await SaveAsync(null, state, ct);
-        if (outcome is { Passed: false })
-        {
-            await MarkFailedAsync(state,
-                $"validação falhou após {state.FixAttempts} correção(ões): "
-                    + Tail(outcome.Summary, 500));
-            return;
-        }
-        if (verifyIssues)
-        {
-            var issues = state.PhaseResults.TryGetValue("verify", out var vr)
-                ? string.Join("; ", vr.Issues ?? [])
-                : "sem detalhe";
-            await MarkFailedAsync(state,
-                "verificação read-only apontou issues sem tentativas de "
-                    + $"correção restantes: {Tail(issues, 500)}");
             return;
         }
 
@@ -546,6 +490,76 @@ public sealed class DevPipelineService(
         await SaveAsync(null, state, ct);
 
         await ReportAsync(state, ct);
+    }
+
+    /// <summary>Fase de validação completa: fix→validate até
+    /// MaxFixAttempts com verify read-only alimentando correções.
+    /// Devolve true quando a pipeline terminou aqui (falha marcada) —
+    /// false significa validação limpa e o fluxo segue para commit.</summary>
+    private async Task<bool> DriveValidatePhaseAsync(State state, CancellationToken ct)
+    {
+        state.Phase = "validate";
+        await SaveAsync(null, state, ct);
+        var outcome = await ValidateAsync(state, ct);
+        var verifyIssues = false;
+        for (;;)
+        {
+            if (outcome is { Passed: false })
+            {
+                if (state.FixAttempts >= state.MaxFixAttempts)
+                {
+                    break;
+                }
+                state.FixAttempts++;
+                if (!await RunFixAsync(state, outcome.Output, null, ct))
+                {
+                    return true;
+                }
+                outcome = await ValidateAsync(state, ct);
+                continue;
+            }
+
+            var verifyClean = await RunVerifyAsync(state, ct);
+            if (verifyClean is null)
+            {
+                return true; // run de verify falhou — pipeline já marcada failed
+            }
+            verifyIssues = !verifyClean.Value;
+            if (!verifyIssues || state.FixAttempts >= state.MaxFixAttempts)
+            {
+                break;
+            }
+            state.FixAttempts++;
+            var issues = state.PhaseResults.TryGetValue("verify", out var vr)
+                ? string.Join("; ", vr.Issues ?? [])
+                : null;
+            if (!await RunFixAsync(state, null, issues, ct))
+            {
+                return true;
+            }
+            outcome = await ValidateAsync(state, ct);
+        }
+        state.ValidationOutput = outcome?.Summary;
+        await SaveAsync(null, state, ct);
+        if (outcome is { Passed: false })
+        {
+            await MarkFailedAsync(state,
+                $"validação falhou após {state.FixAttempts} correção(ões): "
+                    + Tail(outcome.Summary, 500));
+            return true;
+        }
+        if (verifyIssues)
+        {
+            var issues = state.PhaseResults.TryGetValue("verify", out var vr)
+                ? string.Join("; ", vr.Issues ?? [])
+                : "sem detalhe";
+            await MarkFailedAsync(state,
+                "verificação read-only apontou issues sem tentativas de "
+                    + $"correção restantes: {Tail(issues, 500)}");
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Runs LLM da pipeline com os prompts de fase (RF-006/010:

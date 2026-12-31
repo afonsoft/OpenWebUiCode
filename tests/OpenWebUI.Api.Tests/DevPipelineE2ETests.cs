@@ -558,6 +558,9 @@ public sealed class DevPipelineE2ETests
             Assert.That(final.Runs.Keys, Does.Contain("verify"));
             Assert.That(final.Runs.Keys, Does.Not.Contain("implement-rest"));
             Assert.That(final.PhaseResults["verify"].Verdict, Is.EqualTo("pass"));
+            // Cauda do DriveValidatePhaseAsync extraído: validação limpa
+            // grava o summary no estado antes de seguir para commit.
+            Assert.That(final.ValidationOutput, Is.Not.Null);
         }
     }
 
