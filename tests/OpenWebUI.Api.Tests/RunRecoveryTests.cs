@@ -1952,6 +1952,9 @@ public class RunRecoveryTests
             {
                 Assert.That(atual.Status, Is.EqualTo(ChatRunStatus.Interrupted));
                 Assert.That(atual.Error, Does.Contain("Watchdog"));
+                // Branch do interrupt forçado extraído: a mutação marca
+                // CompletedAt para observadores não verem a run como viva.
+                Assert.That(atual.CompletedAt, Is.Not.Null);
             }
         }
         finally
