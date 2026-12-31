@@ -49,35 +49,50 @@ public static class ProtectedBranchGuard
     {
         foreach (var segment in CommandRiskClassifier.SplitSegments(command))
         {
-            var tokens = SkipEnvAssignments(segment);
-            if (tokens.Count < 2
-                || !Path.GetFileName(tokens[0]).Equals("git", StringComparison.Ordinal))
+            if (CheckSegment(segment, currentBranch, protectedSet) is { } violation)
             {
-                continue;
+                return violation;
             }
+        }
+        return null;
+    }
 
-            // Flags globais do git (-C dir, -c k=v) precedem o subcomando.
-            var i = 1;
-            while (i < tokens.Count && tokens[i].StartsWith('-'))
-            {
-                // -C e -c consomem o próximo token como valor.
-                i += tokens[i] is "-C" or "-c" ? 2 : 1;
-            }
-            if (i >= tokens.Count)
-            {
-                continue;
-            }
 
-            var sub = tokens[i];
-            var args = tokens.Skip(i + 1).ToList();
-            if (MutatingCurrent.Contains(sub) && IsProtected(currentBranch, protectedSet))
-            {
-                return Refusal(currentBranch!);
-            }
-            if (sub == "push" && PushHitsProtected(args, currentBranch, protectedSet))
-            {
-                return Refusal(currentBranch ?? string.Join(',', protectedSet));
-            }
+    /// <summary>Analisa um segmento de comando: só interessa invocação
+    /// de git — flags globais (-C/-c consomem valor) são puladas até o
+    /// subcomando; mutação na branch protegida e push para ref protegida
+    /// viram recusa orientativa.</summary>
+    private static string? CheckSegment(
+        IReadOnlyList<string> segment, string? currentBranch, ISet<string> protectedSet)
+    {
+        var tokens = SkipEnvAssignments(segment);
+        if (tokens.Count < 2
+            || !Path.GetFileName(tokens[0]).Equals("git", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        // Flags globais do git (-C dir, -c k=v) precedem o subcomando.
+        var i = 1;
+        while (i < tokens.Count && tokens[i].StartsWith('-'))
+        {
+            // -C e -c consomem o próximo token como valor.
+            i += tokens[i] is "-C" or "-c" ? 2 : 1;
+        }
+        if (i >= tokens.Count)
+        {
+            return null;
+        }
+
+        var sub = tokens[i];
+        var args = tokens.Skip(i + 1).ToList();
+        if (MutatingCurrent.Contains(sub) && IsProtected(currentBranch, protectedSet))
+        {
+            return Refusal(currentBranch!);
+        }
+        if (sub == "push" && PushHitsProtected(args, currentBranch, protectedSet))
+        {
+            return Refusal(currentBranch ?? string.Join(',', protectedSet));
         }
         return null;
     }

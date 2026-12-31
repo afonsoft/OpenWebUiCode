@@ -88,17 +88,8 @@ public sealed class PromptHookEvaluator(
                 // SPEC-20261124-compaction-hook: o modelo pode devolver
                 // "updatedInput" (substitui o prompt do evento — ex.:
                 // prompt custom do summarizer) e "additionalContext".
-                var updated = doc.RootElement.TryGetProperty("updatedInput",
-                    out var u)
-                        ? u.ValueKind == JsonValueKind.String
-                            ? u.GetString()
-                            : u.GetRawText()
-                        : null;
-                var contexts = doc.RootElement.TryGetProperty("additionalContext",
-                    out var ac) && ac.ValueKind == JsonValueKind.String
-                    && ac.GetString() is { Length: > 0 } ctx
-                        ? new List<string> { ctx }
-                        : new List<string>();
+                var updated = ReadUpdatedInput(doc.RootElement);
+                var contexts = ReadAdditionalContexts(doc.RootElement);
                 var pass = p.GetBoolean();
                 return new HookOutcome(
                     pass ? HookDecision.Approve : HookDecision.Block,
@@ -111,4 +102,22 @@ public sealed class PromptHookEvaluator(
         }
         return null;
     }
+
+    /// <summary>Lê o campo <c>updatedInput</c> do outcome JSON: string
+    /// vai crua, outros tipos serializam de volta — ausente vira null.</summary>
+    private static string? ReadUpdatedInput(JsonElement root) =>
+        root.TryGetProperty("updatedInput", out var u)
+            ? u.ValueKind == JsonValueKind.String
+                ? u.GetString()
+                : u.GetRawText()
+            : null;
+
+    /// <summary>Lê <c>additionalContext</c> do outcome JSON como lista
+    /// unitária quando string não-vazia; vazia/ausente vira lista vazia.</summary>
+    private static List<string> ReadAdditionalContexts(JsonElement root) =>
+        root.TryGetProperty("additionalContext", out var ac)
+            && ac.ValueKind == JsonValueKind.String
+            && ac.GetString() is { Length: > 0 } ctx
+                ? [ctx]
+                : [];
 }
