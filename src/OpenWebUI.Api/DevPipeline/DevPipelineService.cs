@@ -1160,10 +1160,8 @@ public sealed class DevPipelineService(
         var runId = EffectiveRunId(state, key);
         var completed = runId is not null
             && await RunStatusAsync(runId, ct) is { Status: ChatRunStatus.Completed };
-        if (completed) // resume: completou — só merge (sem chat registrado, drop)
-        {
-            return (chatId is not null ? (key, chatId, runId!, prompt) : null, null);
-        }
+        // resume: completou — só merge (sem chat registrado, drop).
+        if (completed) return (chatId is not null ? (key, chatId, runId!, prompt) : null, null);
         chatId ??= await CreateSiblingChatAsync(state, item.Id, ct);
         if (chatId is null) return (null, $"parallel '{key}': sem chat irmão");
         state.FanoutItemChats[key] = chatId;
