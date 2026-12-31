@@ -90,6 +90,31 @@ public class StructuredSubagentOutputTests
         }
     }
 
+    /// <summary>Covers branch recursiva extraída: additionalProperties
+    /// como schema objeto valida o valor de cada chave extra.</summary>
+    [Test]
+    public void Validate_AdditionalPropertiesSchemaObjeto_ValidaValorExtra()
+    {
+        const string schema = """
+            {
+              "type": "object",
+              "properties": { "summary": { "type": "string" } },
+              "additionalProperties": { "type": "string" }
+            }
+            """;
+
+        var valido = StructuredOutput.Validate(
+            """{"summary":"ok","extra":"texto"}""", schema);
+        var invalido = StructuredOutput.Validate(
+            """{"summary":"ok","extra":42}""", schema);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(valido.IsValid, Is.True, valido.Error);
+            Assert.That(invalido.IsValid, Is.False);
+            Assert.That(invalido.Error, Does.Contain("extra"));
+        }
+    }
     // RF-003: items/enum são validados recursivamente.
     [Test]
     public void Validate_ItemEEnumInvalidos_RetornamErro()
