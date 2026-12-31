@@ -587,6 +587,37 @@ public sealed class DevPipelineE2ETests
         }
     }
 
+    [Test]
+    public async Task ReplaceOrExhaustStall_ComBudget_SubstituiERegistraStallKey()
+    {
+        // Branch de substituição do stall-retry: com budget disponível a
+        // run travada é substituída — novo runId registrado sob a chave
+        // -stallN e budget da key consumido (SPEC-20261123).
+        var chat = await CriarChatBuildAsync();
+        using var scope = _factory.Services.CreateScope();
+        var svc = scope.ServiceProvider.GetRequiredService<DevPipelineService>();
+        var state = new DevPipelineService.State
+        {
+            Id = "dp-stall2", UserId = _userId, ParentChatId = chat.Id,
+            ParentRunId = "r1", Task = "t", EnablePlan = false,
+            EnableFanout = false, MaxFanout = 1, CreatedAt = 1, UpdatedAt = 1,
+            ChildChatId = chat.Id,
+        } with { MaxStallRetries = 1 };
+
+        var newRunId = await svc.ReplaceOrExhaustStallAsync(
+            state, "implement", "run-inexistente", "prompt base",
+            "implement:api", CancellationToken.None, chat.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(newRunId, Is.Not.Null.And.Not.EqualTo("run-inexistente"));
+            Assert.That(state.Runs.Keys, Does.Contain("implement:api-stall1"));
+            Assert.That(state.Runs["implement:api-stall1"], Is.EqualTo(newRunId));
+            Assert.That(state.StallRetriesByKey["implement:api"], Is.EqualTo(1));
+            Assert.That(state.StallRetries, Is.EqualTo(1));
+        }
+    }
+
     /// <summary>Chat build com binding de repo GIT REAL em
     /// <c>data/workspaces/{user}/repos/a__b</c> — habilita worktrees por
     /// chat irmão (fan-out/parallel).</summary>
