@@ -192,6 +192,22 @@ public sealed class StructuredOutputNegotiationPolicyTests
         }
     }
 
+    /// <summary>Covers branch recursiva extraída: alternativa de anyOf
+    /// com filho incompatível degrada para validação local.</summary>
+    [Test]
+    public void OpenAi_AnyOfComFilhoIncompativel_DegradaPorRecursao()
+    {
+        var decision = StructuredOutputNegotiationPolicy.Negotiate(
+            """{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false,"anyOf":[{"oneOf":[{"type":"string"}]}]}""",
+            ProviderTypes.OpenAi,
+            StructuredOutputMode.ProviderNativeJsonSchema, "catalog");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision.Reason, Is.EqualTo("schema_feature_unsupported"));
+            Assert.That(decision.ExecutionMode, Is.Not.EqualTo(StructuredOutputMode.ProviderNativeJsonSchema));
+        }
+    }
     [Test]
     public void SchemaNaoObjetoNaRaiz_NaoUsaSchemaNativo()
     {
