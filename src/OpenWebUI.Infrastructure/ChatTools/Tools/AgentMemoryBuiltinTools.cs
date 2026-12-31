@@ -62,6 +62,7 @@ public sealed class MemorySaveBuiltinTool(AppDbContext db, WorkspaceRepoService 
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
+
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
     /// </summary>
@@ -306,6 +307,23 @@ public sealed class MemoryReflectBuiltinTool(AppDbContext db, WorkspaceRepoServi
     /// <inheritdoc />
     public ApprovalTier Tier => ApprovalTier.Read;
 
+    /// <summary>Filtro de escopo do digest: all devolve tudo; global só
+    /// o escopo global; repo só o slug resolvido (sem binding não retorna
+    /// nada) e o default mistura global + repo corrente.</summary>
+    private static IQueryable<Domain.AgentMemory> ApplyScopeFilter(
+        IQueryable<Domain.AgentMemory> scoped, string? scopeArg, string? repoSlug) =>
+        scopeArg switch
+        {
+            "all" => scoped,
+            MemoryToolScopes.Global => scoped.Where(m => m.Scope == MemoryToolScopes.Global),
+            "repo" => repoSlug is not null
+                ? scoped.Where(m => m.Scope == "repo" && m.RepoSlug == repoSlug)
+                : scoped.Where(m => false),
+            _ => repoSlug is not null
+                ? scoped.Where(m => m.Scope == MemoryToolScopes.Global
+                    || (m.Scope == "repo" && m.RepoSlug == repoSlug))
+                : scoped.Where(m => m.Scope == MemoryToolScopes.Global),
+        };
     /// <summary>
     /// Executa a operação principal de forma assíncrona.
     /// </summary>
@@ -326,18 +344,7 @@ public sealed class MemoryReflectBuiltinTool(AppDbContext db, WorkspaceRepoServi
 
         var scoped = db.AgentMemories.AsNoTracking()
             .Where(m => m.UserId == context.UserId);
-        scoped = scopeArg switch
-        {
-            "all" => scoped,
-            MemoryToolScopes.Global => scoped.Where(m => m.Scope == MemoryToolScopes.Global),
-            "repo" => repoSlug is not null
-                ? scoped.Where(m => m.Scope == "repo" && m.RepoSlug == repoSlug)
-                : scoped.Where(m => false),
-            _ => repoSlug is not null
-                ? scoped.Where(m => m.Scope == MemoryToolScopes.Global
-                    || (m.Scope == "repo" && m.RepoSlug == repoSlug))
-                : scoped.Where(m => m.Scope == MemoryToolScopes.Global),
-        };
+        scoped = ApplyScopeFilter(scoped, scopeArg, repoSlug);
 
         var all = await scoped
             .OrderByDescending(m => m.UpdatedAt)

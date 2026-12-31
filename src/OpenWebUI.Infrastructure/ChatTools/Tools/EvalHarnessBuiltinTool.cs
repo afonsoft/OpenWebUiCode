@@ -404,6 +404,22 @@ public sealed class EvalHarnessBuiltinTool(AppDbContext db, ConfigService config
         });
     }
 
+    /// <summary>Classificação do diff por caso: sem baseline é new;
+    /// mesmo resultado unchanged; flip para pass improved, para fail
+    /// regressed.</summary>
+    private static string ClassifyStatus(bool hasBaseline, bool wasPass, bool pass)
+    {
+        if (!hasBaseline)
+        {
+            return "new";
+        }
+        if (pass == wasPass)
+        {
+            return "unchanged";
+        }
+        return pass ? "improved" : "regressed";
+    }
+
     private async Task<BuiltinToolResult> CompareAsync(
         JsonElement args, string userId, CancellationToken ct)
     {
@@ -438,9 +454,8 @@ public sealed class EvalHarnessBuiltinTool(AppDbContext db, ConfigService config
             .ToDictionary(g => g.Key, g => g.Any(r => r.Pass));
         var rows = currentByCase.Select(kv =>
         {
-            var status = !previousByCase.TryGetValue(kv.Key, out var was)
-                ? "new"
-                : kv.Value == was ? "unchanged" : kv.Value ? "improved" : "regressed";
+            var status = ClassifyStatus(
+                previousByCase.TryGetValue(kv.Key, out var was), was, kv.Value);
             return new
             {
                 caseId = kv.Key,

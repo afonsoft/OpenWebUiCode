@@ -213,6 +213,7 @@ public class EvalHarnessBuiltinToolTests
         var ds = new EvalDataset { UserId = "u1", Name = "ds", CreatedAt = 1 };
         var case1 = new EvalCase { DatasetId = ds.Id, Prompt = "p1", CreatedAt = 1 };
         var case2 = new EvalCase { DatasetId = ds.Id, Prompt = "p2", CreatedAt = 2 };
+        var case3 = new EvalCase { DatasetId = ds.Id, Prompt = "p3", CreatedAt = 3 };
         var baseline = new EvalRun
         {
             DatasetId = ds.Id, UserId = "u1", ModelId = "m", Status = "done",
@@ -224,13 +225,14 @@ public class EvalHarnessBuiltinToolTests
             TotalJobs = 2, StartedAt = 2,
         };
         _db.EvalDatasets.Add(ds);
-        _db.EvalCases.AddRange(case1, case2);
+        _db.EvalCases.AddRange(case1, case2, case3);
         _db.EvalRuns.AddRange(baseline, current);
         _db.EvalResults.AddRange(
             new EvalResult { EvalRunId = baseline.Id, CaseId = case1.Id, Pass = false, CreatedAt = 1 },
             new EvalResult { EvalRunId = baseline.Id, CaseId = case2.Id, Pass = true, CreatedAt = 1 },
             new EvalResult { EvalRunId = current.Id, CaseId = case1.Id, Pass = true, ChatId = "c1", CreatedAt = 2 },
-            new EvalResult { EvalRunId = current.Id, CaseId = case2.Id, Pass = false, ChatId = "c2", CreatedAt = 2 });
+            new EvalResult { EvalRunId = current.Id, CaseId = case2.Id, Pass = false, ChatId = "c2", CreatedAt = 2 },
+            new EvalResult { EvalRunId = current.Id, CaseId = case3.Id, Pass = true, ChatId = "c3", CreatedAt = 2 });
         await _db.SaveChangesAsync();
 
         var result = await _tool.ExecuteAsync(Args($$"""
@@ -243,6 +245,9 @@ public class EvalHarnessBuiltinToolTests
             Assert.That(result.Text, Does.Contain($"caseId={case1.Id} status=improved"));
             Assert.That(result.Text.IndexOf("status=regressed", StringComparison.Ordinal),
                 Is.LessThan(result.Text.IndexOf("status=improved", StringComparison.Ordinal)));
+            // Branch do ClassifyStatus extraído: caso só na run corrente
+            // (sem baseline) classifica como new.
+            Assert.That(result.Text, Does.Contain($"caseId={case3.Id} status=new"));
         }
     }
 
