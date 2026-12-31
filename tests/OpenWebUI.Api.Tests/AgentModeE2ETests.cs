@@ -333,9 +333,13 @@ public class AgentModeE2ETests
                 "plan_exit precisa ser anunciado em plan");
             Assert.That(primeira, Does.Contain("builtin_file_read"));
 
-            // 2. Pergunta "Executar este plano?" emitida pelo gate.
+            // 2. Pergunta "Executar este plano?" emitida pelo gate, com
+            //    as duas opções canônicas do bloco de aprovação.
             Assert.That(eventos.Any(e => e.Event == "question_asked"
                 && e.Data.Contains("Executar este plano")), Is.True);
+            Assert.That(eventos.Any(e => e.Event == "question_asked"
+                && e.Data.Contains("Continuar planejando")), Is.True,
+                "opção de seguir planejando permanece na pergunta do gate");
 
             // 3. Evento mode=build publicado após a aprovação.
             Assert.That(eventos.Any(e => e.Event == "mode"
