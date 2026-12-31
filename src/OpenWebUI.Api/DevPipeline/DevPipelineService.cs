@@ -1146,6 +1146,42 @@ public sealed class DevPipelineService(
     /// worktree isolado, ondas de <see cref="State.MaxFanout"/>, wait-all
     /// por onda e merge sequencial no workdir do filho. Prompt do item é
     /// o declarado no workflow (+ trailer de resultado). Exige binding.</summary>
+    /// <summary>Prepara um item da wave do parallel: monta o prompt,
+    /// resolve resume (completo → só merge; sem chat registrado → drop),
+    /// cria/reusa o chat irmão e enfileira a tentativa nova. Devolve o
+    /// worker pronto ou a issue terminal do step.</summary>
+    private async Task<((string Key, string ChatId, string RunId,
+            string Prompt)? Worker, string? Issue)> PrepareWaveItemAsync(
+        State state, WorkflowStep step, WorkflowItem item, string? anchor,
+        CancellationToken ct)
+    {
+        var key = $"{step.Key}:{item.Id}";
+        var prompt =
+            $"[run_workflow — {step.Key} · {item.Id}]\n"
+                + Interpolate(item.Prompt, state)
+                + (item.Files is { Count: > 0 } f
+                    ? $"\nEscopo de arquivos: {string.Join(", ", f)}"
+                    : string.Empty)
+                + ResultTrailer
+                + BoardTrailer(state);
+        state.FanoutItemChats.TryGetValue(key, out var chatId);
+        var runId = EffectiveRunId(state, key);
+        var completed = runId is not null
+            && await RunStatusAsync(runId, ct) is { Status: ChatRunStatus.Completed };
+        // resume: completou — só merge (sem chat registrado, drop).
+        if (completed) return (chatId is not null ? (key, chatId, runId!, prompt) : null, null);
+        chatId ??= await CreateSiblingChatAsync(state, item.Id, ct);
+        if (chatId is null) return (null, $"parallel '{key}': sem chat irmão");
+        state.FanoutItemChats[key] = chatId;
+        // Retry por item: run anterior não completou → nova
+        // tentativa em sufixo -stallN; completas seguem reusadas.
+        var fresh = await EnqueuePhaseRunAsync(
+            state, step.Key, prompt, ct,
+            chatId: chatId, parentRunId: anchor);
+        RecordRun(state, key, fresh);
+        return ((key, chatId, fresh, prompt), null);
+    }
+
     private async Task<bool> RunParallelStepAsync(
         State state, WorkflowStep step, string? anchor,
         CancellationToken ct)
@@ -1166,41 +1202,16 @@ public sealed class DevPipelineService(
             var workers = new List<(string Key, string ChatId, string RunId, string Prompt)>();
             foreach (var item in wave)
             {
-                var key = $"{step.Key}:{item.Id}";
-                var prompt =
-                    $"[run_workflow — {step.Key} · {item.Id}]\n"
-                        + Interpolate(item.Prompt, state)
-                        + (item.Files is { Count: > 0 } f
-                            ? $"\nEscopo de arquivos: {string.Join(", ", f)}"
-                            : string.Empty)
-                        + ResultTrailer
-                        + BoardTrailer(state);
-                state.FanoutItemChats.TryGetValue(key, out var chatId);
-                var runId = EffectiveRunId(state, key);
-                if (runId is not null
-                    && await RunStatusAsync(runId, ct)
-                        is { Status: ChatRunStatus.Completed })
+                var (worker, issue) = await PrepareWaveItemAsync(
+                    state, step, item, anchor, ct);
+                if (issue is not null)
                 {
-                    if (chatId is not null)
-                    {
-                        workers.Add((key, chatId, runId, prompt));
-                    }
-                    continue; // resume: completou — só merge
+                    return await IssueAsync(state, step, issue);
                 }
-                chatId ??= await CreateSiblingChatAsync(state, item.Id, ct);
-                if (chatId is null)
+                if (worker is { } w2)
                 {
-                    return await IssueAsync(state, step,
-                        $"parallel '{key}': sem chat irmão (sem binding?)");
+                    workers.Add(w2);
                 }
-                state.FanoutItemChats[key] = chatId;
-                // Retry por item: run anterior não completou → nova
-                // tentativa em sufixo -stallN; completas seguem reusadas.
-                var fresh = await EnqueuePhaseRunAsync(
-                    state, step.Key, prompt, ct,
-                    chatId: chatId, parentRunId: anchor);
-                RecordRun(state, key, fresh);
-                workers.Add((key, chatId, fresh, prompt));
             }
             await SaveAsync(null, state, ct);
             var results = await Task.WhenAll(workers.Select(w =>
