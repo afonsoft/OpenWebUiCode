@@ -53,10 +53,16 @@ public sealed class ToolArgRepairTests
         var broken = """{"a":1,"b":[1,2,],}""";
         Assert.That(ToolArgRepair.TryRepair(broken, out var repaired), Is.True);
         var doc = System.Text.Json.JsonDocument.Parse(repaired);
+        // Branch extraída: whitespace entre a vírgula e o closer também
+        // caracteriza trailing comma.
+        Assert.That(ToolArgRepair.TryRepair(
+            """{"c":[1,2  ,  ]}""", out var spaced), Is.True);
+        var docSpaced = System.Text.Json.JsonDocument.Parse(spaced);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(doc.RootElement.GetProperty("a").GetInt32(), Is.EqualTo(1));
             Assert.That(doc.RootElement.GetProperty("b").GetArrayLength(), Is.EqualTo(2));
+            Assert.That(docSpaced.RootElement.GetProperty("c").GetArrayLength(), Is.EqualTo(2));
         }
     }
 

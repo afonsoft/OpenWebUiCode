@@ -75,24 +75,10 @@ public static class ToolArgRepair
             }
             var required = schema["required"] as JsonArray;
             var properties = schema["properties"] as JsonObject;
-            if (required is not null && properties is not null)
+            if (required is not null && properties is not null
+                && !FillRequiredDefaults(args, required, properties))
             {
-                foreach (var req in required)
-                {
-                    var name = req is JsonValue jv && jv.TryGetValue<string>(out var s) ? s : null;
-                    if (name is null || args.ContainsKey(name))
-                    {
-                        continue;
-                    }
-                    if (properties[name]?["default"] is { } def)
-                    {
-                        args[name] = def.DeepClone();
-                    }
-                    else
-                    {
-                        return false; // required sem default → falha normal.
-                    }
-                }
+                return false;
             }
             result = args.ToJsonString();
             return true;
@@ -101,6 +87,30 @@ public static class ToolArgRepair
         {
             return false;
         }
+    }
+
+    /// <summary>Preenche cada propriedade required ausente com o default do
+    /// schema; false quando algum required não declara default.</summary>
+    private static bool FillRequiredDefaults(
+        JsonObject args, JsonArray required, JsonObject properties)
+    {
+        foreach (var req in required)
+        {
+            var name = req is JsonValue jv && jv.TryGetValue<string>(out var s) ? s : null;
+            if (name is null || args.ContainsKey(name))
+            {
+                continue;
+            }
+            if (properties[name]?["default"] is { } def)
+            {
+                args[name] = def.DeepClone();
+            }
+            else
+            {
+                return false; // required sem default → falha normal.
+            }
+        }
+        return true;
     }
 
     /// <summary>
@@ -145,18 +155,22 @@ public static class ToolArgRepair
             if (escaped) { sb.Append(c); escaped = false; continue; }
             if (inString && c == '\\') { sb.Append(c); escaped = true; continue; }
             if (c == '"') { inString = !inString; sb.Append(c); continue; }
-            if (!inString && c == ',')
+            if (!inString && c == ',' && IsTrailingComma(json, i))
             {
-                var j = i + 1;
-                while (j < json.Length && char.IsWhiteSpace(json[j])) { j++; }
-                if (j < json.Length && (json[j] == '}' || json[j] == ']'))
-                {
-                    continue; // vírgula sobrando — pula.
-                }
+                continue; // vírgula sobrando — pula.
             }
             sb.Append(c);
         }
         return sb.ToString();
+    }
+
+    /// <summary>Verdadeiro quando a vírgula em <paramref name="index"/> é
+    /// seguida apenas de whitespace até um <c>}</c>/<c>]</c>.</summary>
+    private static bool IsTrailingComma(string json, int index)
+    {
+        var j = index + 1;
+        while (j < json.Length && char.IsWhiteSpace(json[j])) { j++; }
+        return j < json.Length && (json[j] == '}' || json[j] == ']');
     }
 
     /// <summary>
@@ -178,19 +192,28 @@ public static class ToolArgRepair
                 else if (c == '"') { inString = false; }
                 continue;
             }
-            switch (c)
-            {
-                case '"': inString = true; break;
-                case '{': stack.Push('}'); break;
-                case '[': stack.Push(']'); break;
-                case '}' or ']':
-                    if (stack.Count > 0 && stack.Peek() == c) { stack.Pop(); }
-                    break;
-            }
+            inString = ConsumeStructureChar(c, stack);
         }
         var sb = new StringBuilder(json);
         if (inString) { sb.Append('"'); }
         while (stack.Count > 0) { sb.Append(stack.Pop()); }
         return sb.ToString();
+    }
+
+    /// <summary>Processa um caractere fora de string: abre/fecha aspas e
+    /// empilha os fechamentos esperados de <c>{</c>/<c>[</c>, desempilhando
+    /// nos closers correspondentes. Retorna o novo estado de inString.</summary>
+    private static bool ConsumeStructureChar(char c, Stack<char> stack)
+    {
+        switch (c)
+        {
+            case '"': return true;
+            case '{': stack.Push('}'); break;
+            case '[': stack.Push(']'); break;
+            case '}' or ']':
+                if (stack.Count > 0 && stack.Peek() == c) { stack.Pop(); }
+                break;
+        }
+        return false;
     }
 }
