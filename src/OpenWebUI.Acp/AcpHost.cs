@@ -107,6 +107,57 @@ internal sealed class AcpHost
         return doc.TryGetProperty("result", out var r) ? r.Clone() : null;
     }
 
+    /// <summary>Despacha um método JSON-RPC de entrada para o handler —
+    /// requests com id respondem; notifications sem id só executam;
+    /// método desconhecido com id recebe -32601.</summary>
+    private async Task DispatchMethodAsync(
+        string method, JsonElement? id, JsonElement? parms)
+    {
+        switch (method)
+        {
+            case "initialize" when id is not null:
+                HandleInitialize(id, parms);
+                break;
+            case "auth/status" when id is not null:
+                Reply(id, new
+                {
+                    state = string.IsNullOrWhiteSpace(Token)
+                        ? "unauthenticated"
+                        : "authenticated",
+                    accounts = Array.Empty<object>(),
+                });
+                break;
+            case "session/new" when id is not null:
+                await NewSessionAsync(id, parms);
+                break;
+            case "session/prompt" when id is not null:
+                StartPrompt(id.Value, parms);
+                break;
+            case "session/cancel":
+                CancelSession(parms);
+                break;
+            case "session/close" when id is not null:
+                await CloseSessionAsync(id, parms);
+                break;
+            case "$/cancel_request":
+                CancelIncomingRequest(parms);
+                break;
+            case "cancel":
+                CancelSession(parms);
+                if (id is not null)
+                {
+                    Reply(id, new { });
+                }
+                break;
+            default:
+                if (id is not null)
+                {
+                    ReplyError(id, -32601, $"Method not found: {method}");
+                }
+                break;
+        }
+    }
+
     /// <summary>Processa um frame JSON-RPC de entrada.</summary>
     public async Task HandleMessageAsync(JsonElement root)
     {
@@ -140,49 +191,7 @@ internal sealed class AcpHost
 
         try
         {
-            switch (method)
-            {
-                case "initialize" when id is not null:
-                    HandleInitialize(id, parms);
-                    break;
-                case "auth/status" when id is not null:
-                    Reply(id, new
-                    {
-                        state = string.IsNullOrWhiteSpace(Token)
-                            ? "unauthenticated"
-                            : "authenticated",
-                        accounts = Array.Empty<object>(),
-                    });
-                    break;
-                case "session/new" when id is not null:
-                    await NewSessionAsync(id, parms);
-                    break;
-                case "session/prompt" when id is not null:
-                    StartPrompt(id.Value, parms);
-                    break;
-                case "session/cancel":
-                    CancelSession(parms);
-                    break;
-                case "session/close" when id is not null:
-                    await CloseSessionAsync(id, parms);
-                    break;
-                case "$/cancel_request":
-                    CancelIncomingRequest(parms);
-                    break;
-                case "cancel":
-                    CancelSession(parms);
-                    if (id is not null)
-                    {
-                        Reply(id, new { });
-                    }
-                    break;
-                default:
-                    if (id is not null)
-                    {
-                        ReplyError(id, -32601, $"Method not found: {method}");
-                    }
-                    break;
-            }
+            await DispatchMethodAsync(method, id, parms);
         }
         catch (AcpInvalidParamsException ex)
         {
@@ -408,6 +417,21 @@ internal sealed class AcpHost
         TrackBackground(task);
     }
 
+    /// <summary>Dispara a run backend e devolve o runId. Não cancelamos
+    /// o HTTP do start no meio: a run backend é detached e, se já tiver
+    /// sido criada, precisamos do runId para pará-la fail-closed.</summary>
+    private async Task<string?> StartBackendRunAsync(
+        AcpSessionState session, string prompt, string effectiveModel)
+    {
+        var started = await RpcAsync("runs.start",
+            new { chatId = session.SessionId, prompt, model = effectiveModel }, CancellationToken.None);
+        return started is { } sr
+            && sr.TryGetProperty("runId", out var rid)
+            && rid.ValueKind == JsonValueKind.String
+            ? rid.GetString()
+            : null;
+    }
+
     private async Task PromptTurnAsync(
         JsonElement id, AcpSessionState session, JsonElement promptBlocks, string model)
     {
@@ -429,15 +453,7 @@ internal sealed class AcpHost
                     ?? throw new InvalidOperationException("nenhum modelo disponível para a sessão ACP")
                 : model;
 
-            // Não cancelamos o HTTP do start no meio: a run backend é detached e,
-            // se já tiver sido criada, precisamos do runId para pará-la fail-closed.
-            var started = await RpcAsync("runs.start",
-                new { chatId = session.SessionId, prompt, model = effectiveModel }, CancellationToken.None);
-            var runId = started is { } sr
-                && sr.TryGetProperty("runId", out var rid)
-                && rid.ValueKind == JsonValueKind.String
-                ? rid.GetString()
-                : null;
+            var runId = await StartBackendRunAsync(session, prompt, effectiveModel);
             if (runId is null)
             {
                 ReplyError(id, -32603, "run não iniciada");
