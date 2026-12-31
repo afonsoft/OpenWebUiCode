@@ -2545,9 +2545,9 @@ public sealed partial class ChatRunExecutor(
     /// <summary>Tenta avançar para o próximo candidato do combo/chain:
     /// combo reporta e retenta quando há tentativas; fusion/chain avalia o
     /// fallback tipado e avança a posição publicando a decisão de routing.
-    /// Devolve null quando não há avanço — caller segue para a finalização
-    /// terminal (e usa <paramref name="fallbackDecision"/> quando a chain
-    /// avaliou e decidiu não avançar).</summary>
+    /// Devolve <c>Advance</c> null quando não há avanço — caller segue para
+    /// a finalização terminal usando <c>Fallback</c> quando a chain avaliou
+    /// e decidiu não avançar.</summary>
     private async Task<(FailureDecision? Advance, RoutingFallbackDecision? Fallback)>
         TryAdvanceCandidateAsync(
         RunFailure f, RoutingFailureAssessment typedFailure)
@@ -2603,8 +2603,8 @@ public sealed partial class ChatRunExecutor(
     private async Task<FailureDecision> HandleRunFailureAsync(
         RunFailure f)
     {
-        var (run, ex, content, toolMessages, comboRef, currentModel,
-            modelChain, chainPos, sw, comboAttemptsLeft, routingPlan) = f;
+        var (run, ex, content, toolMessages, _, _,
+            _, chainPos, sw, _, routingPlan) = f;
         var typedFailure = ModelRoutingPolicy.ClassifyFailure(ex);
         var (advance, fallbackDecision) = await TryAdvanceCandidateAsync(f, typedFailure);
         if (advance is not null)
