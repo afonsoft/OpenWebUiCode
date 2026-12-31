@@ -395,8 +395,8 @@ public sealed class BatchBuiltinTool(
     private static List<DevPipelineService.WorkflowStep> BuildWorkflow(
         BatchInput input)
     {
-        var steps = new List<DevPipelineService.WorkflowStep>
-        {
+        List<DevPipelineService.WorkflowStep> steps =
+        [
             new()
             {
                 Kind = "gate",
@@ -412,7 +412,7 @@ public sealed class BatchBuiltinTool(
                         unit.Id, BuildWorkerPrompt(input, unit), unit.Files))
                     .ToList(),
             },
-        };
+        ];
         if (input.Validate)
         {
             steps.Add(new DevPipelineService.WorkflowStep
