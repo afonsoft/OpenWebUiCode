@@ -327,8 +327,8 @@ public sealed class RunWorkflowBuiltinTool(
         DevPipelineService.WorkflowStep s,
         List<DevPipelineService.WorkflowStep> expanded)
     {
-        var innerKeys = new HashSet<string>(
-            inner.Select(x => x.Key), StringComparer.Ordinal);
+        HashSet<string> innerKeys =
+            [.. inner.Select(x => x.Key)];
         foreach (var sub in inner)
         {
             var when = sub.When;
@@ -359,9 +359,9 @@ public sealed class RunWorkflowBuiltinTool(
         using var scope = scopes.CreateScope();
         var service = scope.ServiceProvider
             .GetRequiredService<DevPipelineService>();
-        var expanded = new List<DevPipelineService.WorkflowStep>();
+        List<DevPipelineService.WorkflowStep> expanded = [];
         var err = await ExpandIntoAsync(steps, service, userId,
-            new HashSet<string>(StringComparer.Ordinal), expanded, 0, ct);
+            [], expanded, 0, ct);
         return err is null ? (expanded, null) : ([], err);
     }
 
@@ -404,7 +404,7 @@ public sealed class RunWorkflowBuiltinTool(
                 return $"sub '{s.Key}': workflow '{s.Workflow}' não "
                     + "encontrado — op=list mostra os salvos.";
             }
-            var inner = new List<DevPipelineService.WorkflowStep>();
+            List<DevPipelineService.WorkflowStep> inner = [];
             var err = await ExpandIntoAsync(wf.Steps ?? [], service,
                 userId, seen, inner, depth + 1, ct);
             seen.Remove(s.Workflow!);
@@ -426,7 +426,7 @@ public sealed class RunWorkflowBuiltinTool(
         {
             return "steps vazio — declare ao menos um passo.";
         }
-        var keys = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> keys = [];
         foreach (var s in steps)
         {
             if (string.IsNullOrWhiteSpace(s.Key))
