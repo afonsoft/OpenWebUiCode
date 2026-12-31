@@ -453,6 +453,35 @@ public static class PermissionRuleset
             : [argPattern, hostOnly];
     }
 
+    /// <summary>Resolve os segmentos lexicalmente: <c>.</c> some, nome
+    /// comum empilha e <c>..</c> desempilha — em path relativo o
+    /// <c>..</c> excedente é preservado para não colapsar traversal.</summary>
+    private static List<string> ResolveSegments(string rest, bool rooted)
+    {
+        var segments = new List<string>();
+        foreach (var segment in rest.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == ".")
+            {
+                continue;
+            }
+            if (segment != "..")
+            {
+                segments.Add(segment);
+                continue;
+            }
+            if (segments.Count > 0 && segments[^1] != "..")
+            {
+                segments.RemoveAt(segments.Count - 1);
+            }
+            else if (!rooted)
+            {
+                segments.Add("..");
+            }
+        }
+        return segments;
+    }
+
     /// <summary>
     /// Normaliza separadores e resolve <c>.</c>/<c>..</c> lexicalmente antes
     /// de derivar o diretório. Sem isso <c>src/../other/x</c> ainda começa
@@ -482,27 +511,7 @@ public static class PermissionRuleset
         }
 
         var rooted = prefix.EndsWith('/');
-        var segments = new List<string>();
-        foreach (var segment in rest.Split('/', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (segment == ".")
-            {
-                continue;
-            }
-            if (segment != "..")
-            {
-                segments.Add(segment);
-                continue;
-            }
-            if (segments.Count > 0 && segments[^1] != "..")
-            {
-                segments.RemoveAt(segments.Count - 1);
-            }
-            else if (!rooted)
-            {
-                segments.Add("..");
-            }
-        }
+        var segments = ResolveSegments(rest, rooted);
 
         var joined = string.Join('/', segments);
         if (prefix.Length == 0 || prefix.EndsWith('/'))

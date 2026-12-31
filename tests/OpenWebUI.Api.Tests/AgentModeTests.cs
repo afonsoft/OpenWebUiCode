@@ -372,6 +372,10 @@ public class AgentModeTests
                 Is.EqualTo("write:/**"));
             Assert.That(PermissionRuleset.NormalizeWriteArgPattern("write:/tmp/../**"),
                 Is.EqualTo("write:/**"));
+            // Branch do ResolveSegments extraído: path relativo preserva
+            // o .. excedente em vez de colapsar o traversal.
+            Assert.That(PermissionRuleset.NormalizeWriteArgPattern("write:../x/**"),
+                Is.EqualTo("write:../x/**"));
         }
     }
 
