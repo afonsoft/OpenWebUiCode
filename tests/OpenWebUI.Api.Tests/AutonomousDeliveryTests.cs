@@ -99,6 +99,22 @@ public class AutonomousDeliveryTests
         Assert.That(ProtectedBranchGuard.Check(
             "git push -u origin feature/x", "feature/x", Protected), Is.Null);
 
+    /// <summary>Branch extraída do CheckSegment: flags globais do git
+    /// (-C dir, -c k=v) são puladas antes de achar o subcomando — commit
+    /// na main através delas continua recusado.</summary>
+    [Test]
+    public void Check_FlagsGlobais_AntesDoSubcomando_RecusaNaMain()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ProtectedBranchGuard.Check(
+                "git -C /repo -c user.email=a@b commit -m x", "main", Protected),
+                Is.Not.Null);
+            Assert.That(ProtectedBranchGuard.Check(
+                "git --no-pager log", "main", Protected), Is.Null);
+        }
+    }
+
     [Test]
     public void Check_Push_Bare_Na_Main_Recusa() =>
         Assert.That(ProtectedBranchGuard.Check(

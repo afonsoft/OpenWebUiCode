@@ -275,21 +275,32 @@ public static class InsightsEndpoints
             Issues: StrList(doc, "issues"),
             ImprovedPrompt: doc.TryGetProperty("improvedPrompt", out var ip)
                 ? ip.GetString() : null,
-            Changes: doc.TryGetProperty("changes", out var ch)
-                ? ch.EnumerateArray().Select(e => new InsightChange(
-                    e.TryGetProperty("what", out var w) ? w.GetString() ?? "" : "",
-                    e.TryGetProperty("why", out var y) ? y.GetString() ?? "" : ""))
-                    .ToList()
-                : [],
-            ActionItems: doc.TryGetProperty("actionItems", out var ai)
-                ? ai.EnumerateArray().Select(e => new InsightActionItem(
-                    e.TryGetProperty("kind", out var k) ? k.GetString() ?? "repo" : "repo",
-                    e.TryGetProperty("text", out var t) ? t.GetString() ?? "" : ""))
-                    .ToList()
-                : [],
+            Changes: ParseChanges(doc),
+            ActionItems: ParseActionItems(doc),
             KnowledgeUsed: StrList(doc, "knowledgeUsed"),
             ModelId: model,
             GeneratedAt: DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+
+
+    /// <summary>Lista tolerante de changes: entradas sem what/why
+    /// viram strings vazias em vez de falhar o parse inteiro.</summary>
+    private static List<InsightChange> ParseChanges(JsonElement doc) =>
+        doc.TryGetProperty("changes", out var ch)
+            ? ch.EnumerateArray().Select(e => new InsightChange(
+                e.TryGetProperty("what", out var w) ? w.GetString() ?? "" : "",
+                e.TryGetProperty("why", out var y) ? y.GetString() ?? "" : ""))
+                .ToList()
+            : [];
+
+    /// <summary>Lista tolerante de action items: kind ausente assume
+    /// <c>repo</c>; text ausente vira string vazia.</summary>
+    private static List<InsightActionItem> ParseActionItems(JsonElement doc) =>
+        doc.TryGetProperty("actionItems", out var ai)
+            ? ai.EnumerateArray().Select(e => new InsightActionItem(
+                e.TryGetProperty("kind", out var k) ? k.GetString() ?? "repo" : "repo",
+                e.TryGetProperty("text", out var t) ? t.GetString() ?? "" : ""))
+                .ToList()
+            : [];
 
     /// <summary>
     /// Converte listagem para texto.
