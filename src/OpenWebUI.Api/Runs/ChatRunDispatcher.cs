@@ -300,25 +300,10 @@ public sealed partial class ChatRunDispatcher(
                     case OrphanAction.StopLocal:
                         stoppedLocal++;
                         staleLocalSeen.Add(run.Id);
-                        var seen = _staleSightings.AddOrUpdate(
-                            run.Id, 1, (_, n) => n + 1);
-                        if (seen >= forceAfter)
+                        if (HandleUnresponsiveStop(run, now, forceAfter))
                         {
-                            // RF-004: ignorou N stops — o executor pode
-                            // estar pendurado além do cancelamento; o
-                            // status final dele ainda prevalece se um dia
-                            // concluir, mas observadores não veem mais a
-                            // run como viva.
-                            run.Status = ChatRunStatus.Interrupted;
-                            run.CompletedAt = now;
-                            run.Error ??=
-                                "Watchdog: heartbeat morto e a run não respondeu ao stop.";
                             interrupted++;
                             transitions.Add((run.Id, "watchdog_unresponsive"));
-                        }
-                        else
-                        {
-                            TryStop(run.Id);
                         }
                         break;
                 }
@@ -332,32 +317,65 @@ public sealed partial class ChatRunDispatcher(
             }
 
             await db.SaveChangesAsync(ct);
-            var events = scope.ServiceProvider.GetService<RunEventWriter>();
-            if (events is not null)
-            {
-                foreach (var (runId, reason) in transitions)
-                {
-                    await events.AppendRunStateAsync(
-                        runId, ChatRunStatus.Running, ChatRunStatus.Interrupted,
-                        SystemActor, reason, CancellationToken.None);
-                }
-            }
-            // Enfileirar só depois do claim persistido — o worker valida
-            // OwnerInstance == esta instância para runs já running.
-            foreach (var runId in requeue)
-            {
-                _queue.Writer.TryWrite(runId);
-            }
-            if (resumed > 0 || interrupted > 0 || stoppedLocal > 0)
-            {
-                logger.LogWarning(
-                    "Sweep de runs órfãs: {Resumed} retomadas, {Interrupted} interrupted, {StoppedLocal} stops locais, {Requeued} re-enfileiradas.",
-                    resumed, interrupted, stoppedLocal, requeue.Count);
-            }
+            await FinalizeSweepAsync(scope.ServiceProvider, transitions,
+                requeue, resumed, interrupted, stoppedLocal);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Falha no sweep de runs órfãs.");
+        }
+    }
+
+    /// <summary>Watchdog de run stale ainda ativa neste processo:
+    /// acumula sightings e dispara <see cref="TryStop"/>; depois de
+    /// <paramref name="forceAfter"/> ticks ignorados força interrupted —
+    /// o status final do executor ainda prevalece se um dia concluir,
+    /// mas observadores não veem mais a run como viva. Devolve true
+    /// quando o interrupt forçado foi aplicado.</summary>
+    private bool HandleUnresponsiveStop(ChatRun run, long now, int forceAfter)
+    {
+        var seen = _staleSightings.AddOrUpdate(run.Id, 1, (_, n) => n + 1);
+        if (seen < forceAfter)
+        {
+            TryStop(run.Id);
+            return false;
+        }
+        run.Status = ChatRunStatus.Interrupted;
+        run.CompletedAt = now;
+        run.Error ??=
+            "Watchdog: heartbeat morto e a run não respondeu ao stop.";
+        return true;
+    }
+
+    /// <summary>Cauda do sweep: eventos de transição para interrupted
+    /// (best-effort, sem cancelar), re-enfileiramento só depois do claim
+    /// persistido — o worker valida OwnerInstance desta instância — e o
+    /// log-resumo quando houve ação.</summary>
+    private async Task FinalizeSweepAsync(
+        IServiceProvider services,
+        List<(string RunId, string Reason)> transitions,
+        List<string> requeue,
+        int resumed, int interrupted, int stoppedLocal)
+    {
+        var events = services.GetService<RunEventWriter>();
+        if (events is not null)
+        {
+            foreach (var (runId, reason) in transitions)
+            {
+                await events.AppendRunStateAsync(
+                    runId, ChatRunStatus.Running, ChatRunStatus.Interrupted,
+                    SystemActor, reason, CancellationToken.None);
+            }
+        }
+        foreach (var runId in requeue)
+        {
+            _queue.Writer.TryWrite(runId);
+        }
+        if (resumed > 0 || interrupted > 0 || stoppedLocal > 0)
+        {
+            logger.LogWarning(
+                "Sweep de runs órfãs: {Resumed} retomadas, {Interrupted} interrupted, {StoppedLocal} stops locais, {Requeued} re-enfileiradas.",
+                resumed, interrupted, stoppedLocal, requeue.Count);
         }
     }
 
