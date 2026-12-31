@@ -590,7 +590,7 @@ public sealed class DevPipelineE2ETests
         // O workdir de validate é worktree/clone do estado COMMITADO do
         // repo — os arquivos seed precisam entrar num commit para existir lá.
         Git(repoDir, "add -A");
-        Git(repoDir, "commit -m \"test: seed validate coverage files\"");
+        Git(repoDir, "-c user.email=t@t -c user.name=t commit -m seed");
 
         _mock.OnContains("fanout-alpha-validacao", _mock.Text(
             "alpha ok <pipeline_result>{\"files\":[\"alpha.txt\"],"
