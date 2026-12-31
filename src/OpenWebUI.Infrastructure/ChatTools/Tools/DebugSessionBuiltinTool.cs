@@ -282,6 +282,38 @@ public sealed class DebugSessionBuiltinTool(
             WorkspacePath(rawPath, workspace), ReadBreakpointList(args));
     }
 
+    /// <summary>Um breakpoint rico ({line, column?, condition?}) — line
+    /// numérica obrigatória; column/condition entram só quando válidos.</summary>
+    private static Dictionary<string, object?> ParseBreakpointObject(JsonElement bp)
+    {
+        if (bp.ValueKind != JsonValueKind.Object
+            || !bp.TryGetProperty("line", out var line)
+            || line.ValueKind != JsonValueKind.Number)
+        {
+            throw new ArgumentException("cada breakpoint exige line numérica.");
+        }
+        var item = new Dictionary<string, object?> { ["line"] = line.GetInt32() };
+        if (bp.TryGetProperty("column", out var col) && col.ValueKind == JsonValueKind.Number)
+        {
+            item["column"] = col.GetInt32();
+        }
+        if (bp.TryGetProperty("condition", out var cond) && cond.ValueKind == JsonValueKind.String)
+        {
+            item["condition"] = cond.GetString();
+        }
+        return item;
+    }
+
+    /// <summary>Um breakpoint da forma simples (apenas número de linha).</summary>
+    private static Dictionary<string, object?> ParseBreakpointLine(JsonElement line)
+    {
+        if (line.ValueKind != JsonValueKind.Number)
+        {
+            throw new ArgumentException("lines deve conter apenas números.");
+        }
+        return new Dictionary<string, object?> { ["line"] = line.GetInt32() };
+    }
+
     /// <summary>
     /// Lê os dados de breakpoint listagem.
     /// </summary>
@@ -289,36 +321,11 @@ public sealed class DebugSessionBuiltinTool(
     {
         if (args.TryGetProperty("breakpoints", out var bps) && bps.ValueKind == JsonValueKind.Array)
         {
-            return bps.EnumerateArray().Select(bp =>
-            {
-                if (bp.ValueKind != JsonValueKind.Object
-                    || !bp.TryGetProperty("line", out var line)
-                    || line.ValueKind != JsonValueKind.Number)
-                {
-                    throw new ArgumentException("cada breakpoint exige line numérica.");
-                }
-                var item = new Dictionary<string, object?> { ["line"] = line.GetInt32() };
-                if (bp.TryGetProperty("column", out var col) && col.ValueKind == JsonValueKind.Number)
-                {
-                    item["column"] = col.GetInt32();
-                }
-                if (bp.TryGetProperty("condition", out var cond) && cond.ValueKind == JsonValueKind.String)
-                {
-                    item["condition"] = cond.GetString();
-                }
-                return item;
-            }).ToList();
+            return bps.EnumerateArray().Select(ParseBreakpointObject).ToList();
         }
         if (args.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
         {
-            return lines.EnumerateArray().Select(line =>
-            {
-                if (line.ValueKind != JsonValueKind.Number)
-                {
-                    throw new ArgumentException("lines deve conter apenas números.");
-                }
-                return new Dictionary<string, object?> { ["line"] = line.GetInt32() };
-            }).ToList();
+            return lines.EnumerateArray().Select(ParseBreakpointLine).ToList();
         }
         throw new ArgumentException("breakpoints exige 'lines' ou 'breakpoints'.");
     }
