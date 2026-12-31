@@ -611,6 +611,38 @@ public static class AutomationHookEndpoints
     /// generic/github sem secret seguem aceitos (legado) com warning;
     /// jira/linear/pagerduty são fail-closed sem assinatura válida.
     /// </summary>
+    /// <summary>Extrai e valida os metadados de provider externo (quando
+    /// externo): falha de parse/autenticação grava delivery rejeitada e
+    /// devolve o erro HTTP; sucesso devolve o eventType/deliveryKey
+    /// canônicos do provider como overrides. Provider não-externo é
+    /// pass-through (null em tudo).</summary>
+    private static async Task<(IResult? Error, ExternalWebhookMetadata? Metadata,
+            string? EventTypeOverride, string? DeliveryKeyOverride)>
+        ResolveExternalMetadataAsync(
+            AppDbContext db, AutomationHook hook, string provider, bool isExternal,
+            HttpRequest request, string raw, string? deliveryKey, string? eventType,
+            string? securityWarning, CancellationToken ct)
+    {
+        if (!isExternal)
+        {
+            return (null, null, null, null);
+        }
+        var parsedExternal = ExternalWebhookProviderService.ExtractMetadata(
+            provider, request, raw);
+        if (!parsedExternal.Success || parsedExternal.Metadata is null)
+        {
+            var status = parsedExternal.AuthenticationFailure ? 401 : 422;
+            await RecordDeliveryAsync(db, new DeliveryInfo(
+                hook, deliveryKey, eventType, DeliveryStatusRejected, null,
+                parsedExternal.Error, securityWarning), ct);
+            return (Results.Json(
+                new { detail = parsedExternal.Error }, statusCode: status),
+                null, null, null);
+        }
+        var metadata = parsedExternal.Metadata;
+        return (null, metadata, metadata.EventType, metadata.DeliveryKey);
+    }
+
     private static async Task<IResult> FireAsync(
         HttpContext http, [AsParameters] HookFireDeps deps,
         string token, CancellationToken ct)
@@ -665,23 +697,21 @@ public static class AutomationHookEndpoints
             return sigError;
         }
 
-        ExternalWebhookMetadata? externalMetadata = null;
-        if (isExternal)
+        var (externalError, externalMetadata, eventTypeOverride, deliveryKeyOverride) =
+            await ResolveExternalMetadataAsync(
+                db, hook, provider, isExternal, http.Request, raw,
+                deliveryKey, eventType, securityWarning, ct);
+        if (externalError is not null)
         {
-            var parsedExternal = ExternalWebhookProviderService.ExtractMetadata(
-                provider, http.Request, raw);
-            if (!parsedExternal.Success || parsedExternal.Metadata is null)
-            {
-                var status = parsedExternal.AuthenticationFailure ? 401 : 422;
-                await RecordDeliveryAsync(db, new DeliveryInfo(
-                    hook, deliveryKey, eventType, DeliveryStatusRejected, null,
-                    parsedExternal.Error, securityWarning), ct);
-                return Results.Json(
-                    new { detail = parsedExternal.Error }, statusCode: status);
-            }
-            externalMetadata = parsedExternal.Metadata;
-            eventType = externalMetadata.EventType;
-            deliveryKey = externalMetadata.DeliveryKey;
+            return externalError;
+        }
+        if (eventTypeOverride is not null)
+        {
+            eventType = eventTypeOverride;
+        }
+        if (deliveryKeyOverride is not null)
+        {
+            deliveryKey = deliveryKeyOverride;
         }
 
         // Idempotência (RF-D2): delivery já aceita com a mesma chave →

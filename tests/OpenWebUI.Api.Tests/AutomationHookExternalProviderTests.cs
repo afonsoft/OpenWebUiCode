@@ -278,6 +278,15 @@ public class AutomationHookExternalProviderTests
         var depois = await _client.GetFromJsonAsync<ChatResponse>(
             $"/api/v1/chats/{chat.Id}");
         Assert.That(depois!.Messages, Is.Empty);
+        // A rejeição do parse externo é auditada: delivery rejeitada
+        // gravada pelo bloco extraído de resolução de metadata.
+        var deliveries = await _client.GetFromJsonAsync<List<AutomationHookDeliveryResponse>>(
+            $"/api/v1/hooks/{hook.Id}/deliveries");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(deliveries, Has.Count.EqualTo(1));
+            Assert.That(deliveries![0].Status, Is.EqualTo("rejected"));
+        }
     }
 
     [Test]
