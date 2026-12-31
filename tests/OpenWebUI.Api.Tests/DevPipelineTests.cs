@@ -191,8 +191,14 @@ public class DevPipelineUnitTests
         var result = await tool.ExecuteAsync(
             Args("""{"command":"echo ok"}"""), Ctx(_dir),
             CancellationToken.None);
-        Assert.That(result.Text, Does.Contain("passed"));
-        Assert.That(result.Text, Does.Contain("exit 0"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Text, Does.Contain("passed"));
+            Assert.That(result.Text, Does.Contain("exit 0"));
+            // Caminho feliz do comando resolvido inclui o status do git
+            // no relatório — branch do gitLine no núcleo extraído.
+            Assert.That(result.Text, Does.Contain("git:"));
+        }
     }
 
     [Test]

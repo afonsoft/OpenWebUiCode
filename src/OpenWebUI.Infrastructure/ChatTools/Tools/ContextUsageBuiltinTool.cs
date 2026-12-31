@@ -46,13 +46,12 @@ public sealed class ContextUsageBuiltinTool(AppDbContext db, ConfigService confi
     /// do <see cref="ContextCompactionService"/>).</summary>
     private const int DefaultThresholdTokens = 224_000;
 
-    /// <summary>
-    /// Executa a operação principal de forma assíncrona.
-    /// </summary>
-    public async Task<BuiltinToolResult> ExecuteAsync(
-        JsonElement args, BuiltinToolContext context, CancellationToken ct)
-    {
-        var run = context.RunId is not null
+
+    /// <summary>Resolve a run de referência do relatório: a run explícita
+    /// do contexto ou a mais recente do chat; null fora de run/chat.</summary>
+    private async Task<Domain.ChatRun?> ResolveRunAsync(
+        BuiltinToolContext context, CancellationToken ct) =>
+        context.RunId is not null
             ? await db.ChatRuns.AsNoTracking()
                 .FirstOrDefaultAsync(r => r.Id == context.RunId, ct)
             : context.ChatId is not null
@@ -61,6 +60,34 @@ public sealed class ContextUsageBuiltinTool(AppDbContext db, ConfigService confi
                     .OrderByDescending(r => r.CreatedAt)
                     .FirstOrDefaultAsync(ct)
                 : null;
+
+    /// <summary>Soma os chars de uma mensagem na seção do seu papel:
+    /// system_prompt, pending_tool_results (tool) ou history — content
+    /// e toolCallsJson contam juntos.</summary>
+    private static void AccumulateMessage(
+        Dictionary<string, long> sections, JsonElement m)
+    {
+        var chars = (long)((m.TryGetProperty("content", out var c)
+            ? c.GetString()?.Length ?? 0 : 0)
+            + (m.TryGetProperty("toolCallsJson", out var tc)
+                ? tc.GetString()?.Length ?? 0 : 0));
+        var role = m.TryGetProperty("role", out var r)
+            ? r.GetString() : null;
+        sections[role switch
+        {
+            "system" => "system_prompt",
+            "tool" => "pending_tool_results",
+            _ => "history",
+        }] += chars;
+    }
+
+    /// <summary>
+    /// Executa a operação principal de forma assíncrona.
+    /// </summary>
+    public async Task<BuiltinToolResult> ExecuteAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct)
+    {
+        var run = await ResolveRunAsync(context, ct);
         if (run is null || string.IsNullOrWhiteSpace(run.RequestJson))
         {
             return new BuiltinToolResult(
@@ -85,18 +112,7 @@ public sealed class ContextUsageBuiltinTool(AppDbContext db, ConfigService confi
             {
                 foreach (var m in messages.EnumerateArray())
                 {
-                    var chars = (long)((m.TryGetProperty("content", out var c)
-                        ? c.GetString()?.Length ?? 0 : 0)
-                        + (m.TryGetProperty("toolCallsJson", out var tc)
-                            ? tc.GetString()?.Length ?? 0 : 0));
-                    var role = m.TryGetProperty("role", out var r)
-                        ? r.GetString() : null;
-                    sections[role switch
-                    {
-                        "system" => "system_prompt",
-                        "tool" => "pending_tool_results",
-                        _ => "history",
-                    }] += chars;
+                    AccumulateMessage(sections, m);
                 }
             }
             if (root.TryGetProperty("tools", out var tools)

@@ -55,15 +55,14 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
         JsonElement args, BuiltinToolContext context, CancellationToken ct) =>
         ExecuteValidationAsync(args, context, ct, allowCustomCommand: true);
 
-    /// <summary>
-    /// Núcleo compartilhado com a façade restrita de entrega. Quando
-    /// <paramref name="allowCustomCommand"/> é falso, qualquer propriedade
-    /// <c>command</c> falha fechada antes de chegar ao runner — o schema
-    /// restrito não é a única barreira contra prompt injection.
-    /// </summary>
-    internal static async Task<BuiltinToolResult> ExecuteValidationAsync(
-        JsonElement args, BuiltinToolContext context, CancellationToken ct,
-        bool allowCustomCommand)
+
+    /// <summary>Resolve o comando de validação: customizado é recusado
+    /// na façade restrita e passa pelo classifier de risco; ausente cai
+    /// na suíte auto-detectada do workspace — sem stack reconhecido é
+    /// erro orientativo. Devolve o erro pronto ou o comando resolvido.</summary>
+    private static (string? Command, bool Detected, BuiltinToolResult? Error)
+        ResolveCommand(
+            JsonElement args, BuiltinToolContext context, bool allowCustomCommand)
     {
         var command = args.TryGetProperty("command", out var c)
             && c.ValueKind == JsonValueKind.String
@@ -71,13 +70,13 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
                 : null;
         if (command is not null && !allowCustomCommand)
         {
-            return new BuiltinToolResult(
+            return (null, false, new BuiltinToolResult(
                 "delivery_validate não aceita comando customizado — use apenas "
                     + "a suíte auto-detectada do workspace.",
                 new { validated = false, refused = true },
                 Refused: true,
                 RefuseReason: "custom validation command unavailable",
-                ErrorCode: "custom_validation_command_denied");
+                ErrorCode: "custom_validation_command_denied"));
         }
         var detected = command is null;
         command ??= ProjectValidation.Detect(context.WorkspacePath);
@@ -86,11 +85,11 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
             var suffix = allowCustomCommand
                 ? "Passe o comando de validação explicitamente em 'command'."
                 : "Não há suíte auto-detectada disponível para validar.";
-            return new BuiltinToolResult(
+            return (null, detected, new BuiltinToolResult(
                 "Nenhum stack reconhecido no workdir (sem *.sln*/*.csproj, "
                     + "package.json, pytest/pyproject, go.mod ou Cargo.toml). "
                     + suffix,
-                new { validated = false, detected = false });
+                new { validated = false, detected = false }));
         }
 
         // Comando customizado segue a mesma política do shell_exec — os
@@ -101,12 +100,31 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
                 command, context.WorkspacePath);
             if (!assessment.Allowed)
             {
-                return new BuiltinToolResult(
+                return (null, false, new BuiltinToolResult(
                     $"Comando negado: {assessment.Reason}",
                     new { validated = false, refused = true },
                     Refused: true, RefuseReason: assessment.Reason,
-                    ErrorCode: "shell_command_denied");
+                    ErrorCode: "shell_command_denied"));
             }
+        }
+        return (command, detected, null);
+    }
+
+    /// <summary>
+    /// Núcleo compartilhado com a façade restrita de entrega. Quando
+    /// <paramref name="allowCustomCommand"/> é falso, qualquer propriedade
+    /// <c>command</c> falha fechada antes de chegar ao runner — o schema
+    /// restrito não é a única barreira contra prompt injection.
+    /// </summary>
+    internal static async Task<BuiltinToolResult> ExecuteValidationAsync(
+        JsonElement args, BuiltinToolContext context, CancellationToken ct,
+        bool allowCustomCommand)
+    {
+        var (command, _, resolutionError) =
+            ResolveCommand(args, context, allowCustomCommand);
+        if (resolutionError is not null)
+        {
+            return resolutionError;
         }
 
         var timeout = DefaultTimeout;
@@ -118,7 +136,7 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
         }
 
         var result = await ProjectValidation.RunAsync(
-            context.WorkspacePath, command, timeout, ct);
+            context.WorkspacePath, command!, timeout, ct);
         var outcome = result.Outcome;
         var gitLine = result.GitPorcelain is null
             ? "git: workdir não é repositório git"
