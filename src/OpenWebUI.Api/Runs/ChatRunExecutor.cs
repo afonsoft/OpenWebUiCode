@@ -3556,35 +3556,14 @@ public sealed partial class ChatRunExecutor(
     /// <summary>
     /// Executa a operação assíncrona de gate ferramenta chamada.
     /// </summary>
-    private async Task<ToolGateDecision> GateToolCallAsync(
-        ChatRun run, IReadOnlyList<Tool> tools, ProviderToolCall call,
-        BuiltinToolContext builtinContext, CancellationToken ct,
+    /// <summary>Gates de segurança estruturais que precedem os gates
+    /// conversacionais/policy: confinamento de pr-review (REV-1), reemissão
+    /// de tool deferida (RF-004) e validação de schema dos arguments.
+    /// Devolve null quando nenhum gate estrutural se aplica.</summary>
+    private async Task<ToolGateDecision?> EarlySecurityGateAsync(
+        ChatRun run, Tool? tool, ProviderToolCall call, CancellationToken ct,
         string? validationArgumentsJson)
     {
-        // Checkpoint de pausa antes do gate (RF-013) — a call pendente
-        // só resolve depois do resume.
-        await pauses.WaitIfPausedAsync(run.Id, ct);
-
-        // Preset + modo do chat relidos a cada call — mudança mid-run
-        // (como a promoção do plan_exit) vale já na próxima call.
-        var gateInfo = await db.Chats.AsNoTracking()
-            .Where(c => c.Id == run.ChatId)
-            .Select(c => new { c.ApprovalPreset, c.Mode })
-            .FirstOrDefaultAsync(ct);
-        var mode = ResolveEffectiveMode(gateInfo?.Mode);
-
-        // Transição de modo por fora do plan_exit (mode_switch, slash
-        // digitado, PATCH mid-run) — o chip do cliente só atualiza com o
-        // evento. plan_exit já publica o seu (dedupe via _lastGateMode).
-        if (_lastGateMode is { } prevMode && prevMode != mode)
-        {
-            broadcaster.Publish(run.Id,
-                $"event: mode\ndata: {JsonSerializer.Serialize(new RunModeEvent(mode), JsonOptions)}");
-        }
-        _lastGateMode = mode;
-
-        var tool = ToolExecutor.FindTool(tools, call.Name);
-
         // REV-1 defesa em profundidade: em uma run de pr-review (inclusive
         // lentes delegadas), gh_view/gh_diff ficam confinados ao número do
         // webhook, gh_pulls é negado e delegate_task não pode trocar de
@@ -3624,6 +3603,44 @@ public sealed partial class ChatRunExecutor(
         {
             return new ToolGateDecision(
                 true, Output: schemaInvalid.Output, Result: schemaInvalid.Result);
+        }
+
+        return null;
+    }
+
+    private async Task<ToolGateDecision> GateToolCallAsync(
+        ChatRun run, IReadOnlyList<Tool> tools, ProviderToolCall call,
+        BuiltinToolContext builtinContext, CancellationToken ct,
+        string? validationArgumentsJson)
+    {
+        // Checkpoint de pausa antes do gate (RF-013) — a call pendente
+        // só resolve depois do resume.
+        await pauses.WaitIfPausedAsync(run.Id, ct);
+
+        // Preset + modo do chat relidos a cada call — mudança mid-run
+        // (como a promoção do plan_exit) vale já na próxima call.
+        var gateInfo = await db.Chats.AsNoTracking()
+            .Where(c => c.Id == run.ChatId)
+            .Select(c => new { c.ApprovalPreset, c.Mode })
+            .FirstOrDefaultAsync(ct);
+        var mode = ResolveEffectiveMode(gateInfo?.Mode);
+
+        // Transição de modo por fora do plan_exit (mode_switch, slash
+        // digitado, PATCH mid-run) — o chip do cliente só atualiza com o
+        // evento. plan_exit já publica o seu (dedupe via _lastGateMode).
+        if (_lastGateMode is { } prevMode && prevMode != mode)
+        {
+            broadcaster.Publish(run.Id,
+                $"event: mode\ndata: {JsonSerializer.Serialize(new RunModeEvent(mode), JsonOptions)}");
+        }
+        _lastGateMode = mode;
+
+        var tool = ToolExecutor.FindTool(tools, call.Name);
+
+        if (await EarlySecurityGateAsync(
+                run, tool, call, ct, validationArgumentsJson) is { } earlyGate)
+        {
+            return earlyGate;
         }
 
         // ask_user/plan_exit têm gates próprios (RF-005/RF-003).
