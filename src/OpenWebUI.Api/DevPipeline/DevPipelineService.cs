@@ -423,20 +423,13 @@ public sealed class DevPipelineService(
     }
 
     /// <summary>Loop de fases da pipeline.</summary>
-    private async Task DriveAsync(State state, CancellationToken ct)
+    /// <summary>Driver das runs LLM encadeadas (plan?→implement→test).
+    /// Resume: fase com run completed salta; run ainda ativa é aguardada.
+    /// SPEC-20261123: implement vira fan-out quando o plano decompôs
+    /// ≥2 itens independentes e o filho tem binding de repo (worktrees).
+    /// Devolve false quando a pipeline já terminou (falha marcada).</summary>
+    private async Task<bool> RunAllLlmPhasesAsync(State state, CancellationToken ct)
     {
-        // SPEC-20261124: workflow declarativo — itera State.Steps em vez
-        // das fases fixas (resume por StepIndex persistido no kv).
-        if (state.Steps is { Count: > 0 })
-        {
-            await RunStepsAsync(state, ct);
-            return;
-        }
-
-        // plan? → implement → test: runs LLM encadeadas no chat filho. Resume:
-        // fase com run completed salta; run ainda ativa é aguardada.
-        // SPEC-20261123: implement vira fan-out quando o plano decompôs
-        // ≥2 itens independentes e o filho tem binding de repo (worktrees).
         foreach (var (phase, prompt) in LlmPhases(state))
         {
             var existing = state.Runs.TryGetValue(phase, out var e) ? e : null;
@@ -453,14 +446,33 @@ public sealed class DevPipelineService(
                 if (!await RunFanoutImplementAsync(
                         state, fanout.Fanned, fanout.Remainder, ct))
                 {
-                    return;
+                    return false;
                 }
                 continue;
             }
             if (!await RunLlmPhaseAsync(state, phase, prompt, ct, existing))
             {
-                return;
+                return false;
             }
+        }
+        return true;
+    }
+
+    private async Task DriveAsync(State state, CancellationToken ct)
+    {
+        // SPEC-20261124: workflow declarativo — itera State.Steps em vez
+        // das fases fixas (resume por StepIndex persistido no kv).
+        if (state.Steps is { Count: > 0 })
+        {
+            await RunStepsAsync(state, ct);
+            return;
+        }
+
+        // plan? → implement → test: runs LLM encadeadas no chat filho
+        // (resume/fan-out dentro do driver).
+        if (!await RunAllLlmPhasesAsync(state, ct))
+        {
+            return;
         }
 
         // validate: determinístico no workdir efetivo do filho. fix→validate

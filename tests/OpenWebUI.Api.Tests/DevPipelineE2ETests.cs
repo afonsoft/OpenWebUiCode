@@ -560,6 +560,10 @@ public sealed class DevPipelineE2ETests
             Assert.That(final.Runs.Keys, Does.Contain("plan"));
             Assert.That(final.Runs.Keys, Does.Contain("implement:fa"));
             Assert.That(final.Runs.Keys, Does.Contain("implement:fb"));
+            // Fan-out substitui a run implement sequencial — branch do
+            // driver extraído: ≥2 independentes com binding não enfileira
+            // a fase implement única.
+            Assert.That(final.Runs.Keys, Does.Not.Contain("implement"));
             Assert.That(final.Runs.Keys, Does.Contain("test"));
             Assert.That(final.Runs.Keys, Does.Contain("verify"));
             Assert.That(final.Runs.Keys, Does.Not.Contain("implement-rest"));
