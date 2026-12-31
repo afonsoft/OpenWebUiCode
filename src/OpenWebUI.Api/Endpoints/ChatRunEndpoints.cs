@@ -238,7 +238,7 @@ public static class ChatRunEndpoints
         // servidor expande o template (a mensagem persistida mostra o texto
         // final) e aplica overrides de agent/mode/model declarados no
         // frontmatter. Erros de validação voltam 400; command ausente, 404.
-        var (command, cmdFail) = await ExpandCommandAsync(deps, user, chat, request, ct);
+        var (command, cmdFail) = await ExpandCommandAsync(deps, user!, chat, request, ct);
         if (cmdFail is not null)
         {
             return cmdFail;
@@ -264,7 +264,7 @@ public static class ChatRunEndpoints
 
         // SPEC-20261013-chat-media-attachments RF-003: metadados dos anexos
         // do envio (somente arquivos do dono) viram FilesJson da mensagem.
-        var attached = await ResolveAttachmentsAsync(deps, user, request, ct);
+        var attached = await ResolveAttachmentsAsync(deps, user!, request, ct);
 
         if (PersistUserMessage(chat, request, attached, now) is { } msgFail)
         {
