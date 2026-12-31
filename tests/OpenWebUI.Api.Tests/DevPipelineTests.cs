@@ -671,6 +671,27 @@ public class DevPipelineUnitTests
                     Kind = "sub", Key = "s", Workflow = "lib",
                 }]),
                 Is.Null);
+            // Branches extraídas do when: prefixo inválido, referência a
+            // step posterior (forward) e referência válida a anterior.
+            Assert.That(RunWorkflowBuiltinTool.Validate(
+                [new DevPipelineService.WorkflowStep
+                {
+                    Kind = "llm", Key = "a", When = "maybe:b",
+                }]),
+                Does.Contain("when inválido"));
+            Assert.That(RunWorkflowBuiltinTool.Validate(
+                [new DevPipelineService.WorkflowStep
+                {
+                    Kind = "llm", Key = "a", When = "passed:z",
+                }]),
+                Does.Contain("step anterior"));
+            Assert.That(RunWorkflowBuiltinTool.Validate(
+                [new DevPipelineService.WorkflowStep { Kind = "llm", Key = "a" },
+                 new DevPipelineService.WorkflowStep
+                 {
+                     Kind = "llm", Key = "b", When = "passed:a",
+                 }]),
+                Is.Null);
         }
     }
 

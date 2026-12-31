@@ -181,43 +181,19 @@ public sealed class RunWorkflowBuiltinTool(
                     + "geral do workflow.");
         }
 
-        DevPipelineService.NamedWorkflow? stored = null;
-        if (ReadString(args, "workflow") is { } wfName)
+        var (stored, lookupError) =
+            await LookupStoredWorkflowAsync(args, context.UserId, ct);
+        if (lookupError is { } lerr)
         {
-            if (!DevPipelineService.ValidWorkflowName(wfName))
-            {
-                return new BuiltinToolResult(
-                    $"Nome de workflow inválido '{wfName}'.");
-            }
-            using var scope = scopes.CreateScope();
-            stored = await scope.ServiceProvider
-                .GetRequiredService<DevPipelineService>()
-                .GetWorkflowAsync(context.UserId, wfName, ct);
-            if (stored is null)
-            {
-                return new BuiltinToolResult(
-                    $"Workflow '{wfName}' não encontrado — op=list mostra "
-                        + "os salvos.");
-            }
+            return new BuiltinToolResult(lerr);
         }
 
-        List<DevPipelineService.WorkflowStep>? steps = null;
-        if (args.TryGetProperty("steps", out var stepsEl)
-            && stepsEl.ValueKind == JsonValueKind.Array)
+        var (parsed, parseError) = ParseSteps(args);
+        if (parseError is { } perr)
         {
-            try
-            {
-                steps = JsonSerializer.Deserialize<
-                    List<DevPipelineService.WorkflowStep>>(
-                        stepsEl.GetRawText(), JsonOpts);
-            }
-            catch (JsonException ex)
-            {
-                return new BuiltinToolResult(
-                    $"steps malformados: {ex.Message}");
-            }
+            return new BuiltinToolResult(perr);
         }
-        steps ??= stored?.Steps;
+        var steps = parsed ?? stored?.Steps;
         // Steps 'sub' são expandidos inline ({key}.{subKey}) antes da
         // validação — o loop de execução fica plano e determinístico.
         var (expanded, expandErr) =
@@ -294,6 +270,82 @@ public sealed class RunWorkflowBuiltinTool(
             });
     }
 
+    /// <summary>Resolve o workflow nomeado do argumento
+    /// <c>workflow</c>, quando presente: valida o nome, carrega do
+    /// serviço e falha com mensagem orientativa quando não existe.</summary>
+    private async Task<(
+        DevPipelineService.NamedWorkflow? Stored, string? Error)>
+        LookupStoredWorkflowAsync(
+            JsonElement args, string userId, CancellationToken ct)
+    {
+        if (ReadString(args, "workflow") is not { } wfName)
+        {
+            return (null, null);
+        }
+        if (!DevPipelineService.ValidWorkflowName(wfName))
+        {
+            return (null, $"Nome de workflow inválido '{wfName}'.");
+        }
+        using var scope = scopes.CreateScope();
+        var stored = await scope.ServiceProvider
+            .GetRequiredService<DevPipelineService>()
+            .GetWorkflowAsync(userId, wfName, ct);
+        return stored is null
+            ? (null, $"Workflow '{wfName}' não encontrado — op=list "
+                + "mostra os salvos.")
+            : (stored, null);
+    }
+
+    /// <summary>Faz o parse do array <c>steps</c> inline, quando
+    /// presente; JSON malformado é erro de argumento, não exceção.</summary>
+    private static (
+        List<DevPipelineService.WorkflowStep>? Steps, string? Error)
+        ParseSteps(JsonElement args)
+    {
+        if (!args.TryGetProperty("steps", out var stepsEl)
+            || stepsEl.ValueKind != JsonValueKind.Array)
+        {
+            return (null, null);
+        }
+        try
+        {
+            return (JsonSerializer.Deserialize<
+                List<DevPipelineService.WorkflowStep>>(
+                    stepsEl.GetRawText(), JsonOpts), null);
+        }
+        catch (JsonException ex)
+        {
+            return (null, $"steps malformados: {ex.Message}");
+        }
+    }
+
+    /// <summary>Acrescenta os steps expandidos de um sub-workflow com
+    /// keys prefixadas (<c>{key}.{subKey}</c>) e <c>when</c> reescrito
+    /// quando referencia key interna do workflow expandido.</summary>
+    private static void AppendRewrittenSteps(
+        List<DevPipelineService.WorkflowStep> inner,
+        DevPipelineService.WorkflowStep s,
+        List<DevPipelineService.WorkflowStep> expanded)
+    {
+        HashSet<string> innerKeys =
+            [.. inner.Select(x => x.Key)];
+        foreach (var sub in inner)
+        {
+            var when = sub.When;
+            if (when is { Length: > 0 } w
+                && w.IndexOf(':', StringComparison.Ordinal) is { } c
+                && c > 0
+                && innerKeys.Contains(w[(c + 1)..]))
+            {
+                when = $"{w[..c]}:{s.Key}.{w[(c + 1)..]}";
+            }
+            expanded.Add(sub with
+            {
+                Key = $"{s.Key}.{sub.Key}", When = when,
+            });
+        }
+    }
+
     /// <summary>Sub-workflows (v2): steps <c>{kind:"sub", workflow}</c>
     /// são expandidos inline — os steps do workflow nomeado entram com
     /// keys <c>{key}.{subKey}</c> e <c>when</c> reescrito quando aponta
@@ -307,9 +359,9 @@ public sealed class RunWorkflowBuiltinTool(
         using var scope = scopes.CreateScope();
         var service = scope.ServiceProvider
             .GetRequiredService<DevPipelineService>();
-        var expanded = new List<DevPipelineService.WorkflowStep>();
+        List<DevPipelineService.WorkflowStep> expanded = [];
         var err = await ExpandIntoAsync(steps, service, userId,
-            new HashSet<string>(StringComparer.Ordinal), expanded, 0, ct);
+            [], expanded, 0, ct);
         return err is null ? (expanded, null) : ([], err);
     }
 
@@ -352,7 +404,7 @@ public sealed class RunWorkflowBuiltinTool(
                 return $"sub '{s.Key}': workflow '{s.Workflow}' não "
                     + "encontrado — op=list mostra os salvos.";
             }
-            var inner = new List<DevPipelineService.WorkflowStep>();
+            List<DevPipelineService.WorkflowStep> inner = [];
             var err = await ExpandIntoAsync(wf.Steps ?? [], service,
                 userId, seen, inner, depth + 1, ct);
             seen.Remove(s.Workflow!);
@@ -360,23 +412,7 @@ public sealed class RunWorkflowBuiltinTool(
             {
                 return err;
             }
-            var innerKeys = new HashSet<string>(
-                inner.Select(x => x.Key), StringComparer.Ordinal);
-            foreach (var sub in inner)
-            {
-                var when = sub.When;
-                if (when is { Length: > 0 } w
-                    && w.IndexOf(':', StringComparison.Ordinal) is { } c
-                    && c > 0
-                    && innerKeys.Contains(w[(c + 1)..]))
-                {
-                    when = $"{w[..c]}:{s.Key}.{w[(c + 1)..]}";
-                }
-                expanded.Add(sub with
-                {
-                    Key = $"{s.Key}.{sub.Key}", When = when,
-                });
-            }
+            AppendRewrittenSteps(inner, s, expanded);
         }
         return null;
     }
@@ -390,70 +426,94 @@ public sealed class RunWorkflowBuiltinTool(
         {
             return "steps vazio — declare ao menos um passo.";
         }
-        var keys = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> keys = [];
         foreach (var s in steps)
         {
             if (string.IsNullOrWhiteSpace(s.Key))
             {
                 return "todo step exige 'key' não-vazia.";
             }
-            if (s.When is { Length: > 0 } when && when != "always")
+            if (ValidateWhen(s, keys) is { } whenError)
             {
-                var colon = when.IndexOf(':', StringComparison.Ordinal);
-                if (colon <= 0
-                    || when[..colon] is not ("passed" or "failed"))
-                {
-                    return $"when inválido '{when}' no step '{s.Key}' — "
-                        + "use 'passed:<key>' ou 'failed:<key>'.";
-                }
-                if (!keys.Contains(when[(colon + 1)..]))
-                {
-                    return $"when '{when}' no step '{s.Key}' referencia "
-                        + "key que não é de um step anterior.";
-                }
+                return whenError;
             }
             if (!keys.Add(s.Key))
             {
                 return $"key duplicada '{s.Key}' — keys são únicas.";
             }
-            switch (s.Kind)
+            if (ValidateKindFields(s) is { } kindError)
             {
-                case "llm":
-                    break; // prompt opcional — {task} é o default
-                case "parallel":
-                    if (s.Items is not { Count: > 0 })
-                    {
-                        return $"parallel '{s.Key}' exige 'items' não-vazio.";
-                    }
-                    if (s.Items.Any(i => string.IsNullOrWhiteSpace(i.Id)))
-                    {
-                        return $"parallel '{s.Key}': todo item exige 'id'.";
-                    }
-                    break;
-                case "tool":
-                    if (string.IsNullOrWhiteSpace(s.Tool))
-                    {
-                        return $"tool '{s.Key}' exige 'tool' (nome builtin).";
-                    }
-                    break;
-                case "validate":
-                case "commit":
-                case "gate":
-                    break;
-                case "sub":
-                    if (string.IsNullOrWhiteSpace(s.Workflow))
-                    {
-                        return $"sub '{s.Key}' exige 'workflow' "
-                            + "(nome de workflow salvo).";
-                    }
-                    break;
-                default:
-                    return $"kind desconhecido '{s.Kind}' no step '{s.Key}' "
-                        + "— use llm, parallel, tool, validate, commit, "
-                        + "gate ou sub.";
+                return kindError;
             }
         }
         return null;
+    }
+
+    /// <summary>Valida a condição <c>when</c> do step: formato
+    /// passed:/failed: e referência a key de step anterior.</summary>
+    private static string? ValidateWhen(
+        DevPipelineService.WorkflowStep s, HashSet<string> keys)
+    {
+        if (s.When is not { Length: > 0 } when || when == "always")
+        {
+            return null;
+        }
+        var colon = when.IndexOf(':', StringComparison.Ordinal);
+        if (colon <= 0
+            || when[..colon] is not ("passed" or "failed"))
+        {
+            return $"when inválido '{when}' no step '{s.Key}' — "
+                + "use 'passed:<key>' ou 'failed:<key>'.";
+        }
+        if (!keys.Contains(when[(colon + 1)..]))
+        {
+            return $"when '{when}' no step '{s.Key}' referencia "
+                + "key que não é de um step anterior.";
+        }
+        return null;
+    }
+
+    /// <summary>Valida os campos obrigatórios por kind: parallel exige
+    /// items com id, tool exige nome builtin, sub exige workflow salvo;
+    /// kind desconhecido é erro.</summary>
+    private static string? ValidateKindFields(DevPipelineService.WorkflowStep s)
+    {
+        switch (s.Kind)
+        {
+            case "llm":
+                return null; // prompt opcional — {task} é o default
+            case "parallel":
+                if (s.Items is not { Count: > 0 })
+                {
+                    return $"parallel '{s.Key}' exige 'items' não-vazio.";
+                }
+                if (s.Items.Any(i => string.IsNullOrWhiteSpace(i.Id)))
+                {
+                    return $"parallel '{s.Key}': todo item exige 'id'.";
+                }
+                return null;
+            case "tool":
+                if (string.IsNullOrWhiteSpace(s.Tool))
+                {
+                    return $"tool '{s.Key}' exige 'tool' (nome builtin).";
+                }
+                return null;
+            case "validate":
+            case "commit":
+            case "gate":
+                return null;
+            case "sub":
+                if (string.IsNullOrWhiteSpace(s.Workflow))
+                {
+                    return $"sub '{s.Key}' exige 'workflow' "
+                        + "(nome de workflow salvo).";
+                }
+                return null;
+            default:
+                return $"kind desconhecido '{s.Kind}' no step '{s.Key}' "
+                    + "— use llm, parallel, tool, validate, commit, "
+                    + "gate ou sub.";
+        }
     }
 
     /// <summary>
