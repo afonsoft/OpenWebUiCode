@@ -1158,19 +1158,14 @@ public sealed class DevPipelineService(
                 + BoardTrailer(state);
         state.FanoutItemChats.TryGetValue(key, out var chatId);
         var runId = EffectiveRunId(state, key);
-        if (runId is not null
-            && await RunStatusAsync(runId, ct)
-                is { Status: ChatRunStatus.Completed })
+        var completed = runId is not null
+            && await RunStatusAsync(runId, ct) is { Status: ChatRunStatus.Completed };
+        if (completed) // resume: completou — só merge (sem chat registrado, drop)
         {
-            // resume: completou — só merge (sem chat registrado, drop).
-            return (chatId is not null ? (key, chatId, runId, prompt) : null,
-                null);
+            return (chatId is not null ? (key, chatId, runId, prompt) : null, null);
         }
         chatId ??= await CreateSiblingChatAsync(state, item.Id, ct);
-        if (chatId is null)
-        {
-            return (null, $"parallel '{key}': sem chat irmão (sem binding?)");
-        }
+        if (chatId is null) return (null, $"parallel '{key}': sem chat irmão");
         state.FanoutItemChats[key] = chatId;
         // Retry por item: run anterior não completou → nova
         // tentativa em sufixo -stallN; completas seguem reusadas.
