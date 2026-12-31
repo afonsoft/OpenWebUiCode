@@ -1210,6 +1210,8 @@ public class RunCoverageTests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(payloads[1], Does.Contain("advance_candidate"));
+                Assert.That(payloads[1], Does.Contain("\"sideEffectFree\":true"),
+                    "avanço só acontece sem side-effects de tool na posição que falhou");
                 Assert.That(payloads[3], Does.Contain("exhausted"));
             }
         }
