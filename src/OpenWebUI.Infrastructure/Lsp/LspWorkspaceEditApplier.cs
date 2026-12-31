@@ -75,7 +75,7 @@ internal static class LspWorkspaceEditApplier
             return new LspWorkspaceEditResult([], 0, []);
         }
 
-        var paths = new List<string>();
+        List<string> paths = [];
         foreach (var operation in operations)
         {
             if (operation.Document is not null)
@@ -100,8 +100,36 @@ internal static class LspWorkspaceEditApplier
             state[path] = await ReadVirtualAsync(path, ct);
         }
         var initial = new Dictionary<string, string?>(state, StringComparer.Ordinal);
-        var editCount = 0;
+        var editCount = ApplyOperationsToVirtualState(
+            state, operations, trailingRenames, root, ct);
 
+        var changed = paths
+            .Where(path => !string.Equals(initial[path], state[path], StringComparison.Ordinal)
+                || (initial[path] is null) != (state[path] is null))
+            .ToList();
+        if (changed.Count == 0)
+        {
+            return new LspWorkspaceEditResult([], editCount,
+                operations.Select(o => o.Description).ToList());
+        }
+
+        await MaterializeChangesAsync(changed, state, root, ct);
+
+        return new LspWorkspaceEditResult(
+            changed.Select(path => Relative(root, path)).OrderBy(p => p, StringComparer.Ordinal).ToList(),
+            editCount,
+            operations.Select(o => o.Description).ToList());
+    }
+
+    /// <summary>Aplica as operações no estado virtual em memória: documentos
+    /// exigem arquivo existente e acumulam o count de edits; resources e
+    /// trailing renames aplicam via ApplyResource.</summary>
+    private static int ApplyOperationsToVirtualState(
+        Dictionary<string, string?> state, List<Operation> operations,
+        IReadOnlyList<LspFileRenameOperation>? trailingRenames, string root,
+        CancellationToken ct)
+    {
+        var editCount = 0;
         foreach (var operation in operations)
         {
             ct.ThrowIfCancellationRequested();
@@ -132,24 +160,23 @@ internal static class LspWorkspaceEditApplier
                 editCount++;
             }
         }
+        return editCount;
+    }
 
-        var changed = paths
-            .Where(path => !string.Equals(initial[path], state[path], StringComparison.Ordinal)
-                || (initial[path] is null) != (state[path] is null))
-            .ToList();
-        if (changed.Count == 0)
-        {
-            return new LspWorkspaceEditResult([], editCount,
-                operations.Select(o => o.Description).ToList());
-        }
-
+    /// <summary>Materializa os paths alterados em disco com backup prévio:
+    /// falha de IO/cancelamento dispara rollback dos arquivos tocados e
+    /// reempacota o erro com o resultado do rollback (parcial ou concluído).</summary>
+    private static async Task MaterializeChangesAsync(
+        List<string> changed, Dictionary<string, string?> state, string root,
+        CancellationToken ct)
+    {
         var backups = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
         foreach (var path in changed)
         {
             backups[path] = File.Exists(path) ? await File.ReadAllBytesAsync(path, ct) : null;
         }
 
-        var touched = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> touched = [];
         try
         {
             foreach (var path in changed)
@@ -170,7 +197,7 @@ internal static class LspWorkspaceEditApplier
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
-            var rollbackErrors = new List<string>();
+            List<string> rollbackErrors = [];
             foreach (var (path, bytes) in backups.Where(kv => touched.Contains(kv.Key)))
             {
                 try
@@ -204,11 +231,6 @@ internal static class LspWorkspaceEditApplier
             throw new LspWorkspaceEditException(
                 $"Falha ao materializar WorkspaceEdit ({ex.Message}); {suffix}");
         }
-
-        return new LspWorkspaceEditResult(
-            changed.Select(path => Relative(root, path)).OrderBy(p => p, StringComparer.Ordinal).ToList(),
-            editCount,
-            operations.Select(o => o.Description).ToList());
     }
 
     /// <summary>
@@ -221,7 +243,7 @@ internal static class LspWorkspaceEditApplier
             throw new LspWorkspaceEditException("WorkspaceEdit inválido: esperado objeto.");
         }
 
-        var operations = new List<Operation>();
+        List<Operation> operations = [];
         if (edit.TryGetProperty("documentChanges", out var documentChanges)
             && documentChanges.ValueKind == JsonValueKind.Array)
         {
@@ -311,7 +333,7 @@ internal static class LspWorkspaceEditApplier
                 $"WorkspaceEdit de '{Relative(root, path)}' tem edits inválidos.");
         }
 
-        var list = new List<TextEditOp>();
+        List<TextEditOp> list = [];
         foreach (var edit in edits.EnumerateArray())
         {
             if (!edit.TryGetProperty("range", out var range)
