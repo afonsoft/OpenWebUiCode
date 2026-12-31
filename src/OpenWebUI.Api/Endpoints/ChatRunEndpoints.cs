@@ -212,7 +212,7 @@ public static class ChatRunEndpoints
         }
 
         var chat = await deps.Db.Chats.Include(c => c.Messages)
-            .FirstOrDefaultAsync(c => c.Id == id && c.UserId == user.Id, ct);
+            .FirstOrDefaultAsync(c => c.Id == id && c.UserId == user!.Id, ct);
         if (chat is null)
         {
             return Results.NotFound(new { detail = ChatNotFoundMessage });
@@ -1348,7 +1348,7 @@ public static class ChatRunEndpoints
 
         var approved = request.Decision == "approve";
         await RehydratePendingApprovalGatesAsync(
-            run, deps.Db, deps.Approvals, callId, ct);
+            run!, deps.Db, deps.Approvals, callId, ct);
         var pending = await deps.Approvals.PendingInfoAsync(run.Id, callId);
         var canRemember = pending?.CanRemember != false;
         var effectiveRemember = request.Remember && canRemember;
@@ -1358,7 +1358,7 @@ public static class ChatRunEndpoints
         // remember da sessão resolvido abaixo.
         if (approved && effectiveRememberPersist && pending is { } persistInfo)
         {
-            await deps.ToolOverrides.MergeAsync(user.Id,
+            await deps.ToolOverrides.MergeAsync(user!.Id,
                 new Dictionary<string, string?>
                 { [PermissionRuleset.BuiltinName(persistInfo.ToolName)] = "allow" }, ct);
         }
@@ -1381,7 +1381,7 @@ public static class ChatRunEndpoints
             try
             {
                 decisionWorkdir = await deps.Repos.ResolveWorkdirAsync(
-                    user.Id, run.ChatId, ct);
+                    user!.Id, run.ChatId, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
