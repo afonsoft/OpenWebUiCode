@@ -744,47 +744,45 @@ public sealed class DevPipelineService(
         var anchor = AnchorRunId(state, index);
         var budgetSec = step.TimeoutSec ?? 0;
         bool ok;
-        using (var budget = budgetSec > 0
+        using var budget = budgetSec > 0
             ? CancellationTokenSource.CreateLinkedTokenSource(ct)
-            : null)
+            : null;
+        var stepCt = ct;
+        if (budget is not null)
         {
-            var stepCt = ct;
-            if (budget is not null)
+            budget.CancelAfter(TimeSpan.FromSeconds(budgetSec));
+            stepCt = budget.Token;
+        }
+        try
+        {
+            ok = step.Kind switch
             {
-                budget.CancelAfter(TimeSpan.FromSeconds(budgetSec));
-                stepCt = budget.Token;
-            }
-            try
-            {
-                ok = step.Kind switch
-                {
-                    "llm" => await RunLlmPhaseAsync(
-                        state, step.Key,
-                        Interpolate(step.Prompt ?? state.Task, state)
-                            + ResultTrailer, stepCt, runKey: step.Key,
-                        parentRunId: anchor),
-                    "parallel" => await RunParallelStepAsync(
-                        state, step, anchor, stepCt),
-                    "tool" => await RunToolStepAsync(state, step, stepCt),
-                    "validate" => await RunValidateStepAsync(
-                        state, step, stepCt),
-                    "commit" => await RunCommitStepAsync(
-                        state, step, stepCt),
-                    "gate" => await GateStepAsync(state, step, stepCt),
-                    _ => await IssueAsync(state, step,
-                        $"kind desconhecido '{step.Kind}' "
-                            + $"no step '{step.Key}'"),
-                };
-            }
-            catch (OperationCanceledException)
-                when (budget?.IsCancellationRequested == true
-                    && !ct.IsCancellationRequested)
-            {
-                // Só o budget do step estourou — a run filha órfã é
-                // varrida pelo watchdog global (SPEC-20261124-run-watchdog).
-                ok = await IssueAsync(state, step,
-                    $"timeout após {budgetSec}s");
-            }
+                "llm" => await RunLlmPhaseAsync(
+                    state, step.Key,
+                    Interpolate(step.Prompt ?? state.Task, state)
+                        + ResultTrailer, stepCt, runKey: step.Key,
+                    parentRunId: anchor),
+                "parallel" => await RunParallelStepAsync(
+                    state, step, anchor, stepCt),
+                "tool" => await RunToolStepAsync(state, step, stepCt),
+                "validate" => await RunValidateStepAsync(
+                    state, step, stepCt),
+                "commit" => await RunCommitStepAsync(
+                    state, step, stepCt),
+                "gate" => await GateStepAsync(state, step, stepCt),
+                _ => await IssueAsync(state, step,
+                    $"kind desconhecido '{step.Kind}' "
+                        + $"no step '{step.Key}'"),
+            };
+        }
+        catch (OperationCanceledException)
+            when (budget?.IsCancellationRequested == true
+                && !ct.IsCancellationRequested)
+        {
+            // Só o budget do step estourou — a run filha órfã é
+            // varrida pelo watchdog global (SPEC-20261124-run-watchdog).
+            ok = await IssueAsync(state, step,
+                $"timeout após {budgetSec}s");
         }
         return ok;
     }
