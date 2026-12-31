@@ -564,6 +564,128 @@ public sealed class DevPipelineE2ETests
         }
     }
 
+    [Test]
+    public async Task ValidateFalhaNaPrimeira_LoopDeCorrecaoFechaComVerifyIssues()
+    {
+        // Cobertura dos branches do loop validate-fix-verify extraído:
+        // validate exit 1 na primeira passada (fail-once.js cria marker),
+        // passa após o fix; verify reporta issues uma vez e limpa na
+        // segunda passada — pipeline conclui com FixAttempts=2.
+        var chat = await CriarChatComRepoAsync();
+        var repoDir = RepoDir();
+        var markerPath = Path.Join(repoDir, "validate-passed.marker");
+        if (File.Exists(markerPath))
+        {
+            File.Delete(markerPath);
+        }
+        await File.WriteAllTextAsync(Path.Join(repoDir, "package.json"),
+            "{\"name\":\"valtest\",\"private\":true,\"scripts\":"
+                + "{\"test\":\"node fail-once.js\"}}");
+        await File.WriteAllTextAsync(Path.Join(repoDir, "fail-once.js"),
+            "const fs=require('fs');"
+                + "if(fs.existsSync('validate-passed.marker'))process.exit(0);"
+                + "fs.writeFileSync('validate-passed.marker','1');"
+                + "console.error('falha proposital da primeira validacao');"
+                + "process.exit(1);");
+        // O workdir de validate é worktree/clone do estado COMMITADO do
+        // repo — os arquivos seed precisam entrar num commit para existir lá.
+        Git(repoDir, "add -A");
+        Git(repoDir, "commit -m \"test: seed validate coverage files\"");
+
+        _mock.OnContains("fanout-alpha-validacao", _mock.Text(
+            "alpha ok <pipeline_result>{\"files\":[\"alpha.txt\"],"
+                + "\"summary\":\"alpha feito\",\"verdict\":\"pass\"}"
+                + "</pipeline_result>"));
+        _mock.OnContains("fanout-beta-validacao", _mock.Text(
+            "beta ok <pipeline_result>{\"files\":[\"beta.txt\"],"
+                + "\"summary\":\"beta feito\",\"verdict\":\"pass\"}"
+                + "</pipeline_result>"));
+        _mock.OnContains("TESTES]", _mock.Text(
+            "testes ok <pipeline_result>{\"files\":[\"alpha-test.cs\"],"
+                + "\"summary\":\"tests ok\",\"verdict\":\"pass\"}"
+                + "</pipeline_result>"));
+        _mock.OnContains("PLANO]", _mock.Text(
+            "plano <pipeline_result>{\"plan\":\"dois itens\",\"items\":["
+                + "{\"id\":\"fa\",\"title\":\"fanout-alpha-validacao\",\"files\":[\"alpha.txt\"],\"independent\":true},"
+                + "{\"id\":\"fb\",\"title\":\"fanout-beta-validacao\",\"files\":[\"beta.txt\"],\"independent\":true}],"
+                + "\"summary\":\"plano ok\"}</pipeline_result>"));
+        // Sequência por última ocorrência no body: a conversa acumula
+        // entre fases da pipeline, então o prompt da fase corrente é a
+        // última ocorrência do marker — responder conforme a fase real.
+        var fixSeen = 0;
+        var verifyCalls = 0;
+        _mock.OnFunc(
+            b => b.Contains("VERIFICA") || b.Contains("Corrija a causa raiz"),
+            b =>
+            {
+                var isVerify = b.LastIndexOf("VERIFICA", StringComparison.Ordinal)
+                    > b.LastIndexOf("Corrija a causa raiz", StringComparison.Ordinal);
+                if (!isVerify)
+                {
+                    Interlocked.Increment(ref fixSeen);
+                    return _mock.Text("corrigi <pipeline_result>{\"files\":[\"alpha.txt\"],"
+                        + "\"summary\":\"Observação; causa; correção; verificação\","
+                        + "\"verdict\":\"pass\"}</pipeline_result>");
+                }
+                Interlocked.Increment(ref verifyCalls);
+                return verifyCalls == 1
+                    ? _mock.Text("verifiquei <pipeline_result>{\"verdict\":\"issues\","
+                        + "\"issues\":[\"falta tratar erro\"],\"summary\":\"achou issue\"}"
+                        + "</pipeline_result>")
+                    : _mock.Text("limpo <pipeline_result>{\"verdict\":\"pass\",\"issues\":[],"
+                        + "\"summary\":\"verify ok\"}</pipeline_result>");
+            });
+
+        var pai = await EnfileirarPaiAsync(chat.Id);
+        DevPipelineService.State final;
+        try
+        {
+            using var scope = _factory.Services.CreateScope();
+            var svc = scope.ServiceProvider.GetRequiredService<DevPipelineService>();
+            var state = await svc.StartAsync(
+                new BuiltinToolContext(
+                    _userId, chat.Id, pai.Id, "/tmp/workdir", "/tmp/uploads", "fake:1"),
+                "tarefa validacao cobertura", null, push: false, maxFixAttempts: 2,
+                ct: CancellationToken.None, enablePlan: true, enableFanout: true,
+                steps: null);
+
+            final = await DirigirAsync(state.Id, segundos: 180);
+        }
+        finally
+        {
+            // Isolamento: o repo a__b é compartilhado entre os testes da
+            // fixture — remove os seeds e commita a remoção para que o
+            // HEAD checkout dos próximos testes não detecte stack algum.
+            foreach (var f in new[] { "package.json", "fail-once.js", "validate-passed.marker" })
+            {
+                var fp = Path.Join(repoDir, f);
+                if (File.Exists(fp))
+                {
+                    File.Delete(fp);
+                }
+            }
+            Git(repoDir, "add -A");
+            Git(repoDir, "-c user.email=t@t -c user.name=t "
+                + "commit --allow-empty -m cleanup");
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            var dbg = $"error={final.Error}; verifyCalls={verifyCalls}; "
+                + $"verifySummary={final.PhaseResults.GetValueOrDefault("verify")?.Summary}; "
+                + $"validationOutput={final.ValidationOutput}; "
+                + $"keys={string.Join(",", final.Runs.Keys)}";
+            Assert.That(final.Status, Is.EqualTo("done"), dbg);
+            Assert.That(final.FixAttempts, Is.EqualTo(2),
+                "um fix da validação + um fix do verify — " + dbg);
+            Assert.That(final.Runs.Keys, Does.Contain("fix1"));
+            Assert.That(final.Runs.Keys, Does.Contain("fix2"));
+            Assert.That(final.ValidationOutput, Is.Not.Null);
+            Assert.That(final.PhaseResults["verify"].Verdict, Is.EqualTo("pass"));
+            Assert.That(verifyCalls, Is.GreaterThanOrEqualTo(2));
+        }
+    }
+
     /// <summary>Chat build com binding de repo GIT REAL em
     /// <c>data/workspaces/{user}/repos/a__b</c> — habilita worktrees por
     /// chat irmão (fan-out/parallel).</summary>
