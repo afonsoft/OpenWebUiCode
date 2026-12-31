@@ -32,6 +32,12 @@ public sealed class DevPipelineE2ETests
     private string _userId = null!;
     private static readonly string[] Expected = new[] { "a.cs" };
 
+    [SetUp]
+    public void ResetMockHandlers() =>
+        // First-match wins: sem o reset, o responder validate/verify
+        // de um teste anterior continuaria ganhando do registro novo.
+        _mock.ResetHandlers();
+
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
     {
