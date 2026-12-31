@@ -248,8 +248,6 @@ public static class ChatRunEndpoints
             request = command.Request;
         }
         var commandAgentDef = command?.AgentDef;
-        var commandMode = command?.Mode;
-        var commandSubagent = command?.Subagent == true;
 
         // Ramificação atômica (RF-004): ativa o alvo como leaf — resumindo o
         // ramo abandonado — antes de pendurar a nova mensagem nele.
@@ -302,7 +300,7 @@ public static class ChatRunEndpoints
         var run = new ChatRun
         {
             ChatId = chat.Id,
-            UserId = user!.Id,
+            UserId = user.Id,
             Model = request.Model,
             RequestJson = JsonSerializer.Serialize(completionRequest, JsonOptions),
             CreatedAt = now,
