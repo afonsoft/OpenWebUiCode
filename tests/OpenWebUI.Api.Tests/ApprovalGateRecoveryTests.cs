@@ -214,6 +214,19 @@ public class ApprovalGateRecoveryTests
             Assert.That(ChatRunExecutor.DurableApprovalDecisionDetails(
                 events.Take(1), "c1", afterSeq: 4), Is.Null,
                 "decisão anterior ao gate não pode ser consumida");
+
+            // Branch do TryParseDecisionEvent extraído: message com
+            // forma inválida (número) invalida só aquele evento — a
+            // decisão anterior íntegra continua consumível.
+            var comInvalido = new[]
+            {
+                Event(3, PermissionPromptSuggestionService.ApprovalDecisionType,
+                    new { callId = "c1", approved = true, message = "velha" }),
+                Event(5, PermissionPromptSuggestionService.ApprovalDecisionType,
+                    new { callId = "c1", approved = false, message = 42 }),
+            };
+            Assert.That(ChatRunExecutor.DurableApprovalDecisionDetails(
+                comInvalido, "c1")?.Approved, Is.True);
         }
     }
 

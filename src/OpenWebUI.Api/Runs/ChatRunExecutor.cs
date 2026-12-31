@@ -4459,6 +4459,49 @@ public sealed partial class ChatRunExecutor(
             materialized, callId, afterSeq: gate.Seq);
     }
 
+    /// <summary>Parse de um evento de decisão: íntegro só quando callId
+    /// bate, approved é booleano e message (se presente) é null ou string
+    /// de até 2KB — qualquer outra forma ou json corrompido invalida o
+    /// evento, que não pode autorizar nem negar ação.</summary>
+    private static bool TryParseDecisionEvent(
+        string payloadJson, string callId,
+        out bool approved, out string? message)
+    {
+        approved = false;
+        message = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("callId", out var idElement)
+                || idElement.ValueKind != JsonValueKind.String
+                || idElement.GetString() != callId
+                || !root.TryGetProperty("approved", out var approvedElement)
+                || approvedElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                return false;
+            }
+            if (root.TryGetProperty("message", out var messageElement))
+            {
+                if (messageElement.ValueKind == JsonValueKind.String
+                    && messageElement.GetString() is { Length: <= 2048 } text)
+                {
+                    message = text;
+                }
+                else if (messageElement.ValueKind != JsonValueKind.Null)
+                {
+                    return false;
+                }
+            }
+            approved = approvedElement.GetBoolean();
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Parser conservador da decisão durável. <c>message</c> é
     /// opcional, string/null e limitado a 2KB; qualquer outra forma invalida
     /// apenas aquele evento, permitindo uma decisão anterior íntegra.</summary>
@@ -4470,41 +4513,10 @@ public sealed partial class ChatRunExecutor(
                 && (!afterSeq.HasValue || e.Seq > afterSeq.Value))
             .OrderByDescending(e => e.Seq))
         {
-            try
+            if (TryParseDecisionEvent(
+                    ev.PayloadJson, callId, out var approved, out var message))
             {
-                using var doc = JsonDocument.Parse(ev.PayloadJson);
-                var root = doc.RootElement;
-                if (!root.TryGetProperty("callId", out var idElement)
-                    || idElement.ValueKind != JsonValueKind.String
-                    || idElement.GetString() != callId
-                    || !root.TryGetProperty("approved", out var approvedElement)
-                    || approvedElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                {
-                    continue;
-                }
-                string? message = null;
-                if (root.TryGetProperty("message", out var messageElement))
-                {
-                    if (messageElement.ValueKind == JsonValueKind.Null)
-                    {
-                        message = null;
-                    }
-                    else if (messageElement.ValueKind == JsonValueKind.String
-                        && messageElement.GetString() is { Length: <= 2048 } text)
-                    {
-                        message = text;
-                    }
-                    else
-                    {
-                        continue;
-                    }
-                }
-                return new DurableApprovalDecisionValue(
-                    approvedElement.GetBoolean(), message);
-            }
-            catch (JsonException)
-            {
-                // Evento corrompido não pode autorizar nem negar ação.
+                return new DurableApprovalDecisionValue(approved, message);
             }
         }
         return null;
