@@ -80,33 +80,14 @@ internal static class PrReviewOutputParser
                 return Fail("findings ausente ou acima do cap");
             }
 
-            var findings = new List<PrReviewFinding>();
+            List<PrReviewFinding> findings = [];
             foreach (var item in findingsEl.EnumerateArray())
             {
-                if (item.ValueKind != JsonValueKind.Object
-                    || !RequiredString(item, "severity", 20, out var severity)
-                    || severity.ToLowerInvariant() is not ("blocker" or "high" or "medium" or "low")
-                    || !RequiredString(item, "path", MaxPathChars, out var path)
-                    || !item.TryGetProperty("line", out var lineEl)
-                    || lineEl.ValueKind != JsonValueKind.Number
-                    || !lineEl.TryGetInt32(out var line) || line < 0
-                    || !RequiredString(item, "lens", 80, out var lens)
-                    || !RequiredString(item, "title", 240, out var title)
-                    || !RequiredString(item, "evidence", MaxTextFieldChars, out var evidence)
-                    || !RequiredString(item, "impact", MaxTextFieldChars, out var impact)
-                    || !RequiredString(item, "recommendation", MaxTextFieldChars, out var recommendation)
-                    || !item.TryGetProperty("regression", out var regressionEl)
-                    || regressionEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                if (!TryParseFinding(item, out var finding))
                 {
                     return Fail("finding fora do schema");
                 }
-                findings.Add(new PrReviewFinding(
-                    severity.ToLowerInvariant(), path, line, lens, title,
-                    evidence, impact, recommendation, regressionEl.GetBoolean(),
-                    OptionalString(item, "side", 10),
-                    OptionalString(item, "confidence", 20),
-                    OptionalString(item, "fingerprint", 128),
-                    OptionalString(item, "body", MaxTextFieldChars)));
+                findings.Add(finding);
             }
 
             return new PrReviewOutputParseResult(
@@ -119,6 +100,41 @@ internal static class PrReviewOutputParser
 
         static PrReviewOutputParseResult Fail(string error) =>
             new(false, null, error);
+    }
+
+
+    /// <summary>Valida e constrói um finding do array: todos os campos
+    /// obrigatórios com caps, severity no vocabulário, line inteiro
+    /// não-negativo e regression booleano; campos inline opcionais vão
+    /// com cap defensivo.</summary>
+    private static bool TryParseFinding(JsonElement item, out PrReviewFinding finding)
+    {
+        finding = null!;
+        if (item.ValueKind != JsonValueKind.Object
+            || !RequiredString(item, "severity", 20, out var severity)
+            || severity.ToLowerInvariant() is not ("blocker" or "high" or "medium" or "low")
+            || !RequiredString(item, "path", MaxPathChars, out var path)
+            || !item.TryGetProperty("line", out var lineEl)
+            || lineEl.ValueKind != JsonValueKind.Number
+            || !lineEl.TryGetInt32(out var line) || line < 0
+            || !RequiredString(item, "lens", 80, out var lens)
+            || !RequiredString(item, "title", 240, out var title)
+            || !RequiredString(item, "evidence", MaxTextFieldChars, out var evidence)
+            || !RequiredString(item, "impact", MaxTextFieldChars, out var impact)
+            || !RequiredString(item, "recommendation", MaxTextFieldChars, out var recommendation)
+            || !item.TryGetProperty("regression", out var regressionEl)
+            || regressionEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return false;
+        }
+        finding = new PrReviewFinding(
+            severity.ToLowerInvariant(), path, line, lens, title,
+            evidence, impact, recommendation, regressionEl.GetBoolean(),
+            OptionalString(item, "side", 10),
+            OptionalString(item, "confidence", 20),
+            OptionalString(item, "fingerprint", 128),
+            OptionalString(item, "body", MaxTextFieldChars));
+        return true;
     }
 
     /// <summary>Extrai campo inline opcional; tipo/cap inválido vira null para contagem posterior.</summary>

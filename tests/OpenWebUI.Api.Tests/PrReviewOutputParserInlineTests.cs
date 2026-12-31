@@ -55,4 +55,32 @@ public class PrReviewOutputParserInlineTests
             Assert.That(finding.Body, Is.Null);
         }
     }
+
+    /// <summary>Branches do TryParseFinding extraído: severity fora do
+    /// vocabulário, line negativa e regression não-booleano invalidam o
+    /// output inteiro (schema estrito).</summary>
+    [Test]
+    public void Parse_FindingForaDoSchema_FalhaOutputInteiro()
+    {
+        const string head = "{\"summary\":\"ok\",\"findings\":[";
+        const string tail = "],\"coverage\":\"c\",\"residualRisk\":\"r\"}";
+        const string valid = "{\"severity\":\"high\",\"path\":\"a.cs\","
+            + "\"line\":1,\"lens\":\"l\",\"title\":\"t\","
+            + "\"evidence\":\"e\",\"impact\":\"i\","
+            + "\"recommendation\":\"r\",\"regression\":false}";
+
+        var badSeverity = head + valid.Replace("high", "critical") + tail;
+        var negLine = head + valid.Replace("1", "-9") + tail;
+        var badRegression = head + valid.Replace("false", "1") + tail;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(PrReviewOutputParser.Parse(badSeverity).Error,
+                Does.Contain("fora do schema"));
+            Assert.That(PrReviewOutputParser.Parse(negLine).Error,
+                Does.Contain("fora do schema"));
+            Assert.That(PrReviewOutputParser.Parse(badRegression).Error,
+                Does.Contain("fora do schema"));
+        }
+    }
 }

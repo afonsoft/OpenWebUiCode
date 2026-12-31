@@ -342,14 +342,8 @@ internal sealed class PrReviewRunNotifier(
                 selection.InvalidCount, selection.InvalidPositionCount,
                 selection.OmittedCount, 0, 0);
         }
-        var covered = existing.Comments
-            .Where(c => c.IsActive is not false
-                && string.Equals(c.Author, expectedAuthor, StringComparison.OrdinalIgnoreCase))
-            .Select(c => InlineFingerprint.Match(c.Body ?? string.Empty))
-            .Where(m => m.Success
-                && string.Equals(m.Groups["hook"].Value, hookId, StringComparison.Ordinal))
-            .Select(m => m.Groups["fp"].Value)
-            .ToHashSet(StringComparer.Ordinal);
+        var covered = CollectCoveredFingerprints(
+            existing.Comments, expectedAuthor, hookId);
         var fresh = selection.Comments
             .Where(c => !covered.Contains(c.Fingerprint))
             .ToArray();
@@ -380,6 +374,58 @@ internal sealed class PrReviewRunNotifier(
             "published", null, selection.EligibleCount, selection.InvalidCount,
             selection.InvalidPositionCount, selection.OmittedCount,
             fresh.Length, skippedExisting, created.Id);
+    }
+
+
+    /// <summary>Fingerprints já publicados pelo próprio autor efetivo
+    /// neste hook: comentários ativos cujo marcador inline casa o
+    /// <paramref name="hookId"/> — alimenta a deduplicação de fresh.</summary>
+    private static HashSet<string> CollectCoveredFingerprints(
+        IReadOnlyList<GitHubIssueCommentResponse> comments,
+        string expectedAuthor, string hookId) =>
+        comments
+            .Where(c => c.IsActive is not false
+                && string.Equals(c.Author, expectedAuthor, StringComparison.OrdinalIgnoreCase))
+            .Select(c => InlineFingerprint.Match(c.Body ?? string.Empty))
+            .Where(m => m.Success
+                && string.Equals(m.Groups["hook"].Value, hookId, StringComparison.Ordinal))
+            .Select(m => m.Groups["fp"].Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+
+    /// <summary>Seção de findings do comentário: resumo escapado em
+    /// bloco, cap de findings no corpo (resto aponta para o artifact) e
+    /// fallback explícito quando não houve output estruturado.</summary>
+    private static void AppendOutputSection(StringBuilder sb, PrReviewOutput? output)
+    {
+        if (output is null)
+        {
+            sb.AppendLine("The review did not produce valid structured JSON; no findings are reported.");
+            return;
+        }
+        sb.AppendLine(EscapeBlock(output.Summary));
+        sb.AppendLine();
+        sb.Append("### Findings (").Append(output.Findings.Count).AppendLine(")");
+        if (output.Findings.Count == 0)
+        {
+            sb.AppendLine("No verified findings.");
+        }
+        foreach (var finding in output.Findings.Take(MaxFindingsInComment))
+        {
+            sb.Append("- **").Append(finding.Severity.ToUpperInvariant()).Append("** `")
+                .Append(EscapeInline(finding.Path)).Append(':').Append(finding.Line)
+                .Append("` — ").AppendLine(EscapeInline(finding.Title));
+            sb.Append("  - Evidence: ").AppendLine(EscapeInline(finding.Evidence));
+            sb.Append("  - Impact: ").AppendLine(EscapeInline(finding.Impact));
+            sb.Append("  - Recommendation: ").AppendLine(EscapeInline(finding.Recommendation));
+            sb.Append("  - Status: ").AppendLine(finding.Regression ? "regression" : "pre-existing");
+        }
+        if (output.Findings.Count > MaxFindingsInComment)
+        {
+            sb.AppendLine().Append("… ")
+                .Append(output.Findings.Count - MaxFindingsInComment)
+                .AppendLine(" additional finding(s) are available in the artifact.");
+        }
     }
 
     /// <summary>Timestamp embutido no marcador; zero trata comentários antigos sem timestamp como atualizáveis.</summary>
@@ -423,36 +469,7 @@ internal sealed class PrReviewRunNotifier(
         sb.Append("**Coverage:** ").AppendLine(EscapeInline(coverage));
         sb.Append("**Residual risk:** ").AppendLine(EscapeInline(residual));
         sb.AppendLine();
-        if (output is not null)
-        {
-            sb.AppendLine(EscapeBlock(output.Summary));
-            sb.AppendLine();
-            sb.Append("### Findings (").Append(output.Findings.Count).AppendLine(")");
-            if (output.Findings.Count == 0)
-            {
-                sb.AppendLine("No verified findings.");
-            }
-            foreach (var finding in output.Findings.Take(MaxFindingsInComment))
-            {
-                sb.Append("- **").Append(finding.Severity.ToUpperInvariant()).Append("** `")
-                    .Append(EscapeInline(finding.Path)).Append(':').Append(finding.Line)
-                    .Append("` — ").AppendLine(EscapeInline(finding.Title));
-                sb.Append("  - Evidence: ").AppendLine(EscapeInline(finding.Evidence));
-                sb.Append("  - Impact: ").AppendLine(EscapeInline(finding.Impact));
-                sb.Append("  - Recommendation: ").AppendLine(EscapeInline(finding.Recommendation));
-                sb.Append("  - Status: ").AppendLine(finding.Regression ? "regression" : "pre-existing");
-            }
-            if (output.Findings.Count > MaxFindingsInComment)
-            {
-                sb.AppendLine().Append("… ")
-                    .Append(output.Findings.Count - MaxFindingsInComment)
-                    .AppendLine(" additional finding(s) are available in the artifact.");
-            }
-        }
-        else
-        {
-            sb.AppendLine("The review did not produce valid structured JSON; no findings are reported.");
-        }
+        AppendOutputSection(sb, output);
         var rendered = sb.ToString();
         if (rendered.Length <= MaxCommentChars)
         {
