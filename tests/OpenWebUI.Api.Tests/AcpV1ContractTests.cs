@@ -207,6 +207,9 @@ public class AcpV1ContractTests
 
         await authenticated.HandleMessageAsync(Frame("""{"id":"a","method":"auth/status"}"""));
         await unauthenticated.HandleMessageAsync(Frame("""{"id":"u","method":"auth/status"}"""));
+        // Branch default do DispatchMethodAsync extraído: método
+        // desconhecido com id recebe -32601 Method not found.
+        await authenticated.HandleMessageAsync(Frame("""{"id":"x","method":"nao/existe"}"""));
 
         var first = Wire(sent[0]).GetProperty("result");
         var second = Wire(sent[1]).GetProperty("result");
@@ -216,6 +219,8 @@ public class AcpV1ContractTests
             Assert.That(first.GetProperty("accounts").GetArrayLength(), Is.Zero);
             Assert.That(second.GetProperty("state").GetString(), Is.EqualTo("unauthenticated"));
             Assert.That(second.GetProperty("accounts").GetArrayLength(), Is.Zero);
+            var unknown = Wire(sent[2]).GetProperty("error");
+            Assert.That(unknown.GetProperty("code").GetInt32(), Is.EqualTo(-32601));
         }
     }
 
