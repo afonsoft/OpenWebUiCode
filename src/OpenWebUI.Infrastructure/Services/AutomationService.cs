@@ -450,38 +450,55 @@ public class AutomationService(
         http.Timeout = TimeSpan.FromSeconds(15);
         for (var attempt = 1; ; attempt++)
         {
-            try
+            if (await TrySendWebhookOnceAsync(
+                    http, doc, automation, uri, method, attempt, ct) is { } final)
             {
-                using var req = BuildWebhookRequest(doc, automation, uri, method);
-                using var resp = await http.SendAsync(req, ct);
-                var body = await resp.Content.ReadAsStringAsync(ct);
-                if (resp.IsSuccessStatusCode)
-                {
-                    return new(Output: $"HTTP {(int)resp.StatusCode}: {body}");
-                }
-                var transient = (int)resp.StatusCode is >= 500 or 408 or 429;
-                if (!transient || attempt == MaxTransientAttempts)
-                {
-                    return new(Error:
-                        $"Webhook respondeu {(int)resp.StatusCode}: {body[..Math.Min(500, body.Length)]}");
-                }
-            }
-            catch (TaskCanceledException) when (!ct.IsCancellationRequested)
-            {
-                if (attempt == MaxTransientAttempts)
-                {
-                    return new(Error: "Webhook timeout (15s).");
-                }
-            }
-            catch (HttpRequestException ex)
-            {
-                if (attempt == MaxTransientAttempts)
-                {
-                    return new(Error: $"Webhook falhou: {ex.Message}");
-                }
+                return final;
             }
             await RetryDelayAsync(BackoffMs(attempt), ct);
         }
+    }
+
+    /// <summary>Uma tentativa do webhook: devolve o outcome final
+    /// (sucesso ou erro terminal) — null sinaliza falha transitória que
+    /// ainda tem retentativa. 5xx/408/429, timeout e erro de transporte
+    /// são transitórios; cada tentativa recria o HttpRequestMessage
+    /// (não é re-enviável).</summary>
+    private static async Task<ActionOutcome?> TrySendWebhookOnceAsync(
+        HttpClient http, JsonDocument doc, Automation automation, Uri uri,
+        string method, int attempt, CancellationToken ct)
+    {
+        try
+        {
+            using var req = BuildWebhookRequest(doc, automation, uri, method);
+            using var resp = await http.SendAsync(req, ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (resp.IsSuccessStatusCode)
+            {
+                return new(Output: $"HTTP {(int)resp.StatusCode}: {body}");
+            }
+            var transient = (int)resp.StatusCode is >= 500 or 408 or 429;
+            if (!transient || attempt == MaxTransientAttempts)
+            {
+                return new(Error:
+                    $"Webhook respondeu {(int)resp.StatusCode}: {body[..Math.Min(500, body.Length)]}");
+            }
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            if (attempt == MaxTransientAttempts)
+            {
+                return new(Error: "Webhook timeout (15s).");
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            if (attempt == MaxTransientAttempts)
+            {
+                return new(Error: $"Webhook falhou: {ex.Message}");
+            }
+        }
+        return null;
     }
 
     /// <summary>Monta o request do webhook — body JSON nas verbs com
@@ -1032,6 +1049,47 @@ public partial class AutomationScheduler(
         }
     }
 
+    /// <summary>Parse da decisão de pacing persistida: minutes clampado
+    /// em 1..60 + reason; payload ausente ou corrompido devolve null e o
+    /// caller cai no default com verificação de run terminal.</summary>
+    private static (int Minutes, string Reason)? TryParsePace(string? paceJson)
+    {
+        if (paceJson is null)
+        {
+            return null;
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(paceJson);
+            var minutes = Math.Clamp(
+                doc.RootElement.GetProperty("minutes").GetInt32(), 1, 60);
+            var reason = doc.RootElement.TryGetProperty("reason", out var r)
+                ? r.GetString() ?? string.Empty : string.Empty;
+            return (minutes, reason);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Sem decisão de pacing o rearm espera a run terminar:
+    /// defere quando não há run ou ela ainda está viva (queued/running).</summary>
+    private static async Task<bool> ShouldDeferRearmAsync(
+        AppDbContext db, string? runId, CancellationToken ct)
+    {
+        if (runId is null)
+        {
+            return true;
+        }
+        var terminal = await db.ChatRuns
+            .Where(r => r.Id == runId)
+            .Select(r => r.Status)
+            .FirstOrDefaultAsync(ct);
+        return terminal is ChatRunStatus.Queued or ChatRunStatus.Running or ""
+            || terminal is null;
+    }
+
     /// <summary>Rearma um loop dinâmico quando a iteração anterior terminou.</summary>
     internal static async Task RearmOneAsync(
         AppDbContext db, ConfigService appConfig, LoopService loops,
@@ -1046,40 +1104,15 @@ public partial class AutomationScheduler(
             return; // iteração ainda não disparou por este mecanismo
         }
 
-        var minutes = LoopService.DefaultDynamicIntervalMinutes;
-        var reason = string.Empty;
-        var decided = false;
-        if (paceJson is not null)
-        {
-            try
-            {
-                using var doc = JsonDocument.Parse(paceJson);
-                minutes = Math.Clamp(
-                    doc.RootElement.GetProperty("minutes").GetInt32(), 1, 60);
-                reason = doc.RootElement.TryGetProperty("reason", out var r)
-                    ? r.GetString() ?? string.Empty : string.Empty;
-                decided = true;
-            }
-            catch (JsonException)
-            {
-                // payload corrompido — cai no default.
-            }
-        }
+        var pace = TryParsePace(paceJson);
+        var minutes = pace?.Minutes ?? LoopService.DefaultDynamicIntervalMinutes;
+        var reason = pace?.Reason ?? string.Empty;
 
-        if (!decided)
+        if (pace is null)
         {
             // Sem decisão de pacing: só rearma quando a run terminou —
             // em andamento, espera a decisão aparecer (ou o terminal).
-            if (runId is null)
-            {
-                return;
-            }
-            var terminal = await db.ChatRuns
-                .Where(r => r.Id == runId)
-                .Select(r => r.Status)
-                .FirstOrDefaultAsync(ct);
-            if (terminal is ChatRunStatus.Queued or ChatRunStatus.Running or ""
-                || terminal is null)
+            if (await ShouldDeferRearmAsync(db, runId, ct))
             {
                 return;
             }

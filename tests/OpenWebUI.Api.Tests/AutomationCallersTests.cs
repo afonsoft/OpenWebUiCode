@@ -229,6 +229,9 @@ public class AutomationCallersTests
             Assert.That(run.Error, Does.Contain("500").And.Contain("boom"));
             Assert.That(handler.LastRequest!.Method, Is.EqualTo(HttpMethod.Put));
             Assert.That(handler.LastRequest.Content, Is.Not.Null); // PUT carrega JSON
+            // 500 é transitório: a extração do TrySendWebhookOnceAsync
+            // mantém a retentativa até MaxTransientAttempts.
+            Assert.That(handler.Attempts, Is.EqualTo(3));
         }
     }
 
@@ -404,9 +407,12 @@ public class AutomationCallersTests
     {
         public HttpRequestMessage? LastRequest { get; private set; }
 
+        public int Attempts { get; private set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Attempts++;
             // Copia a request antes de o caller descartá-la.
             LastRequest = new HttpRequestMessage(request.Method, request.RequestUri)
             {
