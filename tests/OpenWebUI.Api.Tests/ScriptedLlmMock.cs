@@ -20,7 +20,7 @@ public sealed class ScriptedLlmMock : IDisposable
 
     private readonly HttpListener _listener = new();
     private readonly CancellationTokenSource _cts = new();
-    private readonly List<(Func<string, bool> When, MockResponse Response)> _handlers = new();
+    private List<(Func<string, bool> When, MockResponse Response)> _handlers = new();
     private readonly string _model;
 
     /// <summary>Bodies recebidos (inspeção de prompts/requests).</summary>
@@ -48,7 +48,7 @@ public sealed class ScriptedLlmMock : IDisposable
     public void On(Func<string, bool> when, MockResponse response) =>
         _handlers.Add((when, response));
 
-    private readonly List<(Func<string, bool> When,
+    private List<(Func<string, bool> When,
         Func<string, MockResponse> Respond)> _responders = new();
 
     /// <summary>Handler dinâmico — a resposta é construída a partir do
@@ -57,6 +57,13 @@ public sealed class ScriptedLlmMock : IDisposable
     public void OnFunc(Func<string, bool> when,
         Func<string, MockResponse> respond) =>
         _responders.Add((when, respond));
+
+    /// <summary>Limpa handlers e responders acumulados — fixtures reutilizam o mock entre testes e um responder de um teste anterior ganharia do registro do teste seguinte (first-match wins).</summary>
+    public void ResetHandlers()
+    {
+        _responders = [];
+        _handlers = [];
+    }
 
     /// <summary>Atalho: casa quando o body contém <paramref name="marker"/>.</summary>
     public void OnContains(string marker, MockResponse response) =>
