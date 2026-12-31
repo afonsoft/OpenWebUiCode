@@ -56,28 +56,62 @@ public static class AutomationEndpoints
             return "Modelo obrigatório.";
         var actionError = AutomationService.ValidateAction(kind, r.ActionJson);
         if (actionError is not null) return actionError;
-        if (r.PermissionMode is not (null or "default" or "auto" or "bypass"))
-            return "PermissionMode deve ser default, auto ou bypass.";
-        if (r.MisfirePolicy is not (null or "skip" or "run-once"))
-            return "MisfirePolicy deve ser skip ou run-once.";
-        if (r.ApprovalPreset is not null && !ApprovalPresets.Contains(r.ApprovalPreset))
-            return "ApprovalPreset deve ser allow-readonly, approve-mutations ou always-allow.";
-        if (r.TimeZoneId is not null && !IsValidTimeZone(r.TimeZoneId))
-            return "TimeZoneId deve ser um fuso IANA válido (ex.: America/Sao_Paulo).";
-        if (r.ScheduleKind == "cron")
+        if (ValidateScalars(r) is { } scalarError)
         {
-            if (string.IsNullOrWhiteSpace(r.CronExpression))
-                return "CronExpression obrigatória para ScheduleKind cron.";
-            try
-            {
-                Cronos.CronExpression.Parse(r.CronExpression);
-            }
-            catch (Cronos.CronFormatException)
-            {
-                return "CronExpression inválida (formato: min hora dia mês semana).";
-            }
+            return scalarError;
+        }
+        if (ValidateCron(r) is { } cronError)
+        {
+            return cronError;
         }
         return ValidateSchedule(r);
+    }
+
+    /// <summary>Validação dos enums escalares: permission mode, misfire
+    /// policy, approval preset e fuso IANA — vocabulário fechado ou erro
+    /// orientativo.</summary>
+    private static string? ValidateScalars(AutomationUpsertRequest r)
+    {
+        if (r.PermissionMode is not (null or "default" or "auto" or "bypass"))
+        {
+            return "PermissionMode deve ser default, auto ou bypass.";
+        }
+        if (r.MisfirePolicy is not (null or "skip" or "run-once"))
+        {
+            return "MisfirePolicy deve ser skip ou run-once.";
+        }
+        if (r.ApprovalPreset is not null && !ApprovalPresets.Contains(r.ApprovalPreset))
+        {
+            return "ApprovalPreset deve ser allow-readonly, approve-mutations ou always-allow.";
+        }
+        if (r.TimeZoneId is not null && !IsValidTimeZone(r.TimeZoneId))
+        {
+            return "TimeZoneId deve ser um fuso IANA válido (ex.: America/Sao_Paulo).";
+        }
+        return null;
+    }
+
+    /// <summary>Validação do kind cron: expressão obrigatória e parse
+    /// Cronos — formato inválido vira erro orientativo, nunca exceção.</summary>
+    private static string? ValidateCron(AutomationUpsertRequest r)
+    {
+        if (r.ScheduleKind != "cron")
+        {
+            return null;
+        }
+        if (string.IsNullOrWhiteSpace(r.CronExpression))
+        {
+            return "CronExpression obrigatória para ScheduleKind cron.";
+        }
+        try
+        {
+            Cronos.CronExpression.Parse(r.CronExpression);
+        }
+        catch (Cronos.CronFormatException)
+        {
+            return "CronExpression inválida (formato: min hora dia mês semana).";
+        }
+        return null;
     }
 
     /// <summary>Fuso IANA existe no SO (SPEC-20261115-scheduler-advanced RF-001).</summary>

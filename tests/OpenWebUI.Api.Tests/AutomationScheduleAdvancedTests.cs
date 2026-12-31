@@ -217,8 +217,15 @@ public class AutomationScheduleAdvancedTests
     [Test]
     public void Validate_Cron_Invalid_Rejected()
     {
-        Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
-            NewRequest("cron", "not-a-cron")), Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
+                NewRequest("cron", "not-a-cron")), Is.Not.Null);
+            // Branch do ValidateCron extraído: kind cron sem expressão
+            // exige o campo antes de tentar o parse.
+            Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
+                NewRequest("cron")), Does.Contain("obrigatória"));
+        }
     }
 
     [Test]
