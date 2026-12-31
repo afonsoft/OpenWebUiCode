@@ -756,6 +756,12 @@ public class AgentModeE2ETests
             {
                 Assert.That(eventos.Any(e => e.Event == "approval_asked"), Is.False,
                     "always-allow não pode pedir aprovação por override prompt");
+                // Caminho rápido do gate tardio extraído: a call executa de
+                // verdade — tool_result sem erro de permissão no runtime.
+                var resultado = eventos.FirstOrDefault(e => e.Event == "tool_result").Data;
+                Assert.That(resultado, Is.Not.Null);
+                Assert.That(resultado, Does.Not.Contain("permission_"),
+                    "execução passou sem negação de permissão");
                 Assert.That(eventos.Any(e => e.Event == "tool_result"), Is.True);
                 Assert.That(eventos.Any(e => e.Event == "status"
                     && e.Data.Contains("\"completed\"")), Is.True);

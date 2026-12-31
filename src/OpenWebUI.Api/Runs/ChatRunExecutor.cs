@@ -3629,6 +3629,80 @@ public sealed partial class ChatRunExecutor(
         return null;
     }
 
+    /// <summary>Cauda do gate de aprovação — depois das negações
+    /// duras (policy/mode/ruleset/regras/override): bypass read-only de
+    /// subagent_manage, aprovação explícita obrigatória da built-in,
+    /// always-allow, grant in-memory do chat e resolução por preset.
+    /// </summary>
+    private async Task<ToolGateDecision> LateApprovalGateAsync(
+        ChatRun run, Tool? tool, ProviderToolCall call,
+        BuiltinToolContext builtinContext, string? approvalPreset,
+        bool rulesPrompt, bool forcePrompt, CancellationToken ct)
+    {
+        // subagent_manage list/status bypassa somente a camada de aprovação,
+        // depois das negações duras de policy/mode/regras/override. Operações
+        // malformed ou mutantes seguem todo o pipeline normal.
+        if (string.Equals(call.Name, "builtin:subagent_manage", StringComparison.OrdinalIgnoreCase)
+            && SubagentManageBuiltinTool.IsReadOnlyOperation(call.ArgumentsJson))
+        {
+            return ToolGateDecision.Allow;
+        }
+
+        // Gasto cobrável/ação externa declarada pela própria built-in não pode
+        // ser autorizado por auto-pick/autonomia genérica. Regras/overrides
+        // explícitos do dono já foram avaliados acima — salvo quando a tool
+        // recusa pré-autorização durável; sem eles, a call
+        // cai no prompt com os args completos mesmo em always-allow/auto/
+        // smart/autonomous. Em allow-readonly o preset de negação abaixo
+        // continua intacto.
+        if (tool is not null
+            && approvalPreset != "allow-readonly"
+            && builtins.RequiresExplicitApproval(tool, call.ArgumentsJson))
+        {
+            return await AskToolApprovalAsync(run, call, tool, builtinContext, ct);
+        }
+
+        // always-allow é automático de verdade: as negações duras já
+        // foram avaliadas (ruleset/admin, regra deny, aprovação salva
+        // deny, override deny) — regra ask e override prompt não seguram
+        // nada neste preset.
+        if (approvalPreset == AlwaysAllowPreset)
+        {
+            return ToolGateDecision.Allow;
+        }
+
+        forcePrompt |= rulesPrompt;
+
+        // SPEC-20261123-approval-grant-memory: grant in-memory do chat
+        // (aprovação "sempre" nesta sessão) libera a call sem prompt —
+        // o evento approval_auto_granted mantém a transparência: o dono
+        // vê no stream que a execução passou por grant anterior.
+        var rememberedGrant = !forcePrompt && tool is not null
+            && ToolExecutor.IsMutable(tool)
+            && approvals.IsRemembered(run.ChatId, call.Name,
+                PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson));
+        if (tool is null || (!forcePrompt
+            && (!ToolExecutor.IsMutable(tool) || rememberedGrant)))
+        {
+            if (rememberedGrant)
+            {
+                PublishAutoGrant(run, call,
+                    PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson),
+                    "remembered");
+            }
+            return ToolGateDecision.Allow;
+        }
+
+        var preset = approvalPreset ?? "approve-mutations";
+        if (await PresetGateDecisionAsync(
+                run, tool, call, preset, forcePrompt, ct) is { } presetDecision)
+        {
+            return presetDecision;
+        }
+
+        return await AskToolApprovalAsync(run, call, tool, builtinContext, ct);
+    }
+
     private async Task<ToolGateDecision> GateToolCallAsync(
         ChatRun run, IReadOnlyList<Tool> tools, ProviderToolCall call,
         BuiltinToolContext builtinContext, CancellationToken ct,
@@ -3718,68 +3792,8 @@ public sealed partial class ChatRunExecutor(
             return overrideDecision;
         }
 
-        // subagent_manage list/status bypassa somente a camada de aprovação,
-        // depois das negações duras de policy/mode/regras/override. Operações
-        // malformed ou mutantes seguem todo o pipeline normal.
-        if (string.Equals(call.Name, "builtin:subagent_manage", StringComparison.OrdinalIgnoreCase)
-            && SubagentManageBuiltinTool.IsReadOnlyOperation(call.ArgumentsJson))
-        {
-            return ToolGateDecision.Allow;
-        }
-
-        // Gasto cobrável/ação externa declarada pela própria built-in não pode
-        // ser autorizado por auto-pick/autonomia genérica. Regras/overrides
-        // explícitos do dono já foram avaliados acima — salvo quando a tool
-        // recusa pré-autorização durável; sem eles, a call
-        // cai no prompt com os args completos mesmo em always-allow/auto/
-        // smart/autonomous. Em allow-readonly o preset de negação abaixo
-        // continua intacto.
-        if (tool is not null
-            && gateInfo?.ApprovalPreset != "allow-readonly"
-            && builtins.RequiresExplicitApproval(tool, call.ArgumentsJson))
-        {
-            return await AskToolApprovalAsync(run, call, tool, builtinContext, ct);
-        }
-
-        // always-allow é automático de verdade: as negações duras já
-        // foram avaliadas (ruleset/admin, regra deny, aprovação salva
-        // deny, override deny) — regra ask e override prompt não seguram
-        // nada neste preset.
-        if (gateInfo?.ApprovalPreset == AlwaysAllowPreset)
-        {
-            return ToolGateDecision.Allow;
-        }
-
-        forcePrompt |= rulesPrompt;
-
-        // SPEC-20261123-approval-grant-memory: grant in-memory do chat
-        // (aprovação "sempre" nesta sessão) libera a call sem prompt —
-        // o evento approval_auto_granted mantém a transparência: o dono
-        // vê no stream que a execução passou por grant anterior.
-        var rememberedGrant = !forcePrompt && tool is not null
-            && ToolExecutor.IsMutable(tool)
-            && approvals.IsRemembered(run.ChatId, call.Name,
-                PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson));
-        if (tool is null || (!forcePrompt
-            && (!ToolExecutor.IsMutable(tool) || rememberedGrant)))
-        {
-            if (rememberedGrant)
-            {
-                PublishAutoGrant(run, call,
-                    PermissionRuleset.ArgPattern(call.Name, call.ArgumentsJson),
-                    "remembered");
-            }
-            return ToolGateDecision.Allow;
-        }
-
-        var preset = gateInfo?.ApprovalPreset ?? "approve-mutations";
-        if (await PresetGateDecisionAsync(
-                run, tool, call, preset, forcePrompt, ct) is { } presetDecision)
-        {
-            return presetDecision;
-        }
-
-        return await AskToolApprovalAsync(run, call, tool, builtinContext, ct);
+        return await LateApprovalGateAsync(run, tool, call, builtinContext,
+            gateInfo?.ApprovalPreset, rulesPrompt, forcePrompt, ct);
     }
 
     /// <summary>Gates das chat-tools com decisão própria: ask_user (RF-005)
