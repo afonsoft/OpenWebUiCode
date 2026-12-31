@@ -688,6 +688,131 @@ public sealed class DevPipelineE2ETests
         }
     }
 
+    [Test]
+    public async Task ValidateSempreFalha_EsgotaFixes_PipelineFalha()
+    {
+        // Epílogo terminal do loop: validate falha mesmo após os fixes —
+        // pipeline fecha failed com o resumo da validação no erro.
+        var chat = await CriarChatComRepoAsync();
+        var repoDir = RepoDir();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Join(repoDir, "package.json"),
+                "{\"name\":\"valfail\",\"private\":true,\"scripts\":"
+                    + "{\"test\":\"node fail-always.js\"}}");
+            await File.WriteAllTextAsync(Path.Join(repoDir, "fail-always.js"),
+                "console.error('sempre falha');process.exit(1);");
+            Git(repoDir, "add -A");
+            Git(repoDir, "-c user.email=t@t -c user.name=t commit -m seed");
+
+            _mock.OnContains("fanout-alpha-valfail", _mock.Text(
+                "alpha ok <pipeline_result>{\"files\":[\"alpha.txt\"],"
+                    + "\"summary\":\"alpha feito\",\"verdict\":\"pass\"}"
+                    + "</pipeline_result>"));
+            _mock.OnContains("fanout-beta-valfail", _mock.Text(
+                "beta ok <pipeline_result>{\"files\":[\"beta.txt\"],"
+                    + "\"summary\":\"beta feito\",\"verdict\":\"pass\"}"
+                    + "</pipeline_result>"));
+            _mock.OnFunc(b => b.Contains("Corrija a causa raiz"), _ =>
+                _mock.Text("corrigi <pipeline_result>{\"files\":[\"alpha.txt\"],"
+                    + "\"summary\":\"Observação; causa; correção; verificação\","
+                    + "\"verdict\":\"pass\"}</pipeline_result>"));
+            _mock.OnContains("TESTES]", _mock.Text(
+                "testes ok <pipeline_result>{\"files\":[\"alpha-test.cs\"],"
+                    + "\"summary\":\"tests ok\",\"verdict\":\"pass\"}"
+                    + "</pipeline_result>"));
+            _mock.OnContains("PLANO]", _mock.Text(
+                "plano <pipeline_result>{\"plan\":\"dois itens\",\"items\":["
+                    + "{\"id\":\"fa\",\"title\":\"fanout-alpha-valfail\",\"files\":[\"alpha.txt\"],\"independent\":true},"
+                    + "{\"id\":\"fb\",\"title\":\"fanout-beta-valfail\",\"files\":[\"beta.txt\"],\"independent\":true}],"
+                    + "\"summary\":\"plano ok\"}</pipeline_result>"));
+
+            var pai = await EnfileirarPaiAsync(chat.Id);
+            using var scope = _factory.Services.CreateScope();
+            var svc = scope.ServiceProvider.GetRequiredService<DevPipelineService>();
+            var state = await svc.StartAsync(
+                new BuiltinToolContext(
+                    _userId, chat.Id, pai.Id, "/tmp/workdir", "/tmp/uploads", "fake:1"),
+                "tarefa validacao sempre falha", null, push: false, maxFixAttempts: 1,
+                ct: CancellationToken.None, enablePlan: true, enableFanout: true,
+                steps: null);
+
+            var final = await DirigirAsync(state.Id, segundos: 180);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(final.Status, Is.EqualTo("failed"));
+                Assert.That(final.Error, Does.Contain("validação falhou após"),
+                    final.Error);
+                Assert.That(final.FixAttempts, Is.EqualTo(1));
+                Assert.That(final.Runs.Keys, Does.Contain("fix1"));
+            }
+        }
+        finally
+        {
+            foreach (var f in new[] { "package.json", "fail-always.js" })
+            {
+                var fp = Path.Join(repoDir, f);
+                if (File.Exists(fp))
+                {
+                    File.Delete(fp);
+                }
+            }
+            Git(repoDir, "add -A");
+            Git(repoDir, "-c user.email=t@t -c user.name=t "
+                + "commit --allow-empty -m cleanup");
+        }
+    }
+
+    [Test]
+    public async Task VerifyComIssues_SemFixesRestantes_PipelineFalha()
+    {
+        // Epílogo terminal do verify: issues reportadas sem budget de
+        // correção — pipeline fecha failed com os issues no erro.
+        var chat = await CriarChatComRepoAsync();
+        _mock.OnContains("fanout-alpha-verissue", _mock.Text(
+            "alpha ok <pipeline_result>{\"files\":[\"alpha.txt\"],"
+                + "\"summary\":\"alpha feito\",\"verdict\":\"pass\"}"
+                + "</pipeline_result>"));
+        _mock.OnContains("fanout-beta-verissue", _mock.Text(
+            "beta ok <pipeline_result>{\"files\":[\"beta.txt\"],"
+                + "\"summary\":\"beta feito\",\"verdict\":\"pass\"}"
+                + "</pipeline_result>"));
+        _mock.OnContains("TESTES]", _mock.Text(
+            "testes ok <pipeline_result>{\"files\":[\"alpha-test.cs\"],"
+                + "\"summary\":\"tests ok\",\"verdict\":\"pass\"}"
+                + "</pipeline_result>"));
+        _mock.OnContains("PLANO]", _mock.Text(
+            "plano <pipeline_result>{\"plan\":\"dois itens\",\"items\":["
+                + "{\"id\":\"fa\",\"title\":\"fanout-alpha-verissue\",\"files\":[\"alpha.txt\"],\"independent\":true},"
+                + "{\"id\":\"fb\",\"title\":\"fanout-beta-verissue\",\"files\":[\"beta.txt\"],\"independent\":true}],"
+                + "\"summary\":\"plano ok\"}</pipeline_result>"));
+        _mock.OnFunc(b => b.Contains("VERIFICA"), _ =>
+            _mock.Text("verifiquei <pipeline_result>{\"verdict\":\"issues\","
+                + "\"issues\":[\"falta tratar erro\"],\"summary\":\"achou issue\"}"
+                + "</pipeline_result>"));
+
+        var pai = await EnfileirarPaiAsync(chat.Id);
+        using var scope = _factory.Services.CreateScope();
+        var svc = scope.ServiceProvider.GetRequiredService<DevPipelineService>();
+        var state = await svc.StartAsync(
+            new BuiltinToolContext(
+                _userId, chat.Id, pai.Id, "/tmp/workdir", "/tmp/uploads", "fake:1"),
+            "tarefa verify issues cobertura", null, push: false, maxFixAttempts: 0,
+            ct: CancellationToken.None, enablePlan: true, enableFanout: true,
+            steps: null);
+
+        var final = await DirigirAsync(state.Id, segundos: 180);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(final.Status, Is.EqualTo("failed"));
+            Assert.That(final.Error,
+                Does.Contain("verificação read-only apontou issues"), final.Error);
+            Assert.That(final.PhaseResults["verify"].Verdict, Is.EqualTo("issues"));
+        }
+    }
+
     /// <summary>Chat build com binding de repo GIT REAL em
     /// <c>data/workspaces/{user}/repos/a__b</c> — habilita worktrees por
     /// chat irmão (fan-out/parallel).</summary>
