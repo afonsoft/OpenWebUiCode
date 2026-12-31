@@ -36,22 +36,22 @@ public class DebugSessionBuiltinToolTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(DebugSessionService.ResolveRequestKind(
-                new Dictionary<string, System.Text.Json.JsonElement>
+                new Dictionary<string, JsonElement>
                 {
-                    ["request"] = System.Text.Json.JsonDocument.Parse("\"attach\"").RootElement.Clone(),
+                    ["request"] = JsonDocument.Parse("\"attach\"").RootElement.Clone(),
                 }), Is.EqualTo("attach"));
             Assert.That(DebugSessionService.ResolveRequestKind(
-                new Dictionary<string, System.Text.Json.JsonElement>
+                new Dictionary<string, JsonElement>
                 {
-                    ["program"] = System.Text.Json.JsonDocument.Parse("\"app\"").RootElement.Clone(),
+                    ["program"] = JsonDocument.Parse("\"app\"").RootElement.Clone(),
                 }), Is.EqualTo("launch"));
             Assert.That(DebugSessionService.ResolveRequestKind(
                 []), Is.EqualTo("attach"));
             Assert.Throws<InvalidOperationException>(() =>
                 DebugSessionService.ResolveRequestKind(
-                    new Dictionary<string, System.Text.Json.JsonElement>
+                    new Dictionary<string, JsonElement>
                     {
-                        ["request"] = System.Text.Json.JsonDocument.Parse("\"bogus\"").RootElement.Clone(),
+                        ["request"] = JsonDocument.Parse("\"bogus\"").RootElement.Clone(),
                     }));
         }
     }
