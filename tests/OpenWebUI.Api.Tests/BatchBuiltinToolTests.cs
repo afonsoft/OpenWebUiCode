@@ -188,6 +188,24 @@ public sealed class BatchBuiltinToolTests
         }
     }
 
+    /// <summary>Branch do ParseScalarOptions extraído: max_parallel
+    /// inteiro válido é clampado na faixa 1..8 em vez de rejeitado.</summary>
+    [Test]
+    public void Batch_MaxParallelForaDaFaixa_EClampado()
+    {
+        var alto = Args($$"""{"task":"big task","items":{{ItemsJson()}},"max_parallel":99}""");
+        var baixo = Args($$"""{"task":"big task","items":{{ItemsJson()}},"max_parallel":0}""");
+
+        Assert.That(BatchBuiltinTool.ValidateAndBuild(alto, out var inputAlto, out _),
+            Is.Null);
+        Assert.That(BatchBuiltinTool.ValidateAndBuild(baixo, out var inputBaixo, out _),
+            Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(inputAlto!.MaxParallel, Is.EqualTo(8));
+            Assert.That(inputBaixo!.MaxParallel, Is.EqualTo(1));
+        }
+    }
     [Test]
     public void Batch_ItemInvalido_RejeitaInstructionsEFilesForaDoContrato()
     {
