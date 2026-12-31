@@ -1294,6 +1294,12 @@ public class AgentLoopAutoChainTests
             Assert.That(result.GetProperty("reason").GetString(),
                 Is.EqualTo("deferred_tool_schema_loaded"));
             Assert.That(events[0].PayloadJson, Does.Not.Contain("\"arguments\""));
+            // A reemissão passa pelo gate de segurança estrutural e executa
+            // de fato: o segundo evento é o resultado real da file_list.
+            using var secondDoc = JsonDocument.Parse(events[1].PayloadJson);
+            Assert.That(secondDoc.RootElement.GetProperty("output").GetString(),
+                Does.Not.Contain("foi carregada"),
+                "segundo evento é a execução reemitida, não outro schema-load");
         }
     }
 
