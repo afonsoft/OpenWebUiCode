@@ -219,11 +219,11 @@ public class AutomationScheduleAdvancedTests
     {
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
+            Assert.That(Endpoints.AutomationEndpoints.Validate(
                 NewRequest("cron", "not-a-cron")), Is.Not.Null);
             // Branch do ValidateCron extraído: kind cron sem expressão
             // exige o campo antes de tentar o parse.
-            Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
+            Assert.That(Endpoints.AutomationEndpoints.Validate(
                 NewRequest("cron")), Does.Contain("obrigatória"));
         }
     }
@@ -231,21 +231,21 @@ public class AutomationScheduleAdvancedTests
     [Test]
     public void Validate_Cron_Valid_Accepted()
     {
-        Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
+        Assert.That(Endpoints.AutomationEndpoints.Validate(
             NewRequest("cron", "*/15 * * * *")), Is.Null);
     }
 
     [Test]
     public void Validate_BadTimeZone_Rejected()
     {
-        Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
+        Assert.That(Endpoints.AutomationEndpoints.Validate(
             NewRequest("daily", tz: "Planeta/Mars")), Is.Not.Null);
     }
 
     [Test]
     public void Validate_BadApprovalPreset_Rejected()
     {
-        Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
+        Assert.That(Endpoints.AutomationEndpoints.Validate(
             NewRequest("cron", "*/15 * * * *", preset: "superuser")), Is.Not.Null);
     }
 
