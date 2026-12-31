@@ -60,7 +60,7 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
     /// na façade restrita e passa pelo classifier de risco; ausente cai
     /// na suíte auto-detectada do workspace — sem stack reconhecido é
     /// erro orientativo. Devolve o erro pronto ou o comando resolvido.</summary>
-    private static (string? Command, bool Detected, BuiltinToolResult? Error)
+    private static (string? Command, BuiltinToolResult? Error)
         ResolveCommand(
             JsonElement args, BuiltinToolContext context, bool allowCustomCommand)
     {
@@ -70,7 +70,7 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
                 : null;
         if (command is not null && !allowCustomCommand)
         {
-            return (null, false, new BuiltinToolResult(
+            return (null, new BuiltinToolResult(
                 "delivery_validate não aceita comando customizado — use apenas "
                     + "a suíte auto-detectada do workspace.",
                 new { validated = false, refused = true },
@@ -85,7 +85,7 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
             var suffix = allowCustomCommand
                 ? "Passe o comando de validação explicitamente em 'command'."
                 : "Não há suíte auto-detectada disponível para validar.";
-            return (null, detected, new BuiltinToolResult(
+            return (null, new BuiltinToolResult(
                 "Nenhum stack reconhecido no workdir (sem *.sln*/*.csproj, "
                     + "package.json, pytest/pyproject, go.mod ou Cargo.toml). "
                     + suffix,
@@ -100,14 +100,14 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
                 command, context.WorkspacePath);
             if (!assessment.Allowed)
             {
-                return (null, false, new BuiltinToolResult(
+                return (null, new BuiltinToolResult(
                     $"Comando negado: {assessment.Reason}",
                     new { validated = false, refused = true },
                     Refused: true, RefuseReason: assessment.Reason,
                     ErrorCode: "shell_command_denied"));
             }
         }
-        return (command, detected, null);
+        return (command, null);
     }
 
     /// <summary>
@@ -120,7 +120,7 @@ public sealed class AgentValidateBuiltinTool : IBuiltinChatTool
         JsonElement args, BuiltinToolContext context, CancellationToken ct,
         bool allowCustomCommand)
     {
-        var (command, _, resolutionError) =
+        var (command, resolutionError) =
             ResolveCommand(args, context, allowCustomCommand);
         if (resolutionError is not null)
         {
