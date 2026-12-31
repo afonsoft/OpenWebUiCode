@@ -1567,7 +1567,35 @@ public sealed class DevPipelineService(
     /// considerada travada → substituída com prompt de retomada, até
     /// <see cref="State.MaxStallRetries"/> vezes; "timeout"/"stalled" nas
     /// bordas.</summary>
-    private async Task<(string Status, string? Error)> WaitRunAsync(
+    /// <summary>Substitui a run travada consumindo o budget de stall da
+    /// key — devolve o novo runId, ou null quando os retries esgotaram
+    /// (caller reporta stalled).</summary>
+    internal async Task<string?> ReplaceOrExhaustStallAsync(
+        State state, string phase, string runId, string prompt,
+        string key, CancellationToken ct, string? chatId)
+    {
+        if (!TryConsumeStallBudget(state, key))
+        {
+            return null;
+        }
+        return await ReplaceStalledRunAsync(state, phase, runId, prompt, ct, key, state.StallRetriesByKey[key], chatId);
+    }
+
+    /// <summary>Consome um retry de stall da key: false quando o budget
+    /// da key esgotou (caller reporta stalled sem substituir).</summary>
+    internal static bool TryConsumeStallBudget(State state, string key)
+    {
+        var used = state.StallRetriesByKey.GetValueOrDefault(key);
+        if (used >= state.MaxStallRetries)
+        {
+            return false;
+        }
+        state.StallRetriesByKey[key] = used + 1;
+        state.StallRetries++;
+        return true;
+    }
+
+    internal async Task<(string Status, string? Error)> WaitRunAsync(
         string runId, State state, string phase, string prompt,
         CancellationToken ct, string? runKey = null, string? chatId = null)
     {
@@ -1617,17 +1645,15 @@ public sealed class DevPipelineService(
             // Retry por runKey (SPEC-20261123): worker travado do fan-out
             // não consome o budget das irmãs.
             var key = runKey ?? phase;
-            var used = state.StallRetriesByKey.GetValueOrDefault(key);
-            if (used >= state.MaxStallRetries)
+            var replacement = await ReplaceOrExhaustStallAsync(
+                state, phase, runId, prompt, key, ct, chatId);
+            if (replacement is null)
             {
                 return ("stalled",
                     $"run {runId} sem heartbeat há >{stallSec}s e sem "
                         + "retries restantes");
             }
-            state.StallRetriesByKey[key] = used + 1;
-            state.StallRetries++;
-            runId = await ReplaceStalledRunAsync(
-                state, phase, runId, prompt, ct, key, used + 1, chatId);
+            runId = replacement;
             streamClosed = WaitStreamClosedAsync(
                 broadcaster, runId, wake.Token, logger);
             stallTicks = 0;

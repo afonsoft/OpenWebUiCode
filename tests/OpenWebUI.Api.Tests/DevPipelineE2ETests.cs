@@ -561,6 +561,103 @@ public sealed class DevPipelineE2ETests
         }
     }
 
+    [Test]
+    public async Task ReplaceOrExhaustStall_BudgetEsgotado_DevolveNullSemSubstituir()
+    {
+        // Branch de esgotamento do stall-retry extraído: com budget zerado
+        // a troca nem tenta — devolve null sem tocar scopes/dispatcher.
+        using var scope = _factory.Services.CreateScope();
+        var svc = scope.ServiceProvider.GetRequiredService<DevPipelineService>();
+        var state = new DevPipelineService.State
+        {
+            Id = "dp-stall", UserId = _userId, ParentChatId = "c1",
+            ParentRunId = "r1", Task = "t", EnablePlan = false,
+            EnableFanout = false, MaxFanout = 1, CreatedAt = 1, UpdatedAt = 1,
+        } with { MaxStallRetries = 0 };
+
+        var replaced = await svc.ReplaceOrExhaustStallAsync(
+            state, "implement", "run-inexistente", "prompt",
+            "implement:api", CancellationToken.None, null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(replaced, Is.Null);
+            Assert.That(state.StallRetries, Is.EqualTo(0),
+                "budget esgotado não incrementa contadores");
+        }
+    }
+
+    [Test]
+    public async Task ReplaceOrExhaustStall_ComBudget_SubstituiERegistraStallKey()
+    {
+        // Branch de substituição do stall-retry: com budget disponível a
+        // run travada é substituída — novo runId registrado sob a chave
+        // -stallN e budget da key consumido (SPEC-20261123).
+        var chat = await CriarChatBuildAsync();
+        using var scope = _factory.Services.CreateScope();
+        var svc = scope.ServiceProvider.GetRequiredService<DevPipelineService>();
+        var state = new DevPipelineService.State
+        {
+            Id = "dp-stall2", UserId = _userId, ParentChatId = chat.Id,
+            ParentRunId = "r1", Task = "t", EnablePlan = false,
+            EnableFanout = false, MaxFanout = 1, CreatedAt = 1, UpdatedAt = 1,
+            ChildChatId = chat.Id,
+        } with { MaxStallRetries = 1 };
+
+        var newRunId = await svc.ReplaceOrExhaustStallAsync(
+            state, "implement", "run-inexistente", "prompt base",
+            "implement:api", CancellationToken.None, chat.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(newRunId, Is.Not.Null.And.Not.EqualTo("run-inexistente"));
+            Assert.That(state.Runs.Keys, Does.Contain("implement:api-stall1"));
+            Assert.That(state.Runs["implement:api-stall1"], Is.EqualTo(newRunId));
+            Assert.That(state.StallRetriesByKey["implement:api"], Is.EqualTo(1));
+            Assert.That(state.StallRetries, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task WaitRun_SemHeartbeat_SubstituiPelaStallKeyEConclui()
+    {
+        // Branch de detecção de stall end-to-end: run Running com heartbeat
+        // velho é detectada após 2 polls, substituída consumindo o budget da
+        // key e a espera segue na substituta até concluir.
+        var chat = await CriarChatBuildAsync();
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var svc = scope.ServiceProvider.GetRequiredService<DevPipelineService>();
+        var old = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 1000;
+        var stalledRun = new ChatRun
+        {
+            ChatId = chat.Id, UserId = _userId, Model = "fake:1",
+            Status = ChatRunStatus.Running, RequestJson = "{}",
+            CreatedAt = old, StartedAt = old, HeartbeatAt = old,
+        };
+        db.ChatRuns.Add(stalledRun);
+        await db.SaveChangesAsync();
+        var state = new DevPipelineService.State
+        {
+            Id = "dp-waitstall", UserId = _userId, ParentChatId = chat.Id,
+            ParentRunId = "r1", Task = "t", EnablePlan = false,
+            EnableFanout = false, MaxFanout = 1, CreatedAt = 1, UpdatedAt = 1,
+            ChildChatId = chat.Id,
+        } with { MaxStallRetries = 1 };
+
+        var (status, error) = await svc.WaitRunAsync(
+            stalledRun.Id, state, "implement", "prompt fase",
+            CancellationToken.None, "implement:api", chat.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(status, Is.EqualTo(ChatRunStatus.Completed),
+                $"error={error}");
+            Assert.That(state.StallRetries, Is.EqualTo(1));
+            Assert.That(state.Runs.Keys, Does.Contain("implement:api-stall1"));
+        }
+    }
+
     /// <summary>Chat build com binding de repo GIT REAL em
     /// <c>data/workspaces/{user}/repos/a__b</c> — habilita worktrees por
     /// chat irmão (fan-out/parallel).</summary>
