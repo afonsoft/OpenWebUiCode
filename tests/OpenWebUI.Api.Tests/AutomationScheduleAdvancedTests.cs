@@ -209,37 +209,66 @@ public class AutomationScheduleAdvancedTests
     // ---------- RF-002: validação no endpoint ----------
 
     private static AutomationUpsertRequest NewRequest(string kind, string? cron = null,
-        string? tz = null, string? preset = null) =>
+        string? tz = null, string? preset = null,
+        string? permissionMode = null, string? misfirePolicy = null) =>
         new("auto", "prompt", "fake:1", kind, 60, "09:00", 1, true,
             ActionKind: "run", CronExpression: cron, TimeZoneId: tz,
-            ApprovalPreset: preset);
+            ApprovalPreset: preset, PermissionMode: permissionMode,
+            MisfirePolicy: misfirePolicy);
 
     [Test]
     public void Validate_Cron_Invalid_Rejected()
     {
-        Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
-            NewRequest("cron", "not-a-cron")), Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Endpoints.AutomationEndpoints.Validate(
+                NewRequest("cron", "not-a-cron")), Is.Not.Null);
+            // Branch do ValidateCron extraído: kind cron sem expressão
+            // exige o campo antes de tentar o parse.
+            Assert.That(Endpoints.AutomationEndpoints.Validate(
+                NewRequest("cron")), Does.Contain("obrigatória"));
+        }
     }
 
     [Test]
     public void Validate_Cron_Valid_Accepted()
     {
-        Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
+        Assert.That(Endpoints.AutomationEndpoints.Validate(
             NewRequest("cron", "*/15 * * * *")), Is.Null);
     }
 
     [Test]
     public void Validate_BadTimeZone_Rejected()
     {
-        Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
+        Assert.That(Endpoints.AutomationEndpoints.Validate(
             NewRequest("daily", tz: "Planeta/Mars")), Is.Not.Null);
     }
 
     [Test]
     public void Validate_BadApprovalPreset_Rejected()
     {
-        Assert.That(OpenWebUI.Api.Endpoints.AutomationEndpoints.Validate(
+        Assert.That(Endpoints.AutomationEndpoints.Validate(
             NewRequest("cron", "*/15 * * * *", preset: "superuser")), Is.Not.Null);
+    }
+
+    [Test]
+    public void Validate_BadScalarEnums_Rejected()
+    {
+        // Branches do ValidateScalars extraído: PermissionMode e
+        // MisfirePolicy fora dos conjuntos válidos são rejeitados; os
+        // valores válidos passam.
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Endpoints.AutomationEndpoints.Validate(
+                NewRequest("cron", "*/15 * * * *", permissionMode: "godmode")),
+                Does.Contain("PermissionMode"));
+            Assert.That(Endpoints.AutomationEndpoints.Validate(
+                NewRequest("cron", "*/15 * * * *", misfirePolicy: "always")),
+                Does.Contain("MisfirePolicy"));
+            Assert.That(Endpoints.AutomationEndpoints.Validate(
+                NewRequest("cron", "*/15 * * * *", permissionMode: "bypass",
+                    misfirePolicy: "run-once")), Is.Null);
+        }
     }
 
     [Test]
