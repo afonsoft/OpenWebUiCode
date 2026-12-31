@@ -1570,7 +1570,7 @@ public sealed class DevPipelineService(
     /// <summary>Substitui a run travada consumindo o budget de stall da
     /// key — devolve o novo runId, ou null quando os retries esgotaram
     /// (caller reporta stalled).</summary>
-    private async Task<string?> ReplaceOrExhaustStallAsync(
+    internal async Task<string?> ReplaceOrExhaustStallAsync(
         State state, string phase, string runId, string prompt,
         string key, CancellationToken ct, string? chatId)
     {
@@ -1578,9 +1578,7 @@ public sealed class DevPipelineService(
         {
             return null;
         }
-        return await ReplaceStalledRunAsync(
-            state, phase, runId, prompt, ct, key,
-            state.StallRetriesByKey[key], chatId);
+        return await ReplaceStalledRunAsync(state, phase, runId, prompt, ct, key, state.StallRetriesByKey[key], chatId);
     }
 
     /// <summary>Consome um retry de stall da key: false quando o budget

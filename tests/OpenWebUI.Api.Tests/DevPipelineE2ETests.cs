@@ -561,6 +561,32 @@ public sealed class DevPipelineE2ETests
         }
     }
 
+    [Test]
+    public async Task ReplaceOrExhaustStall_BudgetEsgotado_DevolveNullSemSubstituir()
+    {
+        // Branch de esgotamento do stall-retry extraído: com budget zerado
+        // a troca nem tenta — devolve null sem tocar scopes/dispatcher.
+        using var scope = _factory.Services.CreateScope();
+        var svc = scope.ServiceProvider.GetRequiredService<DevPipelineService>();
+        var state = new DevPipelineService.State
+        {
+            Id = "dp-stall", UserId = _userId, ParentChatId = "c1",
+            ParentRunId = "r1", Task = "t", EnablePlan = false,
+            EnableFanout = false, MaxFanout = 1, CreatedAt = 1, UpdatedAt = 1,
+        } with { MaxStallRetries = 0 };
+
+        var replaced = await svc.ReplaceOrExhaustStallAsync(
+            state, "implement", "run-inexistente", "prompt",
+            "implement:api", CancellationToken.None, null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(replaced, Is.Null);
+            Assert.That(state.StallRetries, Is.EqualTo(0),
+                "budget esgotado não incrementa contadores");
+        }
+    }
+
     /// <summary>Chat build com binding de repo GIT REAL em
     /// <c>data/workspaces/{user}/repos/a__b</c> — habilita worktrees por
     /// chat irmão (fan-out/parallel).</summary>
