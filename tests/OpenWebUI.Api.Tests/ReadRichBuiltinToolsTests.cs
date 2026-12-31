@@ -52,7 +52,7 @@ public sealed class ReadRichBuiltinToolsTests
     {
         await MakeZipAsync("pack.zip");
         var r = await new ReadArchiveBuiltinTool().ExecuteAsync(
-            Args("""{"path":"pack.zip"}"""), _ctx, default);
+            Args("""{"path":"pack.zip"}"""), _ctx, CancellationToken.None);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("2 entradas"));
@@ -65,15 +65,44 @@ public sealed class ReadRichBuiltinToolsTests
     {
         await MakeZipAsync("pack.zip");
         var r = await new ReadArchiveBuiltinTool().ExecuteAsync(
-            Args("""{"path":"pack.zip","member":"docs/readme.md"}"""), _ctx, default);
+            Args("""{"path":"pack.zip","member":"docs/readme.md"}"""), _ctx, CancellationToken.None);
         Assert.That(r.Text, Does.Contain("conteúdo do membro"));
+    }
+
+    /// <summary>Branches do ReadMemberAsync extraído: membro ausente é
+    /// erro orientativo e conteúdo com NUL é recusado como binário.</summary>
+    [Test]
+    public async Task ReadArchive_MembroAusenteOuBinario_ErroOrientativo()
+    {
+        await MakeZipAsync("pack.zip");
+        var ausente = await new ReadArchiveBuiltinTool().ExecuteAsync(
+            Args("""{"path":"pack.zip","member":"nope.txt"}"""), _ctx, CancellationToken.None);
+
+        var full = Path.Join(_workspace, "bin.zip");
+        await using (var fs = File.Create(full))
+        using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+        {
+            var e = zip.CreateEntry("raw.bin");
+            await using (var w = new BinaryWriter(e.Open()))
+            {
+                w.Write("A\0B"u8.ToArray());
+            }
+        }
+        var binario = await new ReadArchiveBuiltinTool().ExecuteAsync(
+            Args("""{"path":"bin.zip","member":"raw.bin"}"""), _ctx, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ausente.Text, Does.Contain("não existe"));
+            Assert.That(binario.Text, Does.Contain("binário"));
+        }
     }
 
     [Test]
     public async Task ReadArchive_ForaDoSandbox_Recusa()
     {
         var r = await new ReadArchiveBuiltinTool().ExecuteAsync(
-            Args("""{"path":"../etc.zip"}"""), _ctx, default);
+            Args("""{"path":"../etc.zip"}"""), _ctx, CancellationToken.None);
         Assert.That(r.Text, Does.StartWith("Erro"));
     }
 
@@ -97,7 +126,7 @@ public sealed class ReadRichBuiltinToolsTests
     {
         await MakeDbAsync("d.db");
         var r = await new ReadSqliteBuiltinTool().ExecuteAsync(
-            Args("""{"path":"d.db"}"""), _ctx, default);
+            Args("""{"path":"d.db"}"""), _ctx, CancellationToken.None);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(r.Text, Does.Contain("t1"));
@@ -111,7 +140,7 @@ public sealed class ReadRichBuiltinToolsTests
         await MakeDbAsync("d.db");
         var r = await new ReadSqliteBuiltinTool().ExecuteAsync(
             Args("""{"path":"d.db","query":"SELECT id, name FROM t1 ORDER BY id"}"""),
-            _ctx, default);
+            _ctx, CancellationToken.None);
         var meta = JsonSerializer.SerializeToElement(r.Result);
         using (Assert.EnterMultipleScope())
         {
@@ -128,7 +157,7 @@ public sealed class ReadRichBuiltinToolsTests
     {
         await MakeDbAsync("d.db");
         var r = await new ReadSqliteBuiltinTool().ExecuteAsync(
-            Args("""{"path":"d.db","query":"DELETE FROM t1"}"""), _ctx, default);
+            Args("""{"path":"d.db","query":"DELETE FROM t1"}"""), _ctx, CancellationToken.None);
         Assert.That(r.Text, Does.Contain("apenas SELECT"));
     }
 }
