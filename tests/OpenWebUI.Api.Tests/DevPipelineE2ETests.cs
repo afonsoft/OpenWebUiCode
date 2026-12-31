@@ -618,6 +618,46 @@ public sealed class DevPipelineE2ETests
         }
     }
 
+    [Test]
+    public async Task WaitRun_SemHeartbeat_SubstituiPelaStallKeyEConclui()
+    {
+        // Branch de detecção de stall end-to-end: run Running com heartbeat
+        // velho é detectada após 2 polls, substituída consumindo o budget da
+        // key e a espera segue na substituta até concluir.
+        var chat = await CriarChatBuildAsync();
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var svc = scope.ServiceProvider.GetRequiredService<DevPipelineService>();
+        var old = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 1000;
+        var stalledRun = new ChatRun
+        {
+            ChatId = chat.Id, UserId = _userId, Model = "fake:1",
+            Status = ChatRunStatus.Running, RequestJson = "{}",
+            CreatedAt = old, StartedAt = old, HeartbeatAt = old,
+        };
+        db.ChatRuns.Add(stalledRun);
+        await db.SaveChangesAsync();
+        var state = new DevPipelineService.State
+        {
+            Id = "dp-waitstall", UserId = _userId, ParentChatId = chat.Id,
+            ParentRunId = "r1", Task = "t", EnablePlan = false,
+            EnableFanout = false, MaxFanout = 1, CreatedAt = 1, UpdatedAt = 1,
+            ChildChatId = chat.Id,
+        } with { MaxStallRetries = 1 };
+
+        var (status, error) = await svc.WaitRunAsync(
+            stalledRun.Id, state, "implement", "prompt fase",
+            CancellationToken.None, "implement:api", chat.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(status, Is.EqualTo(ChatRunStatus.Completed),
+                $"error={error}");
+            Assert.That(state.StallRetries, Is.EqualTo(1));
+            Assert.That(state.Runs.Keys, Does.Contain("implement:api-stall1"));
+        }
+    }
+
     /// <summary>Chat build com binding de repo GIT REAL em
     /// <c>data/workspaces/{user}/repos/a__b</c> — habilita worktrees por
     /// chat irmão (fan-out/parallel).</summary>

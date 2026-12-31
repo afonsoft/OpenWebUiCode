@@ -1595,7 +1595,7 @@ public sealed class DevPipelineService(
         return true;
     }
 
-    private async Task<(string Status, string? Error)> WaitRunAsync(
+    internal async Task<(string Status, string? Error)> WaitRunAsync(
         string runId, State state, string phase, string prompt,
         CancellationToken ct, string? runKey = null, string? chatId = null)
     {
