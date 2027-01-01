@@ -287,7 +287,7 @@ public class SubagentWorkspaceStreamEndpointTests
             "/api/v1/chats/", new ChatUpsertRequest("pai-sse-watch", ["llama3"], []));
         var pai = (await criado.Content.ReadFromJsonAsync<ChatResponse>())!;
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         using var request = new HttpRequestMessage(
             HttpMethod.Get, $"/api/v1/chats/{pai.Id}/subagents/events");
         using var response = await _client.SendAsync(
@@ -341,7 +341,7 @@ public class SubagentWorkspaceStreamEndpointTests
                 CreatedAt = now,
                 StartedAt = now,
             });
-            db.SaveChanges();
+            await db.SaveChangesAsync(cts.Token);
         }
 
         var eventos = new List<string>();

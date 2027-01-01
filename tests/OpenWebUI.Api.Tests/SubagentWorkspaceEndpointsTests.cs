@@ -362,7 +362,7 @@ public class SubagentWorkspaceEndpointsTests
             Assert.That(item.Artifacts, Has.Count.EqualTo(5));
             // Ordenados por UpdatedAt desc — mais recentes primeiro.
             Assert.That(item.Artifacts.Select(a => a.Title),
-                Is.EqualTo((string[])["artifact-6", "artifact-5", "artifact-4", "artifact-3", "artifact-2"]));
+                Is.EqualTo(new[] { "artifact-6", "artifact-5", "artifact-4", "artifact-3", "artifact-2" }));
             // Todos finalizados sem erro → completed (INV-002).
             Assert.That(snapshot.AggregateStatus, Is.EqualTo(SubagentAggregateStatus.Completed));
         }
