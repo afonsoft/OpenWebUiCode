@@ -10,7 +10,7 @@
 | Repository | `OpenWebUiCode` |
 | Branch | `feature/devin-20261228-subagent-execution-screen` |
 | Ticket | `será criado após aprovação via create-issues` |
-| Status | `Draft` |
+| Status | `Approved` |
 
 ## 1. User Story
 
@@ -35,7 +35,7 @@ A análise do repositório mostra que parte da fundação já existe, mas a expe
 
 - A referência do Devin Cloud será **adaptada** ao modelo real deste repositório (`Chat`, `ChatRun`, `delegate_task`), não copiada literalmente.
 - A máquina de estados terá **10 estados canônicos**, incluindo `paused` e `interrupted` além dos 8 estados da referência.
-- O escopo será implementado **completo em uma única entrega**, incluindo layout paralelo, interações, retry, artifacts e síntese final.
+- O escopo será implementado completo, incluindo layout paralelo, interações, retry, artifacts e síntese final. **Ajuste aprovado em 2027-01-01:** a entrega é fatiada em múltiplos PRs pequenos (projeção/contratos → snapshot → stream → retry/síntese → cliente), conforme a preferência operacional do repositório — a redação anterior de "uma única entrega" referia-se ao escopo total da feature, não a um único PR/branch.
 - Enviar instrução, pausar, retomar, parar/cancelar e reexecutar são obrigatórios.
 - A síntese final será gerada por **chamada LLM adicional**, com fallback determinístico quando a geração falhar.
 - O workspace paralelo abre **automaticamente** quando há sub-agente ativo/recente, com controle do usuário e preferência persistida.
