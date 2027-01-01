@@ -1160,7 +1160,10 @@ public static partial class ChatPipeline
                     u.Step, u.PromptTokens, u.CompletionTokens,
                     u.ReasoningTokens)).ToList(),
                 state.EmptyRounds, state.LengthContinuations,
-                state.ContinuedAnswer.ToString(), state.PendingTodos), ct);
+                state.ContinuedAnswer.ToString(), state.PendingTodos,
+                // RF-006: leaf efetivo no momento do snapshot — o request
+                // mutável já carrega o resultado da seam de routing.
+                ActiveLeaf: state.Request.Model), ct);
         }
     }
 

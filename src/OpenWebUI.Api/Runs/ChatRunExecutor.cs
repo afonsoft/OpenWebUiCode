@@ -274,6 +274,27 @@ public sealed partial class ChatRunExecutor(
             ? null
             : await AdaptivePoolState.LoadAsync(config, run.ChatId, ct);
         var startPos = 0;
+        if (fusionChain is not null)
+        {
+            // RF-006/G4: retomada ancora no leaf ativo persistido — nunca
+            // reverte silenciosamente para o primeiro candidato depois de
+            // um dynamic switch nem depois de avanço de fallback técnico.
+            var routingJson = await config.GetAsync<string?>(
+                $"r:{run.Id}:routing.active", null, ct);
+            if (routingJson is not null
+                && FusionRoutingStateStore.TryDeserialize(routingJson, out var resumedRouting)
+                && resumedRouting is not null)
+            {
+                for (var i = 0; i < fusionChain.Count; i++)
+                {
+                    if (string.Equals(fusionChain[i], resumedRouting.ActiveLeaf, StringComparison.Ordinal))
+                    {
+                        startPos = i;
+                        break;
+                    }
+                }
+            }
+        }
         if (adaptiveState is not null && adaptivePool is not null)
         {
             startPos = adaptiveState.StartIndex(adaptivePool.Count);
@@ -411,6 +432,10 @@ public sealed partial class ChatRunExecutor(
             await plan.AdaptiveState.RecordFailureAsync(
                 config, run.ChatId, chainPos, CancellationToken.None);
         }
+        // RF-005/G4: o leaf que falhou é o ativo no momento da chamada —
+        // capturado ANTES do espelho ser atualizado para o leaf novo,
+        // senão a falha seria atribuída ao candidato seguinte.
+        var failedLeafCapture = state.ActiveLeaf ?? plan.ModelChain![chainPos];
         var next = request;
         var len = injectedContentLen;
         if (state.Content.Length > injectedContentLen)
@@ -445,7 +470,7 @@ public sealed partial class ChatRunExecutor(
                 && routingState is not null
                 && FusionModelRef.TryParseChain(run.Model, out var refLeaders, out var refSidekicks))
             {
-                var failedLeaf = plan.ModelChain![chainPos];
+                var failedLeaf = failedLeafCapture;
                 var nextLeaf = plan.ModelChain[nextPos];
                 var leaders = refLeaders;
                 var role = leaders.Contains(nextLeaf, StringComparer.Ordinal)
@@ -1574,7 +1599,7 @@ public sealed partial class ChatRunExecutor(
                 resumePlan.StepUsages, resumePlan.EmptyRounds,
                 resumePlan.LengthContinuations,
                 resumePlan.ContinuedAnswer, resumePlan.PendingTodos,
-                resumePlan.PendingToolCalls);
+                resumePlan.PendingToolCalls, resumePlan.ActiveLeaf);
             await BumpResumeMetaAsync(run, resumePlan.LastSeq, ct);
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
                 new
@@ -2679,6 +2704,36 @@ public sealed partial class ChatRunExecutor(
             if (fallbackDecision.Action == RoutingFallbackAction.Advance
                 && fallbackDecision.NextPosition is { } nextPosition)
             {
+                // RF-005/G4: em cadeia fusion a ordem linear vira armadilha
+                // depois de um dynamic switch (leaders aparecem antes dos
+                // sidekicks na ref) — a sequência de fallback técnico é
+                // recomputada de forma role-aware: mesmo role do leaf
+                // atual primeiro na ordem declarada, depois o outro role;
+                // esgotados por falha técnica ficam de fora e trabalho
+                // high/critical nunca cai para sidekick. Sem switch o
+                // resultado coincide com a ordem linear.
+                if (FusionModelRef.TryParseChain(run.Model, out var fbLeaders, out var fbSidekicks))
+                {
+                    var routingJson = await config.GetAsync<string?>(
+                        $"r:{run.Id}:routing.active", null, CancellationToken.None);
+                    if (routingJson is not null
+                        && FusionRoutingStateStore.TryDeserialize(routingJson, out var fbState)
+                        && fbState is not null)
+                    {
+                        var (_, fbRisk, _) = ClassifyRunPrompt(run);
+                        var fbLeaf = fbState.ActiveLeaf;
+                        var roleAware = ComputeRoleAwareFallbackSequence(
+                            fbLeaders, fbSidekicks, fbLeaf, fbState.FailureCounts,
+                            leadersOnly: fbRisk is FusionRiskClass.High or FusionRiskClass.Critical);
+                        if (roleAware.Count == 0)
+                        {
+                            // Nenhum candidato compatível restante — a
+                            // run esgota como falha terminal estrutural.
+                            return (null, fallbackDecision);
+                        }
+                        nextPosition = roleAware[0];
+                    }
+                }
                 await PublishRoutingDecisionAsync(
                     run, routingPlan, "advance_candidate", chainPos,
                     nextPosition, fallbackDecision.Failure,

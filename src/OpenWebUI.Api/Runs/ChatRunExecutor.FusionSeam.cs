@@ -299,6 +299,64 @@ public sealed partial class ChatRunExecutor
         return ApprovalGateRecovery.PendingGates(events).Count > 0;
     }
 
+    /// <summary>Sequência role-aware de fallback técnico após dynamic
+    /// switch (RF-005/G4): candidatos não esgotados do mesmo role do leaf
+    /// atual primeiro, na ordem declarada, depois o outro role; trabalho
+    /// high/critical nunca cai para sidekick. Posições são índices da
+    /// chain efetiva (leaders → sidekicks). Para uma run sem switch o
+    /// resultado coincide com a ordem linear — unificação sem regressão.</summary>
+    internal static List<int> ComputeRoleAwareFallbackSequence(
+        IReadOnlyList<string> leaders, IReadOnlyList<string> sidekicks,
+        string currentLeaf, IReadOnlyDictionary<string, int> failureCounts,
+        bool leadersOnly)
+    {
+        var chain = FusionModelRef.EffectiveChain(leaders, sidekicks);
+        var sequence = new List<int>();
+
+        bool Eligible(string leaf) =>
+            !string.Equals(leaf, currentLeaf, StringComparison.Ordinal)
+            && (!failureCounts.TryGetValue(leaf, out var n) || n == 0);
+
+        void AddRole(IReadOnlyList<string> roleChain)
+        {
+            foreach (var leaf in roleChain)
+            {
+                if (!Eligible(leaf))
+                {
+                    continue;
+                }
+                for (var i = 0; i < chain.Count; i++)
+                {
+                    if (string.Equals(chain[i], leaf, StringComparison.Ordinal))
+                    {
+                        sequence.Add(i);
+                        break;
+                    }
+                }
+            }
+        }
+
+        var currentIsLeader = leaders.Contains(currentLeaf, StringComparer.Ordinal);
+        if (leadersOnly)
+        {
+            // Trabalho high/critical/security/correctness: a sequência
+            // nunca inclui downgrade para sidekick.
+            AddRole(leaders);
+            return sequence;
+        }
+        if (currentIsLeader)
+        {
+            AddRole(leaders);
+            AddRole(sidekicks);
+        }
+        else
+        {
+            AddRole(sidekicks);
+            AddRole(leaders);
+        }
+        return sequence;
+    }
+
     /// <summary>Plano de candidatos da chain Fusion da run — leaders e
     /// sidekicks na ordem declarada, mesma política do dispatch (F2).</summary>
     private static ModelRoutingPlan BuildRoutingPlan(
