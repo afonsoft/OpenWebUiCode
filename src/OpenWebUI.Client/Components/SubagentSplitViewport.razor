@@ -53,7 +53,7 @@
                     <span class="text-xs font-medium truncate mr-auto" title="@item.Title">
                         @item.Title
                     </span>
-                    @if (item.ActiveElapsedSeconds > 0 && item.Status is not (SubagentCanonicalStatus.Finished or SubagentCanonicalStatus.Error or SubagentCanonicalStatus.Cancelled or SubagentCanonicalStatus.Interrupted))
+                    @if (item is { ActiveElapsedSeconds: > 0, Status: not (SubagentCanonicalStatus.Finished or SubagentCanonicalStatus.Error or SubagentCanonicalStatus.Cancelled or SubagentCanonicalStatus.Interrupted) })
                     {
                         <span class="text-[10px] text-gray-400 tabular-nums" data-testid="subagent-timer">
                             @TimeSpan.FromSeconds(item.ActiveElapsedSeconds).ToString(@"mm\:ss")

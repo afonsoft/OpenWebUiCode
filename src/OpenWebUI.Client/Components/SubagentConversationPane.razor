@@ -1,7 +1,7 @@
 @inject LocalizationService L
 @inject ApiService Api
 @inject ChatStreamService ChatStream
-@inject IJSRuntime JS
+@inject IJSRuntime Js
 @implements IDisposable
 
 @*
@@ -246,7 +246,7 @@
     {
         try
         {
-            await JS.InvokeVoidAsync("openwebui.scrollToEnd", _scroll);
+            await Js.InvokeVoidAsync("openwebui.scrollToEnd", _scroll);
         }
         catch (InvalidOperationException) { }
         catch (JSDisconnectedException) { }

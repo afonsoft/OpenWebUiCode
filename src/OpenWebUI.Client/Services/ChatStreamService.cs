@@ -277,7 +277,7 @@ public class ChatStreamService(HttpClient http, AuthService auth)
             HttpMethod.Post, $"/api/v1/chats/{chatId}/runs/{runId}/retry");
         using var response = await http.SendAsync(httpRequest, ct);
         if (!response.IsSuccessStatusCode) return null;
-        using var doc = System.Text.Json.JsonDocument.Parse(
+        using var doc = JsonDocument.Parse(
             await response.Content.ReadAsStringAsync(ct));
         return doc.RootElement.TryGetProperty("runId", out var rid)
             ? rid.GetString() : null;

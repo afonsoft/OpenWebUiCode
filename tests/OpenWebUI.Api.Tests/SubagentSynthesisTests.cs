@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using OpenWebUI.Api.Endpoints;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
@@ -184,7 +183,7 @@ public class SubagentSynthesisEndpointTests
         var intruso = await SignUpAsync("IntrusoSyn", "intrusosyn@synth.local");
         UseToken(intruso.Token);
         var response = await _client.PostAsJsonAsync(
-            $"/api/v1/chats/{pai.Id}/subagents/synthesis", new { force = true });
+            $"/api/v1/chats/{pai.Id}/subagents/synthesis?force=true", (object?)null);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
@@ -199,7 +198,7 @@ public class SubagentSynthesisEndpointTests
         SeedWorkspaceTerminal(auth.User.Id, pai.Id);
 
         var response = await _client.PostAsJsonAsync(
-            $"/api/v1/chats/{pai.Id}/subagents/synthesis", new { force = false });
+            $"/api/v1/chats/{pai.Id}/subagents/synthesis?force=false", (object?)null);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
             await response.Content.ReadAsStringAsync());
 

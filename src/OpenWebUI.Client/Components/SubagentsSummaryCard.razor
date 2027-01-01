@@ -1,7 +1,6 @@
 @inject LocalizationService L
 @inject SubagentWorkspaceState Ws
 @inject ChatStreamService ChatStream
-@inject NavigationManager Nav
 
 @*
     SPEC-20261228 RF-011/D3: resumo consolidado do workspace na thread
@@ -51,7 +50,7 @@
                     data-testid="subagents-summary-list">
                     @foreach (var item in View.Items.Values)
                     {
-                        var open = _openItems.Contains(item.RunId);
+                        var open = item.RunId is not null && _openItems.Contains(item.RunId);
                         <li>
                             <div class="flex items-center gap-2 px-3 py-1.5">
                                 <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left"

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using System.Threading.Channels;
 using OpenWebUI.Application.Contracts;
+using RunArtifactStatus = OpenWebUI.Domain.RunArtifactStatus;
 using OpenWebUI.Infrastructure.Data;
 
 namespace OpenWebUI.Api.Runs;
@@ -195,7 +196,7 @@ public sealed class SubagentWorkspaceStreamService
             var artifact = await db.RunArtifacts.AsNoTracking()
                 .Where(a => a.ChatId == chatId
                     && a.ArtifactKey == SubagentSynthesisService.ArtifactKeyValue
-                    && a.Status != OpenWebUI.Domain.RunArtifactStatus.Superseded)
+                    && a.Status != RunArtifactStatus.Superseded)
                 .OrderByDescending(a => a.Version)
                 .Select(a => new { a.Id, a.Version, a.Status, a.MetadataJson })
                 .FirstOrDefaultAsync();

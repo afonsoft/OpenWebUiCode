@@ -29,7 +29,6 @@ public sealed class SubagentWorkspaceState : IAsyncDisposable
         public int LastSeq { get; set; }
 
         /// <summary>Stream conectado e saudável.</summary>
-        public bool Connected { get; set; }
 
         /// <summary>Snapshot carregado ao menos uma vez.</summary>
         public bool Loaded { get; set; }
@@ -225,7 +224,6 @@ public sealed class SubagentWorkspaceState : IAsyncDisposable
             }
 
             var view = ViewOf(chatId);
-            view.Connected = false;
             Changed?.Invoke();
 
             // Polling fallback: após falhas consecutivas de SSE, repõe o
@@ -266,7 +264,6 @@ public sealed class SubagentWorkspaceState : IAsyncDisposable
             request, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
-        view.Connected = true;
         Changed?.Invoke();
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);

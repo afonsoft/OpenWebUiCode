@@ -1,6 +1,6 @@
 @inject SubagentWorkspaceState Workspace
 @inject LocalizationService L
-@inject IJSRuntime JS
+@inject IJSRuntime Js
 @implements IAsyncDisposable
 
 @*
@@ -88,23 +88,22 @@ else
             : "text-gray-400 hover:text-gray-600 dark:hover:text-gray-300");
 
     /// <inheritdoc />
-    protected override async Task OnParametersSetAsync()
+    protected override Task OnParametersSetAsync()
     {
-        if (ChatId is null)
-        {
-            return;
-        }
         // Snapshot primeiro, stream depois (§5.1) — attach único por chat.
-        if (_attach is null)
+        if (ChatId is not null && _attach is null)
         {
             _attach = new CancellationTokenSource();
             Workspace.Changed += OnWorkspaceChanged;
+            var chatId = ChatId;
+            var token = _attach.Token;
             _ = Task.Run(async () =>
             {
-                await Workspace.LoadAsync(ChatId, _attach.Token);
-                await Workspace.AttachAsync(ChatId, _attach.Token);
+                await Workspace.LoadAsync(chatId, token);
+                await Workspace.AttachAsync(chatId, token);
             });
         }
+        return Task.CompletedTask;
     }
 
     private DotNetObjectReference<SubagentWorkspaceShell>? _selfRef;
@@ -116,7 +115,7 @@ else
         if (firstRender && ChatId is not null)
         {
             _selfRef = DotNetObjectReference.Create(this);
-            _hotkeys = await JS.InvokeAsync<IJSObjectReference>(
+            _hotkeys = await Js.InvokeAsync<IJSObjectReference>(
                 "openwebui.subagentHotkeys", _selfRef);
         }
     }

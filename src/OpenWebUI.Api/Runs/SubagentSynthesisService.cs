@@ -24,7 +24,7 @@ public static class SubagentSynthesisService
     public const string ArtifactTypeValue = "subagent-synthesis";
 
     /// <summary>Cap de caracteres de cada resumo individual no prompt.</summary>
-    public const int MaxResumoPorItem = 800;
+    private const int MaxResumoPorItem = 800;
 
     /// <summary>Chave de idempotência da composição terminal: sha256 de
     /// <c>runId:completedAt</c> ordenados — a mesma composição nunca gera
@@ -161,9 +161,6 @@ public sealed class SubagentSynthesisOrchestrator(
     ILogger<SubagentSynthesisOrchestrator> logger)
 {
     private readonly ConcurrentDictionary<string, byte> _inflight = new();
-
-    /// <summary>Se há geração em andamento para o chat.</summary>
-    public bool IsInflight(string chatId) => _inflight.ContainsKey(chatId);
 
     /// <summary>Dispara a geração em background; retorna false quando já
     /// havia uma em voo (chamadas duplicadas são idempotentes — §5.6).</summary>
