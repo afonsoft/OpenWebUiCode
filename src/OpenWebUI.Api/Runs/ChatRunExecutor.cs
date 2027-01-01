@@ -196,6 +196,7 @@ public sealed partial class ChatRunExecutor(
     /// confirmação de compactação forçada por <c>new_context</c>).
     /// </summary>
     private readonly Queue<ChatCompletionMessage> _contextNotes = new();
+    private readonly AuxiliaryUsageCollector auxUsage = new();
 
     /// <summary>"nome → preview" das últimas tool calls (contexto do advisor).</summary>
     private readonly Queue<string> _recentTools = new();
@@ -1509,7 +1510,8 @@ public sealed partial class ChatRunExecutor(
             await compaction.MaybeCompactAsync(
                 run.ChatId, request.Messages, request.Model, ct, run.UserId,
                 workdir: hooksWorkdir,
-                windowMeasurement: initialWindowMeasurement);
+                windowMeasurement: initialWindowMeasurement,
+                usageCollector: auxUsage);
         }
         var compacted = await compaction.ApplyAsync(
             run.ChatId, request.Messages, ct, user.Id, hooksWorkdir);
@@ -2244,7 +2246,7 @@ public sealed partial class ChatRunExecutor(
         var didCompact = await compaction.MaybeCompactAsync(
             run.ChatId, history, effective.Model, t, run.UserId,
             force: true, tailScale: tailScale, workdir: workdir,
-            windowMeasurement: windowMeasurement);
+            windowMeasurement: windowMeasurement, usageCollector: auxUsage);
         if (!didCompact)
         {
             // Observabilidade (RF-004): falha de compactação no overflow
@@ -2489,8 +2491,11 @@ public sealed partial class ChatRunExecutor(
                     Tools = null,
                     Stream = false,
                 };
-                var correction = ReasoningMarkupFilter.Strip(
-                    await providers.CompleteAsync(correctionRequest, run.UserId, ct));
+                var (correctionText, correctionUsage) = await providers
+                    .CompleteWithUsageAsync(correctionRequest, run.UserId, ct);
+                auxUsage.Record("structured_output_correction",
+                    correctionRequest.Model, correctionUsage);
+                var correction = ReasoningMarkupFilter.Strip(correctionText);
                 var retryValidation = StructuredOutput.Validate(
                     correction, contract.SchemaJson);
                 validationError = retryValidation.Error;
@@ -3052,7 +3057,8 @@ public sealed partial class ChatRunExecutor(
                         run.ChatId, history, run.Model, ct, run.UserId,
                         force: true,
                         workdir: await repos.ResolveWorkdirAsync(
-                            run.UserId, run.ChatId, ct)))
+                            run.UserId, run.ChatId, ct),
+                        usageCollector: auxUsage))
                 {
                     lock (_contextNotes)
                     {
@@ -4487,8 +4493,9 @@ public sealed partial class ChatRunExecutor(
                 // renovam o TTL quando o início do request coincide com o
                 // bloco cacheado.
                 var ping = BuildKeepaliveRequest(model);
-                await providers.CompleteAsync(
+                var (_, pingUsage) = await providers.CompleteWithUsageAsync(
                     ping, w.UserId, CancellationToken.None);
+                auxUsage.Record("cache_keepalive", model, pingUsage);
             }
             catch (Exception)
             {
@@ -5559,6 +5566,49 @@ public sealed partial class ChatRunExecutor(
             {
                 meta["costUsd"] = Math.Round(cost, 6);
             }
+        }
+
+        // RF-008 (I3): chamadas auxiliares controladas pela run (compaction,
+        // correção estruturada, keepalive) — metadata aditiva por categoria,
+        // nunca fingidas como steps do tool loop. Usage null do provider
+        // aparece como cobertura "unknown", não custo zero.
+        var auxEntries = auxUsage.Snapshot();
+        if (auxEntries.Count > 0)
+        {
+            meta["auxiliary"] = auxEntries.Select(e =>
+            {
+                var entry = new Dictionary<string, object?>
+                {
+                    ["category"] = e.Category,
+                    ["coverage"] = e.Usage is not null ? "reported" : "unknown",
+                };
+                if (e.ModelId is not null)
+                {
+                    entry["model"] = e.ModelId;
+                }
+                if (e.Usage is { } eu)
+                {
+                    entry["promptTokens"] = eu.PromptTokens;
+                    entry["completionTokens"] = eu.CompletionTokens;
+                    if (eu.BillableInputTokens is not null)
+                    {
+                        entry["billableInputTokens"] = eu.BillableInputTokens;
+                    }
+                    if (eu.BillableOutputTokens is not null)
+                    {
+                        entry["billableOutputTokens"] = eu.BillableOutputTokens;
+                    }
+                    if (eu.CachedTokens is not null)
+                    {
+                        entry["cachedTokens"] = eu.CachedTokens;
+                    }
+                    if (eu.CacheWriteTokens is not null)
+                    {
+                        entry["cacheWriteTokens"] = eu.CacheWriteTokens;
+                    }
+                }
+                return entry;
+            }).ToList();
         }
 
         var full = ReadMetaDict(run.MetaJson);

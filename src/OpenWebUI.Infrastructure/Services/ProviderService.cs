@@ -916,6 +916,22 @@ public partial class ProviderService(
     public async Task<string> CompleteAsync(
         ChatCompletionRequest request, string? userId = null, CancellationToken ct = default)
     {
+        var (text, _) = await CompleteWithUsageAsync(request, userId, ct);
+        return text;
+    }
+
+    /// <summary>SPEC-20261229-fusion-dynamic-routing RF-008 (I3): completion
+    /// sem streaming preservando o <see cref="ProviderUsage"/> reportado —
+    /// chamadas auxiliares da run (compaction, correções estruturadas,
+    /// keepalive) passam a ser medidas em vez de custo zero implícito.
+    /// Quando o provider não reporta usage, <c>Usage</c> vem null e a
+    /// cobertura degrada para desconhecida — nunca zero fabricado.</summary>
+    /// <param name="request">Requisição de completion (Stream é ignorado).</param>
+    /// <param name="userId">Usuário da requisição — resolve chaves BYOK quando habilitadas.</param>
+    /// <param name="ct">Token de cancelamento.</param>
+    public async Task<(string Text, ProviderUsage? Usage)> CompleteWithUsageAsync(
+        ChatCompletionRequest request, string? userId = null, CancellationToken ct = default)
+    {
         var (provider, connections, reported) = await ResolveEffectiveProviderAsync(
             request, await EffectiveConnectionsAsync(userId, ct), ct);
         await ThrowIfModelGateBlockedAsync(provider, request.Model, userId, ct);
@@ -3047,7 +3063,7 @@ public partial class ProviderService(
     /// <summary>
     /// Conclui anthropic de forma assíncrona.
     /// </summary>
-    private async Task<string> CompleteAnthropicAsync(
+    private async Task<(string Text, ProviderUsage? Usage)> CompleteAnthropicAsync(
         ChatCompletionRequest request, ConnectionsConfig connections, CancellationToken ct)
     {
         var connection = FindTypedConnection(connections, ProviderTypes.Anthropic);
@@ -3057,7 +3073,8 @@ public partial class ProviderService(
         using var response = await httpClientFactory.CreateClient().SendAsync(httpRequest, ct);
         await EnsureSuccessOrProviderErrorAsync(response, ct);
         var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
-        return ParseAnthropicResponse(json).Content;
+        var completion = ParseAnthropicResponse(json);
+        return (completion.Content, completion.Usage);
     }
 
     /// <summary>
@@ -3960,7 +3977,7 @@ public partial class ProviderService(
     /// <summary>
     /// Conclui Google de forma assíncrona.
     /// </summary>
-    private async Task<string> CompleteGoogleAsync(
+    private async Task<(string Text, ProviderUsage? Usage)> CompleteGoogleAsync(
         ChatCompletionRequest request, ConnectionsConfig connections, CancellationToken ct)
     {
         var connection = FindTypedConnection(connections, ProviderTypes.Google);
@@ -3968,7 +3985,9 @@ public partial class ProviderService(
         // Interactions API quando on, generateContent (legacy) quando off.
         if (GoogleSettingFlag(connection, InteractionsApiKey))
         {
-            return await CompleteGoogleInteractionsAsync(request, connection, ct);
+            var interactionsCompletion = await CompleteGoogleInteractionsWithToolsAsync(
+                request, connection, ct);
+            return (interactionsCompletion.Content, interactionsCompletion.Usage);
         }
         var payload = BuildGooglePayload(request);
         await TryApplyContextCacheAsync(request, connection, payload, ct);
@@ -3976,7 +3995,8 @@ public partial class ProviderService(
         using var response = await httpClientFactory.CreateClient().SendAsync(httpRequest, ct);
         await EnsureSuccessOrProviderErrorAsync(response, ct);
         var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
-        return ParseGoogleResponse(json).Content;
+        var completion = ParseGoogleResponse(json);
+        return (completion.Content, completion.Usage);
     }
 
     /// <summary>
@@ -4883,21 +4903,6 @@ public partial class ProviderService(
     }
 
     /// <summary>
-    /// Conclui Google interactions de forma assíncrona.
-    /// </summary>
-    private async Task<string> CompleteGoogleInteractionsAsync(
-        ChatCompletionRequest request, ProviderConnection connection,
-        CancellationToken ct)
-    {
-        var payload = BuildGoogleInteractionsPayload(request, stream: false);
-        using var httpRequest = NewGoogleInteractionsRequest(connection, payload, request);
-        using var response = await httpClientFactory.CreateClient().SendAsync(httpRequest, ct);
-        await EnsureSuccessOrProviderErrorAsync(response, ct);
-        var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
-        return ParseGoogleInteractionsResponse(json).Content;
-    }
-
-    /// <summary>
     /// Conclui Google interactions with ferramentas de forma assíncrona.
     /// </summary>
     private async Task<ProviderCompletion> CompleteGoogleInteractionsWithToolsAsync(
@@ -5647,7 +5652,7 @@ public partial class ProviderService(
     /// <summary>
     /// Conclui ollama de forma assíncrona.
     /// </summary>
-    private async Task<string> CompleteOllamaAsync(
+    private async Task<(string Text, ProviderUsage? Usage)> CompleteOllamaAsync(
         ChatCompletionRequest request, ConnectionsConfig connections, CancellationToken ct)
     {
         var baseUrl = FirstBaseUrl(connections)
@@ -5676,21 +5681,22 @@ public partial class ProviderService(
             throw MaskedProviderError.As402(envText, midStream: false);
         }
         var content = Str(Prop(Prop(json, MessageKey), ContentKey)) ?? string.Empty;
+        var ollamaUsage = ParseUsage(json, openAi: false);
         if (content.Length > 0
             && MaskedProviderError.MatchesContent(content)
-            && ((ParseUsage(json, openAi: false)?.CompletionTokens ?? 0) <= 0
+            && ((ollamaUsage?.CompletionTokens ?? 0) <= 0
                 || (content.Length <= MaskedProviderError.NoticeSizedMaxChars
                     && MaskedProviderError.MatchesStrongNotice(content))))
         {
             throw MaskedProviderError.As402(content, midStream: false);
         }
-        return content;
+        return (content, ollamaUsage);
     }
 
     /// <summary>
     /// Conclui open IA de forma assíncrona.
     /// </summary>
-    private async Task<string> CompleteOpenAiAsync(
+    private async Task<(string Text, ProviderUsage? Usage)> CompleteOpenAiAsync(
         ChatCompletionRequest request, ConnectionsConfig connections, CancellationToken ct)
     {
         var (index, baseUrl) = FirstOpenAiConnection(connections);
@@ -5727,15 +5733,16 @@ public partial class ProviderService(
         var content = Prop(json, ChoicesKey) is JsonArray { Count: > 0 } arr
             ? Str(Prop(Prop(arr[0], MessageKey), ContentKey)) ?? string.Empty
             : string.Empty;
+        var openAiUsage = ParseUsage(json, openAi: true);
         if (content.Length > 0
             && MaskedProviderError.MatchesContent(content)
-            && ((ParseUsage(json, openAi: true)?.CompletionTokens ?? 0) <= 0
+            && ((openAiUsage?.CompletionTokens ?? 0) <= 0
                 || (content.Length <= MaskedProviderError.NoticeSizedMaxChars
                     && MaskedProviderError.MatchesStrongNotice(content))))
         {
             throw MaskedProviderError.As402(content, midStream: false);
         }
-        return content;
+        return (content, openAiUsage);
     }
 
     /// <summary>
