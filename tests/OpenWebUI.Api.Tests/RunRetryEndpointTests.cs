@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using OpenWebUI.Api.Endpoints;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
@@ -144,7 +143,7 @@ public class RunRetryEndpointTests
         {
             Assert.That(doc.RootElement.GetProperty("params")
                 .GetProperty("temperature").GetDouble(), Is.EqualTo(0.3));
-            Assert.That(doc.RootElement.GetProperty("toolIds")[0]!.GetString(),
+            Assert.That(doc.RootElement.GetProperty("toolIds")[0].GetString(),
                 Is.EqualTo("shell_exec"));
         }
     }

@@ -125,8 +125,8 @@ builder.Services.AddSingleton<RateLimitService>();
 
 // Runs de chat desacopladas (SPEC-20261007-chat-detached-runs).
 builder.Services.AddSingleton<ChatRunBroadcaster>();
-builder.Services.AddSingleton<OpenWebUI.Api.Runs.SubagentWorkspaceStreamService>();
-builder.Services.AddSingleton<OpenWebUI.Api.Runs.SubagentSynthesisOrchestrator>();
+builder.Services.AddSingleton<SubagentWorkspaceStreamService>();
+builder.Services.AddSingleton<SubagentSynthesisOrchestrator>();
 builder.Services.AddSingleton<ChatRunApprovals>();
 builder.Services.AddScoped<PermissionRuleEvaluator>();
 builder.Services.AddScoped<PermissionPromptSuggestionService>();
