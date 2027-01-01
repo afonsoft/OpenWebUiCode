@@ -430,6 +430,37 @@ public sealed partial class ChatRunExecutor(
                 ? $"r:{run.Id}:adaptive.active"
                 : $"r:{run.Id}:fusion.active",
             plan.ModelChain![nextPos], CancellationToken.None);
+        // Fatia G1: fallback técnico em cadeia fusion atualiza o estado
+        // autoritativo — posição dinâmica avança e a falha é registrada
+        // no leaf que caiu (contadores por leaf alimentam o recovery).
+        if (plan.FusionChain is not null)
+        {
+            var stateJson = await config.GetAsync<string?>(
+                $"r:{run.Id}:routing.active", null, CancellationToken.None);
+            if (stateJson is not null
+                && FusionRoutingStateStore.TryDeserialize(stateJson, out var routingState)
+                && routingState is not null
+                && FusionModelRef.TryParseChain(run.Model, out var refLeaders, out var refSidekicks))
+            {
+                var failedLeaf = plan.ModelChain![chainPos];
+                var nextLeaf = plan.ModelChain[nextPos];
+                var leaders = refLeaders;
+                var role = leaders.Contains(nextLeaf, StringComparer.Ordinal)
+                    ? "leader" : "sidekick";
+                var declaredIdx = ((System.Collections.Generic.List<string>) [.. leaders]).IndexOf(nextLeaf);
+                if (declaredIdx < 0)
+                {
+                    declaredIdx = ((System.Collections.Generic.List<string>) [.. refSidekicks]).IndexOf(nextLeaf);
+                }
+                var updated = FusionRoutingStateStore.Switch(
+                    FusionRoutingStateStore.RegisterFailure(routingState, failedLeaf),
+                    nextLeaf, role, Math.Max(declaredIdx, 0), nextPos,
+                    cooldownUntilRound: 0);
+                await config.SetAsync(
+                    $"r:{run.Id}:routing.active",
+                    FusionRoutingStateStore.Serialize(updated), CancellationToken.None);
+            }
+        }
         var activeKind = plan.AdaptivePool is not null
             ? AdaptivePhase : "chain";
         if (plan.FusionChain is not null)
@@ -1035,6 +1066,13 @@ public sealed partial class ChatRunExecutor(
         await config.SetAsync($"r:{run.Id}:fusion.sidekick",
             childChain.Count == 1 ? childChain[0] : ChainModelRef.Format(childChain), ct);
         await config.SetAsync($"r:{run.Id}:fusion.active", active, ct);
+        // SPEC-20261229-fusion-dynamic-routing (fatia G1): estado de
+        // roteamento autoritativo — o espelho fusion.active continua para
+        // compatibilidade; divergência é estado inconsistente (hold).
+        await config.SetAsync(
+            $"r:{run.Id}:routing.active",
+            FusionRoutingStateStore.Serialize(
+                FusionRoutingStateStore.Initialize(leaders, sidekicks)), ct);
 
         await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
             new { status = "fusion", leader, sidekick, active, chain }, ct);
