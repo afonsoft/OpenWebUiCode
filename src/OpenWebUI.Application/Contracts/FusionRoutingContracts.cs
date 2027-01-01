@@ -195,6 +195,7 @@ public static class FusionRoutingReasonCodes
     public const string LowConfidence = "low_confidence";
     public const string BudgetTierVeto = "budget_tier_veto";
     public const string PermissionVeto = "permission_veto";
+    public const string InconsistentRecovery = "inconsistent_recovery";
 
     /// <summary>Conjunto fechado para validação de telemetria/saída LLM.</summary>
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)

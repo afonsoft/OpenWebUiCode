@@ -49,7 +49,11 @@ public static class FusionRoutingStateStore
             active, role, declaredIndex,
             DynamicPosition: 0,
             CooldownUntilRound: null,
-            RoundsSinceLastSwitch: 0,
+            // Inicialização não é troca: o leaf inicial é o baseline declarado,
+            // então a histerese nasce velha — valor alto em vez de 0 (que
+            // significaria "acabou de trocar" e ativaria cooldown/histerese
+            // espúrios nas primeiras rodadas da run).
+            RoundsSinceLastSwitch: 999,
             FailureCounts: new Dictionary<string, int>(),
             ChainFingerprint: Fingerprint(chain));
     }

@@ -105,6 +105,7 @@ public class FusionRoutingStateTests
     {
         var state = FusionRoutingStateStore.Initialize(Leaders, Sidekicks);
         var ticked = FusionRoutingStateStore.TickRound(state);
-        Assert.That(ticked.RoundsSinceLastSwitch, Is.EqualTo(1));
+        Assert.That(ticked.RoundsSinceLastSwitch,
+            Is.EqualTo(state.RoundsSinceLastSwitch + 1));
     }
 }

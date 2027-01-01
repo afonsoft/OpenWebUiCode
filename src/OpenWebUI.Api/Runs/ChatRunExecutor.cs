@@ -1069,10 +1069,37 @@ public sealed partial class ChatRunExecutor(
         // SPEC-20261229-fusion-dynamic-routing (fatia G1): estado de
         // roteamento autoritativo — o espelho fusion.active continua para
         // compatibilidade; divergência é estado inconsistente (hold).
-        await config.SetAsync(
-            $"r:{run.Id}:routing.active",
-            FusionRoutingStateStore.Serialize(
-                FusionRoutingStateStore.Initialize(leaders, sidekicks)), ct);
+        // O pairing roda em TODA tentativa da cadeia: reescrever o estado
+        // aqui resetaria o avanço do fallback técnico — a inicialização
+        // só acontece quando o estado ainda não existe, e ancora no leaf
+        // da posição corrente (não necessariamente o primeiro da chain).
+        var existingRouting = await config.GetAsync<string?>(
+            $"r:{run.Id}:routing.active", null, ct);
+        if (existingRouting is null)
+        {
+            var initial = FusionRoutingStateStore.Initialize(leaders, sidekicks);
+            if (!string.Equals(initial.ActiveLeaf, active, StringComparison.Ordinal))
+            {
+                var role = leaders.Contains(active, StringComparer.Ordinal)
+                    ? "leader" : "sidekick";
+                var declaredIdx = -1;
+                var roleChain = role == "leader" ? leaders : sidekicks;
+                for (var i = 0; i < roleChain.Count; i++)
+                {
+                    if (string.Equals(roleChain[i], active, StringComparison.Ordinal))
+                    {
+                        declaredIdx = i;
+                        break;
+                    }
+                }
+                initial = FusionRoutingStateStore.Switch(
+                    initial, active, role, Math.Max(declaredIdx, 0), pos,
+                    cooldownUntilRound: 0);
+            }
+            await config.SetAsync(
+                $"r:{run.Id}:routing.active",
+                FusionRoutingStateStore.Serialize(initial), ct);
+        }
 
         await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
             new { status = "fusion", leader, sidekick, active, chain }, ct);
@@ -1991,6 +2018,10 @@ public sealed partial class ChatRunExecutor(
             // Conselhos do advisor viram notas system no round
             // seguinte — sem zerar o teto de iterações.
             OnContextNotesAsync: t => DrainContextNotesAsync(run, t),
+            // SPEC-20261229-fusion-dynamic-routing RF-005 (G2): seam tipada
+            // de routing — o pipeline aplica a mutação; aqui avaliamos,
+            // persistimos estado e telemetria.
+            OnRoutingSeamAsync: (ctx, t) => EvaluateFusionRoutingSeamAsync(run, ctx, t),
             // RF-001 agent-prompt-pack: lembrete fixo de paralelismo
             // anexado a cada tool result (vazio desliga).
             ToolResultFooter: cfg["AgentLoop:ToolResultFooter"] is { Length: > 0 } footer
