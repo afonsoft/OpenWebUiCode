@@ -138,9 +138,9 @@ public class FusionSignalsClassifierTests
     {
         var tail = new[]
         {
-            Edit(1, success: false),
+            Edit(success: false),
             Shell("curl example.com", success: false),
-            Edit(1, success: false),
+            Edit(success: false),
         };
         Assert.That(FusionSignalsClassifier.DetectStruggle(tail), Is.True);
     }
