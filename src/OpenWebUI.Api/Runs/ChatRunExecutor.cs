@@ -5509,12 +5509,31 @@ public sealed partial class ChatRunExecutor(
             {
                 meta["reasoningTokens"] = reasoning;
             }
-            meta["perStep"] = usages.Select(u => new Dictionary<string, object?>
+            // SPEC-20261229 RF-008: diagnóstico por leaf — modelo efetivo
+            // com variante exata e contadores de cache quando reportados;
+            // campos aditivos, ausentes quando desconhecidos.
+            meta["perStep"] = usages.Select(u =>
             {
-                ["step"] = u.Step,
-                ["promptTokens"] = u.PromptTokens,
-                ["completionTokens"] = u.CompletionTokens,
-                ["reasoningTokens"] = u.ReasoningTokens,
+                var step = new Dictionary<string, object?>
+                {
+                    ["step"] = u.Step,
+                    ["promptTokens"] = u.PromptTokens,
+                    ["completionTokens"] = u.CompletionTokens,
+                    ["reasoningTokens"] = u.ReasoningTokens,
+                };
+                if (u.ModelId is not null)
+                {
+                    step["model"] = u.ModelId;
+                }
+                if (u.CachedTokens is not null)
+                {
+                    step["cachedTokens"] = u.CachedTokens;
+                }
+                if (u.CacheWriteTokens is not null)
+                {
+                    step["cacheWriteTokens"] = u.CacheWriteTokens;
+                }
+                return step;
             }).ToList();
 
             if (costUsd is { } cost)

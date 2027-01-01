@@ -12,7 +12,10 @@ public sealed record StepUsage(
     int Step,
     int PromptTokens,
     int CompletionTokens,
-    int? ReasoningTokens);
+    int? ReasoningTokens,
+    string? ModelId = null,
+    int? CachedTokens = null,
+    int? CacheWriteTokens = null);
 
 /// <summary>
 /// Checkpoint do estado do tool loop numa fronteira de round

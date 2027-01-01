@@ -513,8 +513,17 @@ public static partial class ChatPipeline
         string? BudgetExceededReason = null);
 
     /// <summary>Uso de tokens de um step do loop (índice 1-based).</summary>
+    /// <param name="ModelId">Leaf efetivo do step com a variante exata do
+    /// candidato (SPEC-20261229 RF-008) — aditivo/nullable; a resolução de
+    /// tarifa segue usando o base model pela regra vigente de custo.</param>
+    /// <param name="CachedTokens">Tokens lidos de cache reportados pelo
+    /// provider — contador informativo, nunca somado ao input billable em
+    /// contratos onde cache é subconjunto do prompt total.</param>
+    /// <param name="CacheWriteTokens">Tokens gravados em cache reportados
+    /// pelo provider (cache_creation Anthropic).</param>
     public sealed record RoundUsage(
-        int Step, int PromptTokens, int CompletionTokens, int? ReasoningTokens);
+        int Step, int PromptTokens, int CompletionTokens, int? ReasoningTokens,
+        string? ModelId = null, int? CachedTokens = null, int? CacheWriteTokens = null);
 
     /// <summary>Metadata auditável de uma decisão de continuação por
     /// truncamento de output. Nunca carrega conteúdo do modelo, argumentos
@@ -886,7 +895,8 @@ public static partial class ChatPipeline
             StepUsages = resume?.StepUsages
                 .Select(u => new RoundUsage(
                     u.Step, u.PromptTokens, u.CompletionTokens,
-                    u.ReasoningTokens))
+                    u.ReasoningTokens, u.ModelId, u.CachedTokens,
+                    u.CacheWriteTokens))
                 .ToList() ?? new List<RoundUsage>(),
             ContinuedAnswer = new StringBuilder(resume?.ContinuedAnswer ?? ""),
             StepCount = resume?.StepCount ?? 0,
@@ -1158,7 +1168,8 @@ public static partial class ChatPipeline
                 state.StepCount,
                 state.StepUsages.Select(u => new StepUsage(
                     u.Step, u.PromptTokens, u.CompletionTokens,
-                    u.ReasoningTokens)).ToList(),
+                    u.ReasoningTokens, u.ModelId, u.CachedTokens,
+                    u.CacheWriteTokens)).ToList(),
                 state.EmptyRounds, state.LengthContinuations,
                 state.ContinuedAnswer.ToString(), state.PendingTodos,
                 // RF-006: leaf efetivo no momento do snapshot — o request
@@ -1398,7 +1409,10 @@ public static partial class ChatPipeline
         {
             state.StepUsages.Add(new RoundUsage(state.StepCount,
                 usage.PromptTokens, usage.CompletionTokens,
-                usage.ReasoningTokens));
+                usage.ReasoningTokens,
+                ModelId: state.Request.Model,
+                CachedTokens: usage.CachedTokens,
+                CacheWriteTokens: usage.CacheWriteTokens));
         }
     }
 
