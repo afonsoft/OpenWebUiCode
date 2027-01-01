@@ -1630,5 +1630,10 @@
   "subagents.deny": "Refuser",
   "subagents.steer_placeholder": "Envoyer une instruction…",
   "subagents.send": "Envoyer",
-  "subagents.load_error": "Impossible de charger la conversation."
+  "subagents.load_error": "Impossible de charger la conversation.",
+  "chat.fusion.timeline": "décisions du routeur fusion",
+  "chat.fusion.advice": "délégation suggérée",
+  "chat.fusion.hold": "routeur en attente",
+  "chat.fusion.title.mode": "mode {{mode}}",
+  "chat.fusion.title.round": "tour {{round}}"
 }

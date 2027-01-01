@@ -1630,5 +1630,10 @@
   "subagents.deny": "Ablehnen",
   "subagents.steer_placeholder": "Anweisung senden…",
   "subagents.send": "Senden",
-  "subagents.load_error": "Konversation konnte nicht geladen werden."
+  "subagents.load_error": "Konversation konnte nicht geladen werden.",
+  "chat.fusion.timeline": "Fusion-Router-Entscheidungen",
+  "chat.fusion.advice": "Delegation empfohlen",
+  "chat.fusion.hold": "Router wartet",
+  "chat.fusion.title.mode": "Modus {{mode}}",
+  "chat.fusion.title.round": "Runde {{round}}"
 }

@@ -329,4 +329,50 @@ public class ChatStreamServiceTests
             string identifier, CancellationToken cancellationToken, object?[]? args)
             => new();
     }
+    [Test]
+    public void ParseEventBlock_RoutingDecision_ViraEventoTipado()
+    {
+        // SPEC-20261229 (J1): trilha estrutural do roteador fusion —
+        // switch com leafs, modo e reason codes parseia tipado.
+        var service = CreateService("");
+
+        var eventos = service.ParseEventBlock(
+            "event: routing_decision\ndata: {\"action\":\"SwitchCandidate\",\"candidate\":\"auto/s1\",\"nextCandidate\":\"auto/l1\",\"candidateRole\":\"sidekick\",\"nextCandidateRole\":\"leader\",\"mode\":\"Balanced\",\"trigger\":\"turn_end\",\"reasonCodes\":[\"review_escalation\"],\"round\":7}",
+            seq: 33).ToList();
+
+        var decision = eventos.OfType<ChatStreamService.ChatStreamEvent.RoutingDecision>().Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision.Seq, Is.EqualTo(33));
+            Assert.That(decision.Info.Action, Is.EqualTo("SwitchCandidate"));
+            Assert.That(decision.Info.Candidate, Is.EqualTo("auto/s1"));
+            Assert.That(decision.Info.NextCandidate, Is.EqualTo("auto/l1"));
+            Assert.That(decision.Info.NextCandidateRole, Is.EqualTo("leader"));
+            Assert.That(decision.Info.Mode, Is.EqualTo("Balanced"));
+            Assert.That(decision.Info.ReasonCodes, Is.EqualTo(new[] { "review_escalation" }));
+            Assert.That(decision.Info.Round, Is.EqualTo(7));
+        }
+    }
+
+    [Test]
+    public void ParseEventBlock_RoutingDecisionCamposNovosOuAusentes_NaoQuebra()
+    {
+        // Forward-compatible (J1): payload com campo futuro desconhecido e
+        // campos ausentes parseia sem exceção — cliente antigo sobrevive a
+        // backend mais novo.
+        var service = CreateService("");
+
+        var eventos = service.ParseEventBlock(
+            "event: routing_decision\ndata: {\"action\":\"FutureAction\",\"futureField\":{\"nested\":true},\"round\":2}",
+            seq: 5).ToList();
+
+        var decision = eventos.OfType<ChatStreamService.ChatStreamEvent.RoutingDecision>().Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision.Info.Action, Is.EqualTo("FutureAction"));
+            Assert.That(decision.Info.Candidate, Is.Null);
+            Assert.That(decision.Info.ReasonCodes, Is.Null);
+        }
+    }
+
 }

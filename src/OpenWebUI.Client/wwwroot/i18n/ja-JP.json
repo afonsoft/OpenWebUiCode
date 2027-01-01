@@ -1630,5 +1630,10 @@
   "subagents.deny": "拒否",
   "subagents.steer_placeholder": "指示を送信…",
   "subagents.send": "送信",
-  "subagents.load_error": "会話を読み込めませんでした。"
+  "subagents.load_error": "会話を読み込めませんでした。",
+  "chat.fusion.timeline": "fusionーー",
+  "chat.fusion.advice": "",
+  "chat.fusion.hold": "ーー",
+  "chat.fusion.title.mode": "ー {{mode}}",
+  "chat.fusion.title.round": " {{round}}"
 }

@@ -1630,5 +1630,10 @@
   "subagents.deny": "Denegar",
   "subagents.steer_placeholder": "Enviar una instrucción…",
   "subagents.send": "Enviar",
-  "subagents.load_error": "No se pudo cargar la conversación."
+  "subagents.load_error": "No se pudo cargar la conversación.",
+  "chat.fusion.timeline": "decisiones del enrutador fusion",
+  "chat.fusion.advice": "delegación sugerida",
+  "chat.fusion.hold": "enrutador en espera",
+  "chat.fusion.title.mode": "modo {{mode}}",
+  "chat.fusion.title.round": "ronda {{round}}"
 }

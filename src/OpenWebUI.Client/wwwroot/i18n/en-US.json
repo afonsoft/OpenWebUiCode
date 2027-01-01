@@ -1630,5 +1630,10 @@
   "subagents.deny": "Deny",
   "subagents.steer_placeholder": "Send an instruction…",
   "subagents.send": "Send",
-  "subagents.load_error": "Could not load the conversation."
+  "subagents.load_error": "Could not load the conversation.",
+  "chat.fusion.timeline": "fusion router decisions",
+  "chat.fusion.advice": "delegation advised",
+  "chat.fusion.hold": "router holding",
+  "chat.fusion.title.mode": "mode {{mode}}",
+  "chat.fusion.title.round": "round {{round}}"
 }

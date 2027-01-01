@@ -1630,5 +1630,10 @@
   "subagents.deny": "拒绝",
   "subagents.steer_placeholder": "发送指令…",
   "subagents.send": "发送",
-  "subagents.load_error": "无法加载对话。"
+  "subagents.load_error": "无法加载对话。",
+  "chat.fusion.timeline": "fusion ",
+  "chat.fusion.advice": "",
+  "chat.fusion.hold": "",
+  "chat.fusion.title.mode": " {{mode}}",
+  "chat.fusion.title.round": " {{round}} "
 }
