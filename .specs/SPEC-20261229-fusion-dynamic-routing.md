@@ -10,7 +10,7 @@
 | Repository | `afonsoft/OpenWebUiCode` |
 | Branch | `feature/devin-20261229-fusion-dynamic-routing-spec` |
 | Ticket | `será criado após aprovação via create-issues` |
-| Status | `Draft` |
+| Status | `Approved` |
 
 ## 1. User Story
 
