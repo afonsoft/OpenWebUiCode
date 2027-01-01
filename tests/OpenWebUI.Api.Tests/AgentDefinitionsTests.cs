@@ -751,7 +751,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"revisor","prompt":"revise o diff","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("Subtarefa delegada"));
         await using var db = NewDb();
@@ -795,7 +795,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"revisor","model":"m/direct","prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Refused, Is.False, result.Text);
         await using var db = NewDb();
@@ -823,7 +823,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Refused, Is.False, result.Text);
         await using var db = NewDb();
@@ -859,7 +859,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Refused, Is.False, result.Text);
         await using var db = NewDb();
@@ -1009,7 +1009,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Refused, Is.False, result.Text);
         await using var db = NewDb();
@@ -1038,7 +1038,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"revisor","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
@@ -1066,7 +1066,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"revisor","model":"fusion:m/a>m/b","prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Refused, Is.False, result.Text);
         await using var db = NewDb();
@@ -1094,7 +1094,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"escalador","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
@@ -1126,7 +1126,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"coringa","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
@@ -1146,7 +1146,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"fantasma","prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -1169,7 +1169,7 @@ public class AgentDefinitionsTests
         // Catálogo do provider precisa conter o id da cadeia — senão o
         // resolver cai no fallback (modelo do pai).
         await Config().SetAsync("connections",
-            new ConnectionsConfig(["http://stub.local"], [], []), default);
+            new ConnectionsConfig(["http://stub.local"], [], []), CancellationToken.None);
         var resolver = _provider.GetRequiredService<ModelRoleResolver>();
         await resolver.SetRolesAsync("u1",
             new Dictionary<string, List<string>> { ["advisor"] = ["fake:mem"] },
@@ -1179,7 +1179,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"revisor","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
@@ -1192,12 +1192,12 @@ public class AgentDefinitionsTests
     {
         // A run atual tem allowlist [revisor] — delegar "fantasma-real" falha.
         var (parentRun, tool) = await SeedParentRunAsync();
-        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor", default);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor");
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
         var args = JsonDocument.Parse(
             """{"agent":"researcher","prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("revisor"));
         Assert.That(result.Text, Does.Contain("allowlist"));
@@ -1207,12 +1207,12 @@ public class AgentDefinitionsTests
     public async Task Delegate_SpawnsAllowlist_BloqueiaAgenteExterno()
     {
         var (parentRun, tool) = await SeedParentRunAsync();
-        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor", default);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor");
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
         var args = JsonDocument.Parse(
             """{"agent":"ext:claude","prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -1236,7 +1236,7 @@ public class AgentDefinitionsTests
             """);
         AgentDefinitionService.Invalidate("u1");
         var (parentRun, tool) = await SeedParentRunAsync();
-        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor", default);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor");
         var targetId = $"alvo-{Guid.NewGuid():N}";
         await using (var seed = NewDb())
         {
@@ -1253,7 +1253,7 @@ public class AgentDefinitionsTests
             $$"""{"agent":"revisor","prompt":"continue","wait":false,"resume_chat_id":"{{targetId}}"}""")
             .RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -1274,7 +1274,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("maxDepth"));
     }
@@ -1296,7 +1296,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"orquestrador","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
