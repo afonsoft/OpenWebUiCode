@@ -606,6 +606,21 @@ public sealed partial class ChatRunExecutor(
         // para completed.
         if (run.Status != ChatRunStatus.Failed)
         {
+            // SPEC-20261229 RF-007: gate de revisão engatado com trabalho
+            // mutante ainda não revisto e leaf não-leader — a run não pode
+            // finalizar silenciosamente sem a rodada de revisão do leader.
+            var reviewBlock = await FusionReviewTerminalBlockCoreAsync(
+                config, db, run,
+                await repos.ResolveWorkdirAsync(user.Id, run.ChatId, ct), ct);
+            if (reviewBlock is not null)
+            {
+                await runEvents.AppendAsync(run.Id, "fusion_review_gate",
+                    new { status = "run_failed", reason = reviewBlock }, ct);
+                await FailAsync(run, reviewBlock);
+            }
+        }
+        if (run.Status != ChatRunStatus.Failed)
+        {
             await ApplyStructuredOutputAsync(run, effective, state, ct);
             await CompleteRunAsync(
                 new RunCompletion(run, request, user, state.Content,
@@ -1351,6 +1366,10 @@ public sealed partial class ChatRunExecutor(
           members claim and complete them), builtin_team_message (inboxes)
           and builtin_team_status (roster). Ask workers to report blockers
           over team_message instead of silently stalling.
+        - Mechanical/recurring verification work (file sweeps, builds,
+          test runs, lint loops) belongs preferentially to a persistent
+          sidekick per workstream — reuse the same sidekick_id across the
+          stream so the worker keeps context instead of re-deriving it.
         - Handoff protocol: every dispatch carries ## Goal /
           ## Frozen inputs (paths/values you already derived) /
           ## Exact commands / ## Done criteria — code, not prose.
@@ -2033,7 +2052,7 @@ public sealed partial class ChatRunExecutor(
             // SPEC-20261103-agent-turn-guard RF-001: plano/promessa sem
             // tool-call → reminder; run filha viva → turn_end_wait.
             OnTurnEndGuardAsync: (text, t) =>
-                TurnEndGuardAsync(run, text, t),
+                TurnEndGuardAsync(run, text, builtinContext.WorkspacePath, t),
             GateAsync: (call, t) => GateWithInterceptorsAsync(
                 run, cbTools, call, builtinContext, t),
             // Modo relido por rodada — o plan_exit aprovado
@@ -2122,7 +2141,7 @@ public sealed partial class ChatRunExecutor(
     /// <c>turn_nudge</c>. Flag <c>agent:turn_guard</c> (default true).
     /// </summary>
     private async Task<string?> TurnEndGuardAsync(
-        ChatRun run, string finalText, CancellationToken t)
+        ChatRun run, string finalText, string workspacePath, CancellationToken t)
     {
         if (!await config.GetAsync("agent:turn_guard", true, t))
         {
@@ -2141,6 +2160,13 @@ public sealed partial class ChatRunExecutor(
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
                 new { status = "turn_end_wait", waiting_on = waitingOn }, t);
             return null;
+        }
+        // SPEC-20261229 RF-007: revisão estrutural de trabalho mutante
+        // (filho ou direto nas condições do modo) precede os padrões
+        // genéricos — o reminder de revisão é o mais específico.
+        if (await FusionReviewGuardNudgeAsync(run, workspacePath, t) is { } fusionReminder)
+        {
+            return fusionReminder;
         }
         var patterns = await config.GetAsync<string[]?>(
             "agent:turn_guard_patterns", null, t)

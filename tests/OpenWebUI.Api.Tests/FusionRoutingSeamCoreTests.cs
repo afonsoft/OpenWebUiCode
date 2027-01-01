@@ -322,6 +322,8 @@ public class FusionRoutingSeamCoreTests
             Assert.That(prompt, Does.Contain("Leader role"));
             Assert.That(prompt, Does.Contain("[fusion_router]"),
                 "o prompt anuncia a nota estrutural de troca de leaf");
+            Assert.That(prompt, Does.Contain("persistent"),
+                "RF-007: o prompt orienta sidekick persistente por workstream");
             Assert.That(prompt, Does.Not.Contain("You are the Leader"),
                 "identidade permanente de leaf ficaria falsa após switch");
             Assert.That(prompt, Does.Not.Contain("auto/l1"),

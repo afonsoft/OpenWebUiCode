@@ -21,9 +21,103 @@ public sealed partial class ChatRunExecutor
     /// Fusion dinâmica, o modo efetivo é off, o estado está inconsistente ou
     /// a decisão é manter o leaf. A troca devolvida já está persistida no
     /// estado autoritativo e telemetrada — o pipeline aplica a mutação.</summary>
-    private Task<ChatPipeline.RoutingSeamDecision?> EvaluateFusionRoutingSeamAsync(
-        ChatRun run, ChatPipeline.RoutingSeamContext context, CancellationToken ct) =>
-        EvaluateFusionRoutingSeamCoreAsync(config, db, runEvents, run, context, ct);
+    private async Task<ChatPipeline.RoutingSeamDecision?> EvaluateFusionRoutingSeamAsync(
+        ChatRun run, ChatPipeline.RoutingSeamContext context, CancellationToken ct)
+    {
+        var decision = await EvaluateFusionRoutingSeamCoreAsync(
+            config, db, runEvents, run, context, ct);
+        await MaybeEnqueueDelegationAdviceAsync(run, context, ct);
+        return decision;
+    }
+
+    /// <summary>RF-007: recomendação de delegação — 3+ ações mecânicas/
+    /// mutantes diretas e consecutivas do Leader (default configurável)
+    /// injetam uma nota [fusion_router] no round seguinte, no máximo uma
+    /// vez a cada 4 rounds. Consultivo: não delega automaticamente, não
+    /// amplia permissões e não dispara em modo off/quality, sem sidekick
+    /// disponível ou com o leaf ativo já rebaixado.</summary>
+    private async Task MaybeEnqueueDelegationAdviceAsync(
+        ChatRun run, ChatPipeline.RoutingSeamContext context, CancellationToken ct)
+    {
+        if (!FusionModelRef.IsFusion(run.Model)
+            || !FusionModelRef.TryParseChain(run.Model, out var leaders, out var sidekicks)
+            || sidekicks.Count == 0)
+        {
+            return;
+        }
+        var mode = ResolveRunRouterMode(run);
+        if (mode is FusionRouterMode.Off or FusionRouterMode.Quality)
+        {
+            return;
+        }
+        var stateJson = await config.GetAsync<string>(
+            $"r:{run.Id}:routing.active", null, ct);
+        if (stateJson is not null
+            && FusionRoutingStateStore.TryDeserialize(stateJson, out var st)
+            && !string.Equals(st.Role, "leader", StringComparison.Ordinal))
+        {
+            return;
+        }
+        var lastRound = await config.GetAsync<int>(
+            $"r:{run.Id}:fusion.advice.lastround", -4, ct);
+        if (context.Round - lastRound < 4)
+        {
+            return;
+        }
+
+        var streak = await ComputeDirectMechanicalStreakAsync(db, run, ct);
+        var advice = FusionRoutingController.EvaluateDelegationAdvice(
+            BuildRoutingPlan(leaders, sidekicks), mode, streak,
+            FusionRoutingDefaults.DelegationAdviceThreshold(cfg),
+            context.Boundary, sidekickAvailable: true);
+        if (advice is null)
+        {
+            return;
+        }
+        await config.SetAsync($"r:{run.Id}:fusion.advice.lastround",
+            context.Round, CancellationToken.None);
+        await runEvents.AppendAsync(run.Id, "routing_decision",
+            new { status = "delegation_advice", streak, round = context.Round }, ct);
+        lock (_contextNotes)
+        {
+            _contextNotes.Enqueue(new ChatCompletionMessage(RoleSystem,
+                "[fusion_router] delegation advice: you executed " + streak
+                + " consecutive mechanical/mutating actions directly. Consider "
+                + "delegating mechanical or recurring verification work to a "
+                + "persistent sidekick (persistent:true with a stable "
+                + "sidekick_id) and keeping the leader for review and decisions."));
+        }
+    }
+
+    /// <summary>Sequência mecânica direta da run a partir dos eventos
+    /// duráveis — núcleo estático testável.</summary>
+    internal static async Task<int> ComputeDirectMechanicalStreakAsync(
+        AppDbContext db, ChatRun run, CancellationToken ct)
+    {
+        var rows = await db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == "tool_call")
+            .OrderBy(e => e.Seq)
+            .Select(e => new { e.Seq, e.PayloadJson })
+            .ToListAsync(ct);
+        var calls = new List<(long Seq, string Name)>();
+        foreach (var row in rows)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(row.PayloadJson);
+                if (doc.RootElement.TryGetProperty("name", out var n)
+                    && n.GetString() is { } name)
+                {
+                    calls.Add((row.Seq, name));
+                }
+            }
+            catch (JsonException)
+            {
+                // Payload corrompido não contribui para a sequência.
+            }
+        }
+        return FusionReviewGate.ComputeDirectMechanicalStreak(calls);
+    }
 
     /// <summary>Núcleo estático e testável da seam — as dependências são
     /// explícitas para permitir teste focado sem montar o executor.</summary>
@@ -76,6 +170,13 @@ public sealed partial class ChatRunExecutor
         var (taskClass, risk, confidence) = ClassifyRunPrompt(run);
         var failures = routingState.FailureCounts.TryGetValue(
             routingState.ActiveLeaf, out var leafFailures) ? leafFailures : 0;
+        // RF-007: evidência estrutural real dos eventos duráveis — trabalho
+        // mutante de filho sem engajamento posterior do leader e relatório
+        // incompleto alimentam a escalada de revisão (trigger turn_end).
+        var (mutatingUnreviewed, reportIncomplete) =
+            await ComputeReviewSignalsAsync(db, run, ct);
+        var reviewEscalation = await config.GetAsync<bool>(
+            $"r:{run.Id}:fusion.reviewpending", false, ct);
         var signals = new FusionRoutingSignals(
             taskClass, risk, FusionComplexity.Unknown, confidence,
             Struggle: failures > 0,
@@ -83,8 +184,8 @@ public sealed partial class ChatRunExecutor
             CacheOpportunity: false,
             CacheAffinity: false,
             DelegationActive: false,
-            ReportIncomplete: false,
-            MutatingWorkUnreviewed: false,
+            ReportIncomplete: reportIncomplete,
+            MutatingWorkUnreviewed: mutatingUnreviewed,
             BudgetUsedPct: null,
             RequiredCapabilities: new HashSet<string>(),
             CurrentLeaf: routingState.ActiveLeaf,
@@ -96,7 +197,9 @@ public sealed partial class ChatRunExecutor
 
         var trigger = context.Boundary is FusionRoutingBoundaries.Compaction
             ? FusionRoutingTriggers.OverflowCompaction
-            : FusionRoutingTriggers.RoundBoundary;
+            : reviewEscalation
+                ? FusionRoutingTriggers.TurnEnd
+                : FusionRoutingTriggers.RoundBoundary;
         var plan = BuildRoutingPlan(leaders, sidekicks);
         // RF-005: candidatos com falha técnica registrada nesta run ficam
         // fora dos elegíveis — sem isso a escalada por struggle voltaria
@@ -124,6 +227,7 @@ public sealed partial class ChatRunExecutor
         }
 
         if (decision.Action is FusionRoutingAction.SwitchCandidate
+                or FusionRoutingAction.RequireLeaderReview
             && decision.NextCandidate is { Length: > 0 } nextLeaf
             && !string.Equals(nextLeaf, routingState.ActiveLeaf, StringComparison.Ordinal))
         {
