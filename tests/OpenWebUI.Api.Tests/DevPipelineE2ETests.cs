@@ -579,6 +579,13 @@ public sealed class DevPipelineE2ETests
             // Cauda do DriveValidatePhaseAsync extraído: validação limpa
             // grava o summary no estado antes de seguir para commit.
             Assert.That(final.ValidationOutput, Is.Not.Null);
+            // Dispatch extraído (PrepareFanoutWorkersAsync): cada item
+            // ganha chat irmão registrado no estado para merge/resume.
+            Assert.That(final.FanoutItemChats.Keys, Does.Contain("implement:fa"));
+            Assert.That(final.FanoutItemChats.Keys, Does.Contain("implement:fb"));
+            Assert.That(final.FanoutItemChats["implement:fa"],
+                Is.Not.EqualTo(final.FanoutItemChats["implement:fb"]),
+                "cada worker do fan-out tem chat irmão próprio");
         }
     }
 

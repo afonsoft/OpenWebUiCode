@@ -1302,11 +1302,14 @@ public sealed class DevPipelineService(
     /// <summary>
     /// Executa a operação de fanout implement de forma assíncrona.
     /// </summary>
-    private async Task<bool> RunFanoutImplementAsync(
-        State state, List<PlanItem> fanned, List<PlanItem> rest,
-        CancellationToken ct)
+    /// <summary>Dispatch do fan-out: por item, resume reusa chat/run
+    /// completos (entram só p/ o merge); os demais ganham chat irmão novo
+    /// e run fresca — a run morta não é reusada (resume cirúrgico com
+    /// sufixo -stallN). Null = falha terminal já marcada.</summary>
+    private async Task<List<(string Key, string ChatId, string RunId,
+            string Prompt)>?> PrepareFanoutWorkersAsync(
+        State state, List<PlanItem> fanned, CancellationToken ct)
     {
-        // Dispatch: reutiliza chat/run existentes no resume; cria irmãos novos.
         var workers = new List<(string Key, string ChatId, string RunId, string Prompt)>();
         for (var idx = 0; idx < fanned.Count; idx++)
         {
@@ -1331,16 +1334,27 @@ public sealed class DevPipelineService(
             {
                 await MarkFailedAsync(state,
                     $"fan-out: sem chat irmão p/ worker '{key}' (sem binding?)");
-                return false;
+                return null;
             }
             state.FanoutItemChats[key] = chatId;
-            // Worker que não completou ganha retentativa em sufixo
-            // -stallN — a run morta não é reusada (resume cirúrgico).
             var fresh = await EnqueuePhaseRunAsync(
                 state, ImplementPhase, prompt, ct,
                 chatId: chatId, parentRunId: PlanRunId(state));
             RecordRun(state, key, fresh);
             workers.Add((key, chatId, fresh, prompt));
+        }
+        return workers;
+    }
+
+    private async Task<bool> RunFanoutImplementAsync(
+        State state, List<PlanItem> fanned, List<PlanItem> rest,
+        CancellationToken ct)
+    {
+        // Dispatch: reutiliza chat/run existentes no resume; cria irmãos novos.
+        var workers = await PrepareFanoutWorkersAsync(state, fanned, ct);
+        if (workers is null)
+        {
+            return false; // falha já marcada no helper
         }
         state.Phase = ImplementPhase;
         await SaveAsync(null, state, ct);
