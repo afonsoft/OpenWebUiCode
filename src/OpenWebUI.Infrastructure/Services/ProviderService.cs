@@ -1241,14 +1241,19 @@ public partial class ProviderService(
             var completion = IntNum(Prop(u, "completion_tokens")) ?? 0;
             var reasoning = IntNum(Prop(
                 Prop(u, "completion_tokens_details"), "reasoning_tokens"));
-            return new ProviderUsage(prompt, completion, reasoning);
+            var (bi, bo) = BillableUsageNormalizer.OpenAiShaped(
+                new ProviderUsage(prompt, completion, reasoning));
+            return new ProviderUsage(prompt, completion, reasoning,
+                BillableInputTokens: bi, BillableOutputTokens: bo);
         }
 
         var promptEval = IntNum(Prop(root, "prompt_eval_count"));
         var eval = IntNum(Prop(root, "eval_count"));
         return promptEval is null && eval is null
             ? null
-            : new ProviderUsage(promptEval ?? 0, eval ?? 0);
+            : new ProviderUsage(promptEval ?? 0, eval ?? 0,
+                BillableInputTokens: promptEval ?? 0,
+                BillableOutputTokens: eval ?? 0);
     }
 
     /// <summary>Limpa markup DSML (DeepSeek) e tags de raciocínio inline /
@@ -3262,9 +3267,18 @@ public partial class ProviderService(
             InputTokens is null && OutputTokens is null
             && CacheReadTokens is null && CacheWriteTokens is null
                 ? null
-                : new ProviderUsage(InputTokens ?? 0, OutputTokens ?? 0,
+                : WithAnthropicBillable(new ProviderUsage(
+                    InputTokens ?? 0, OutputTokens ?? 0,
                     CachedTokens: CacheReadTokens,
-                    CacheWriteTokens: CacheWriteTokens);
+                    CacheWriteTokens: CacheWriteTokens));
+    }
+
+    /// <summary>Normalização Anthropic pinada (RF-008): input billable é a
+    /// soma das três buckets — input_tokens exclui cache no contrato.</summary>
+    private static ProviderUsage WithAnthropicBillable(ProviderUsage usage)
+    {
+        var (bi, bo) = BillableUsageNormalizer.Anthropic(usage);
+        return usage with { BillableInputTokens = bi, BillableOutputTokens = bo };
     }
 
     /// <summary>usage da Messages API: input/output + campos de cache
@@ -3278,9 +3292,11 @@ public partial class ProviderService(
         {
             return null;
         }
-        return new ProviderUsage(input ?? 0, output ?? 0,
-            CachedTokens: IntNum(Prop(u, "cache_read_input_tokens")),
-            CacheWriteTokens: IntNum(Prop(u, "cache_creation_input_tokens")));
+        var cacheRead = IntNum(Prop(u, "cache_read_input_tokens"));
+        var cacheWrite = IntNum(Prop(u, "cache_creation_input_tokens"));
+        return WithAnthropicBillable(new ProviderUsage(input ?? 0, output ?? 0,
+            CachedTokens: cacheRead,
+            CacheWriteTokens: cacheWrite));
     }
 
     /// <summary>usageMetadata do Gemini: prompt/candidates/thoughts/cached
@@ -3294,9 +3310,15 @@ public partial class ProviderService(
         {
             return null;
         }
-        return new ProviderUsage(prompt ?? 0, candidates ?? 0,
-            ReasoningTokens: IntNum(Prop(u, "thoughtsTokenCount")),
+        var thoughts = IntNum(Prop(u, "thoughtsTokenCount"));
+        var geminiUsage = new ProviderUsage(prompt ?? 0, candidates ?? 0,
+            ReasoningTokens: thoughts,
             CachedTokens: IntNum(Prop(u, "cachedContentTokenCount")));
+        var (gbi, gbo) = BillableUsageNormalizer.Gemini(geminiUsage);
+        return geminiUsage with
+        {
+            BillableInputTokens = gbi, BillableOutputTokens = gbo,
+        };
     }
 
     /// <summary>Despacha um evento SSE do stream Anthropic por nome/tipo.</summary>
@@ -4851,8 +4873,13 @@ public partial class ProviderService(
         {
             return null;
         }
-        return new ProviderUsage(input ?? 0, output ?? 0,
+        var interactionsUsage = new ProviderUsage(input ?? 0, output ?? 0,
             ReasoningTokens: thought, CachedTokens: cached);
+        var (ibi, ibo) = BillableUsageNormalizer.Gemini(interactionsUsage);
+        return interactionsUsage with
+        {
+            BillableInputTokens = ibi, BillableOutputTokens = ibo,
+        };
     }
 
     /// <summary>
@@ -6172,7 +6199,8 @@ public sealed record ProviderCompletion(
 /// (<c>cache_creation_input_tokens</c> Anthropic).</param>
 public sealed record ProviderUsage(
     int PromptTokens, int CompletionTokens, int? ReasoningTokens = null,
-    int? CachedTokens = null, int? CacheWriteTokens = null);
+    int? CachedTokens = null, int? CacheWriteTokens = null,
+    int? BillableInputTokens = null, int? BillableOutputTokens = null);
 
 /// <summary>Chamada de função normalizada (Ollama/OpenAI).</summary>
 /// <param name="Id">Id da chamada (echo em tool_call_id).</param>

@@ -523,7 +523,8 @@ public static partial class ChatPipeline
     /// pelo provider (cache_creation Anthropic).</param>
     public sealed record RoundUsage(
         int Step, int PromptTokens, int CompletionTokens, int? ReasoningTokens,
-        string? ModelId = null, int? CachedTokens = null, int? CacheWriteTokens = null);
+        string? ModelId = null, int? CachedTokens = null, int? CacheWriteTokens = null,
+        int? BillableInputTokens = null, int? BillableOutputTokens = null);
 
     /// <summary>Metadata auditável de uma decisão de continuação por
     /// truncamento de output. Nunca carrega conteúdo do modelo, argumentos
@@ -896,7 +897,8 @@ public static partial class ChatPipeline
                 .Select(u => new RoundUsage(
                     u.Step, u.PromptTokens, u.CompletionTokens,
                     u.ReasoningTokens, u.ModelId, u.CachedTokens,
-                    u.CacheWriteTokens))
+                    u.CacheWriteTokens, u.BillableInputTokens,
+                    u.BillableOutputTokens))
                 .ToList() ?? new List<RoundUsage>(),
             ContinuedAnswer = new StringBuilder(resume?.ContinuedAnswer ?? ""),
             StepCount = resume?.StepCount ?? 0,
@@ -1169,7 +1171,8 @@ public static partial class ChatPipeline
                 state.StepUsages.Select(u => new StepUsage(
                     u.Step, u.PromptTokens, u.CompletionTokens,
                     u.ReasoningTokens, u.ModelId, u.CachedTokens,
-                    u.CacheWriteTokens)).ToList(),
+                    u.CacheWriteTokens, u.BillableInputTokens,
+                    u.BillableOutputTokens)).ToList(),
                 state.EmptyRounds, state.LengthContinuations,
                 state.ContinuedAnswer.ToString(), state.PendingTodos,
                 // RF-006: leaf efetivo no momento do snapshot — o request
@@ -1412,7 +1415,9 @@ public static partial class ChatPipeline
                 usage.ReasoningTokens,
                 ModelId: state.Request.Model,
                 CachedTokens: usage.CachedTokens,
-                CacheWriteTokens: usage.CacheWriteTokens));
+                CacheWriteTokens: usage.CacheWriteTokens,
+                BillableInputTokens: usage.BillableInputTokens,
+                BillableOutputTokens: usage.BillableOutputTokens));
         }
     }
 

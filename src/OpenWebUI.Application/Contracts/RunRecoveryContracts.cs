@@ -15,7 +15,9 @@ public sealed record StepUsage(
     int? ReasoningTokens,
     string? ModelId = null,
     int? CachedTokens = null,
-    int? CacheWriteTokens = null);
+    int? CacheWriteTokens = null,
+    int? BillableInputTokens = null,
+    int? BillableOutputTokens = null);
 
 /// <summary>
 /// Checkpoint do estado do tool loop numa fronteira de round

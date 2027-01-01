@@ -5504,6 +5504,17 @@ public sealed partial class ChatRunExecutor(
         {
             meta["promptTokens"] = usages.Sum(u => u.PromptTokens);
             meta["completionTokens"] = usages.Sum(u => u.CompletionTokens);
+            // RF-008: agregados billable só quando todos os steps reportam —
+            // cobertura parcial degrada omitindo o agregado em vez de
+            // apresentar soma enviesada como se fosse total.
+            if (usages.All(u => u.BillableInputTokens is not null))
+            {
+                meta["billableInputTokens"] = usages.Sum(u => u.BillableInputTokens);
+            }
+            if (usages.All(u => u.BillableOutputTokens is not null))
+            {
+                meta["billableOutputTokens"] = usages.Sum(u => u.BillableOutputTokens);
+            }
             var reasoning = usages.Sum(u => u.ReasoningTokens ?? 0);
             if (usages.Any(u => u.ReasoningTokens is not null))
             {
@@ -5532,6 +5543,14 @@ public sealed partial class ChatRunExecutor(
                 if (u.CacheWriteTokens is not null)
                 {
                     step["cacheWriteTokens"] = u.CacheWriteTokens;
+                }
+                if (u.BillableInputTokens is not null)
+                {
+                    step["billableInputTokens"] = u.BillableInputTokens;
+                }
+                if (u.BillableOutputTokens is not null)
+                {
+                    step["billableOutputTokens"] = u.BillableOutputTokens;
                 }
                 return step;
             }).ToList();

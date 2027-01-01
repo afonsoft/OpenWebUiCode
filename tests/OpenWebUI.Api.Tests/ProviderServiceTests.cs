@@ -2714,9 +2714,11 @@ public class ProviderServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(ProviderService.ParseUsage(ollama, openAi: false),
-                Is.EqualTo(new ProviderUsage(11, 6, null)));
+                Is.EqualTo(new ProviderUsage(11, 6, null,
+                    BillableInputTokens: 11, BillableOutputTokens: 6)));
             Assert.That(ProviderService.ParseUsage(openai, openAi: true),
-                Is.EqualTo(new ProviderUsage(10, 5, 2)));
+                Is.EqualTo(new ProviderUsage(10, 5, 2,
+                    BillableInputTokens: 10, BillableOutputTokens: 5)));
             Assert.That(ProviderService.ParseUsage(vazio, openAi: false), Is.Null);
             Assert.That(ProviderService.ParseUsage(vazio, openAi: true), Is.Null);
         }
