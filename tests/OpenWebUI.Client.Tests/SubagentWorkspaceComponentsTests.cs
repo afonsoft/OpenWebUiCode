@@ -346,7 +346,7 @@ public sealed class SubagentWorkspaceComponentsTests
             "evento subagent_created do stream projetou o item");
 
         ws.Detach("p");
-        cts.Cancel();
+        await cts.CancelAsync();
         await attach;
     }
 
