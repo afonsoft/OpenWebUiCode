@@ -1651,7 +1651,15 @@ public sealed class DelegateTaskBuiltinTool(
 
         var directModel = ReadString(r.Args, "model", MaxModelRefChars + 1)?.Trim();
         var requestedEffort = ReadString(r.Args, "effort", int.MaxValue)?.Trim().ToLowerInvariant();
-        var model = parentRun.Model;
+        // SPEC-20261229-fusion-dynamic-routing RF-004 (fatia F3) — correção
+        // do persistent sidekick resume: sem override explícito o default é
+        // o primeiro modelo/cadeia persistida no ModelsJson do chat filho,
+        // NÃO a ref fusion do pai (o filho desenvolve leaf próprio entre
+        // handoffs). O override explícito continua vencendo.
+        var chatDeclared = FirstDeclaredModel(target.ModelsJson);
+        var model = chatDeclared ?? parentRun.Model;
+        string? affinityLeaf = null;
+        var configResume = scope.ServiceProvider.GetRequiredService<ConfigService>();
         if (directModel is not null || requestedEffort is not null)
         {
             var (resolvedModel, modelError) = await ApplyEffortOverrideAsync(
@@ -1662,6 +1670,21 @@ public sealed class DelegateTaskBuiltinTool(
                 return modelError;
             }
             model = resolvedModel!;
+        }
+        else
+        {
+            // Warm-cache affinity (RF-004): o último leaf dinâmico do chat
+            // (kv c:{chat}:routing.lastLeaf) vence a preferência declarada
+            // entre sidekicks quando continua válido/compatível e o novo
+            // handoff não exige escalada por risco/complexidade/struggle/
+            // capability — manutenção registra cache_affinity; a escalada
+            // registra os códigos estruturais da causa.
+            affinityLeaf = await ResolveWarmAffinityLeafAsync(
+                configResume, target, fullPrompt, model, ct);
+            if (affinityLeaf is not null)
+            {
+                model = affinityLeaf;
+            }
         }
 
         await JoinResumeTeamAsync(db, context, target, joinTeam, ct);
@@ -1703,6 +1726,31 @@ public sealed class DelegateTaskBuiltinTool(
         {
             StructuredOutput.AttachContract(childRun, r.OutputContract);
         }
+        // RF-004 telemetria do resume + atualização do leaf dinâmico do
+        // chat: o leaf efetivo deste handoff vira o último conhecido —
+        // switch/conclusão do executor atualizam nas fatias G. Manutenção
+        // por affinity registra cache_affinity; seleção nova registra o
+        // trigger child_resume.
+        var leafAtual = ChainModelRef.TryParse(model, out var modelChain)
+            ? modelChain[0]
+            : model;
+        await config.SetAsync($"c:{target.Id}:routing.lastLeaf", leafAtual, ct);
+        if (directModel is null)
+        {
+            await config.SetAsync(
+                $"r:{childRun.Id}:routing.select_child",
+                JsonSerializer.Serialize(new
+                {
+                    action = nameof(FusionRoutingAction.SelectChildCandidate),
+                    trigger = FusionRoutingTriggers.ChildResume,
+                    boundary = FusionRoutingBoundaries.Dispatch,
+                    confidence = nameof(FusionConfidence.Medium),
+                    reasonCodes = affinityLeaf is not null
+                        ? new[] { FusionRoutingReasonCodes.CacheAffinity }
+                        : Array.Empty<string>(),
+                    candidate = leafAtual,
+                }, JsonOptions), ct);
+        }
         db.ChatRuns.Add(childRun);
         await db.SaveChangesAsync(ct);
         dispatcher.Enqueue(childRun.Id);
@@ -1724,6 +1772,69 @@ public sealed class DelegateTaskBuiltinTool(
         return await WaitForChildAsync(
             new ChildWait(db, scope, context, target, childRun,
                 AutoMerge: false, link, dispatcher, events), ct);
+    }
+
+    /// <summary>Primeiro modelo declarado no ModelsJson do chat (array
+    /// JSON) — null quando vazio/malformado.</summary>
+    private static string? FirstDeclaredModel(string? modelsJson)
+    {
+        if (string.IsNullOrWhiteSpace(modelsJson))
+        {
+            return null;
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(modelsJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Array
+                && doc.RootElement.GetArrayLength() > 0
+                && doc.RootElement[0].ValueKind == JsonValueKind.String
+                    ? doc.RootElement[0].GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Warm affinity do resume (RF-004): devolve o leaf persistido em
+    /// <c>c:{chat}:routing.lastLeaf</c> quando ele continua compatível
+    /// com a cadeia default e o handoff não exige escalada — caso
+    /// contrário null (o default declarado ou a escalada decide).
+    /// </summary>
+    private static async Task<string?> ResolveWarmAffinityLeafAsync(
+        ConfigService config, Chat target, string? fullPrompt,
+        string defaultModel, CancellationToken ct)
+    {
+        var lastLeaf = await config.GetAsync<string?>(
+            $"c:{target.Id}:routing.lastLeaf", null, ct);
+        if (string.IsNullOrWhiteSpace(lastLeaf))
+        {
+            return null;
+        }
+        // Escalada obrigatória: risco high/critical ou sensível no novo
+        // handoff invalida a affinity — o default/roteamento decide.
+        var (_, risk, _) = FusionSignalsClassifier.ClassifyDispatchPrompt(fullPrompt);
+        if (risk is FusionRiskClass.High or FusionRiskClass.Critical)
+        {
+            return null;
+        }
+        // Compatibilidade: o leaf precisa fazer parte da cadeia default
+        // (ou ser ela mesma) — leaf de composição antiga não é válido.
+        if (ChainModelRef.TryParse(defaultModel, out var chain))
+        {
+            return chain.Contains(lastLeaf, StringComparer.Ordinal)
+                ? defaultModel.StartsWith(lastLeaf + ",", StringComparison.Ordinal)
+                    || string.Equals(defaultModel, lastLeaf, StringComparison.Ordinal)
+                        ? defaultModel
+                        : ChainModelRef.Format(
+                            [lastLeaf, .. chain.Where(c => c != lastLeaf)])
+                : null;
+        }
+        return string.Equals(defaultModel, lastLeaf, StringComparison.Ordinal)
+            ? defaultModel
+            : null;
     }
 
     /// <summary>
