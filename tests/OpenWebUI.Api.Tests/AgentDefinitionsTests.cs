@@ -804,6 +804,93 @@ public class AgentDefinitionsTests
         Assert.That(childRun.Model, Is.EqualTo("m/direct"));
     }
 
+    // Covers SPEC-20261229-fusion-dynamic-routing RF-004 (fatia F1):
+    // filho de run fusion herda o plano estrutural persistido no kv
+    // r:{run}:fusion.plan — parse legacy da ref do pai quando o pai não
+    // tem plano próprio.
+    [Test]
+    public async Task Delegate_PaiFusion_PersistePlanoEstruturalNoFilho()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await using (var db0 = NewDb())
+        {
+            var tracked = await db0.ChatRuns.FindAsync(parentRun.Id);
+            tracked!.Model = "fusion:fake:1>fake:mem";
+            await db0.SaveChangesAsync();
+        }
+        parentRun.Model = "fusion:fake:1>fake:mem";
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        var json = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:fusion.plan", null, default);
+        Assert.That(json, Is.Not.Null);
+        Assert.That(FusionChildPlanBuilder.TryDeserialize(json!, out var plan), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(plan!.Candidates, Has.Count.EqualTo(2));
+            Assert.That(plan.Candidates[0].Model, Is.EqualTo("fake:1"));
+            Assert.That(plan.Candidates[0].Role, Is.EqualTo("leader"));
+            Assert.That(plan.Candidates[0].Source, Is.EqualTo("legacy"));
+            Assert.That(plan.Candidates[1].Role, Is.EqualTo("sidekick"));
+        }
+    }
+
+    // Plano kv do pai é reemitido no filho com source=inherited
+    // (delegações aninhadas propagam a composição original).
+    [Test]
+    public async Task Delegate_PlanoDoPai_PropagaComoInherited()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        var parentPlan = FusionChildPlanBuilder.Build(
+            "fusion:fake:1>fake:mem", null, null)!;
+        await Config().SetAsync(
+            $"r:{parentRun.Id}:fusion.plan",
+            FusionChildPlanBuilder.Serialize(parentPlan), default);
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        var json = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:fusion.plan", null, default);
+        Assert.That(FusionChildPlanBuilder.TryDeserialize(json!, out var plan), Is.True);
+        Assert.That(plan!.Candidates.All(c => c.Source == "inherited"), Is.True);
+    }
+
+    // Run plain sem composição em nenhum caminho não carrega plano —
+    // compatibilidade com delegações fora do modo fusion.
+    [Test]
+    public async Task Delegate_RunPlain_NaoPersistePlano()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        var json = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:fusion.plan", null, default);
+        Assert.That(json, Is.Null);
+    }
+
     [Test]
     public async Task Delegate_ParentStrictTools_PropagaConstraintParaFilho()
     {

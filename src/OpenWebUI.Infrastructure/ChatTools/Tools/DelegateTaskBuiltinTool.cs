@@ -645,6 +645,36 @@ public sealed class DelegateTaskBuiltinTool(
         await PersistChildConstraintsAsync(
             config, agent, childRun, plan, parentMaxTier, ct);
 
+        // SPEC-20261229-fusion-dynamic-routing RF-004 (fatia F1): plano
+        // estrutural fusion herdado — composição do pai (ou ref explícita
+        // do filho) persistida antes do enqueue; se a persistência falhar
+        // o dispatch falha junto (o roteador não pode operar sem plano).
+        var parentPlanJson = await config.GetAsync<string?>(
+            $"r:{parentRun.Id}:fusion.plan", null, ct);
+        var childPlan = FusionChildPlanBuilder.Build(
+            directModel ?? (agent?.Model is { Length: > 0 } agentModelForPlan
+                    && FusionModelRef.IsFusion(agentModelForPlan)
+                ? agentModelForPlan
+                : null),
+            parentRun.Model, parentPlanJson);
+        if (childPlan is not null)
+        {
+            try
+            {
+                await config.SetAsync(
+                    $"r:{childRun.Id}:fusion.plan",
+                    FusionChildPlanBuilder.Serialize(childPlan), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                childRun.Status = ChatRunStatus.Failed;
+                childRun.Error = "fusion_plan_persist_failed: não foi possível "
+                    + "persistir o plano estrutural da delegação.";
+                await db.SaveChangesAsync(ct);
+                return (new BuiltinToolResult(childRun.Error), childChat.Id);
+            }
+        }
+
         // RF-003 (SPEC-20261103): run nascida de fork carrega a marca —
         // o delegate_task dela nega fork-in-fork ("forks cannot create
         // forks — execute directly").

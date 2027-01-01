@@ -239,3 +239,23 @@ public static class FusionRoutingBoundaries
     public const string TurnEnd = "turn_end";
     public const string Recovery = "recovery";
 }
+
+/// <summary>Candidato do plano estrutural herdado por runs filhas
+/// (SPEC-20261229-fusion-dynamic-routing RF-004): composição fusion do
+/// pai persistida no kv <c>r:{run}:fusion.plan</c> antes do enqueue.</summary>
+/// <param name="Model">Id do modelo folha.</param>
+/// <param name="Role">leader ou sidekick.</param>
+/// <param name="DeclaredIndex">Posição dentro do papel na ref declarada.</param>
+/// <param name="Source">explicit (ref do próprio filho), inherited
+/// (composição do pai) ou legacy (parse da ref do pai sem plano kv —
+/// chains antigas/manuais).</param>
+public sealed record FusionChildPlanCandidate(
+    string Model, string Role, int DeclaredIndex, string Source);
+
+/// <summary>Documento persistido no kv <c>r:{run}:fusion.plan</c>.</summary>
+public sealed record FusionChildPlanDocument(
+    int Version, IReadOnlyList<FusionChildPlanCandidate> Candidates)
+{
+    /// <summary>Versão corrente do documento.</summary>
+    public const int CurrentVersion = 1;
+}
