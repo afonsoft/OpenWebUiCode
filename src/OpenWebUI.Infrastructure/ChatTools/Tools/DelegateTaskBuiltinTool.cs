@@ -1195,7 +1195,7 @@ public sealed class DelegateTaskBuiltinTool(
         // em vez disso, RF-004); low/medium mantém sidekicks→leaders.
         var chosen = decision.NextCandidate ?? currentDefault;
         var chosenRole = decision.NextCandidateRole
-            ?? candidates.FirstOrDefault(c => c.ModelId == chosen).Role
+            ?? candidates.FirstOrDefault(c => c.ModelId == chosen)?.Role
             ?? "sidekick";
         var restrictToLeaders = risk is FusionRiskClass.High or FusionRiskClass.Critical
             || taskClass is FusionTaskClass.SecuritySensitive or FusionTaskClass.CorrectnessCritical;
