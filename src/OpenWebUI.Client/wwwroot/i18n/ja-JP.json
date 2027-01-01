@@ -1617,5 +1617,11 @@
   "subagents.status_finished": "完了",
   "subagents.status_error": "エラー",
   "subagents.status_cancelled": "キャンセル",
-  "subagents.status_interrupted": "中断"
+  "subagents.status_interrupted": "中断",
+  "subagents.summary_aria": "サブエージェントの概要",
+  "subagents.unnamed": "サブエージェント",
+  "subagents.action_pause": "一時停止",
+  "subagents.action_resume": "再開",
+  "subagents.action_stop": "停止",
+  "subagents.action_retry": "再試行"
 }

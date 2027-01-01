@@ -1617,5 +1617,11 @@
   "subagents.status_finished": "Finished",
   "subagents.status_error": "Error",
   "subagents.status_cancelled": "Cancelled",
-  "subagents.status_interrupted": "Interrupted"
+  "subagents.status_interrupted": "Interrupted",
+  "subagents.summary_aria": "Sub-agents summary",
+  "subagents.unnamed": "Sub-agent",
+  "subagents.action_pause": "Pause",
+  "subagents.action_resume": "Resume",
+  "subagents.action_stop": "Stop",
+  "subagents.action_retry": "Retry"
 }

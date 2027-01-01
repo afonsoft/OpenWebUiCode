@@ -1617,5 +1617,11 @@
   "subagents.status_finished": "已完成",
   "subagents.status_error": "错误",
   "subagents.status_cancelled": "已取消",
-  "subagents.status_interrupted": "已中断"
+  "subagents.status_interrupted": "已中断",
+  "subagents.summary_aria": "子代理摘要",
+  "subagents.unnamed": "子代理",
+  "subagents.action_pause": "暂停",
+  "subagents.action_resume": "继续",
+  "subagents.action_stop": "停止",
+  "subagents.action_retry": "重试"
 }

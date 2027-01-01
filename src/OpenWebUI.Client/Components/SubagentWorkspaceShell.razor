@@ -17,8 +17,11 @@
 else
 {
     <div class="flex h-full w-full min-w-0" data-testid="subagent-workspace-shell">
-        <div class="@MainColumnClass min-w-0 h-full">
-            <ChatView ChatId="@ChatId" />
+        <div class="@MainColumnClass min-w-0 h-full flex flex-col">
+            <SubagentsSummaryCard ChatId="@ChatId" />
+            <div class="flex-1 min-h-0">
+                <ChatView ChatId="@ChatId" />
+            </div>
         </div>
         @if (WorkspaceAtivo && Layout != "main")
         {

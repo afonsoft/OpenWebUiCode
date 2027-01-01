@@ -1617,5 +1617,11 @@
   "subagents.status_finished": "Concluído",
   "subagents.status_error": "Erro",
   "subagents.status_cancelled": "Cancelado",
-  "subagents.status_interrupted": "Interrompido"
+  "subagents.status_interrupted": "Interrompido",
+  "subagents.summary_aria": "Resumo dos sub-agentes",
+  "subagents.unnamed": "Sub-agente",
+  "subagents.action_pause": "Pausar",
+  "subagents.action_resume": "Retomar",
+  "subagents.action_stop": "Parar",
+  "subagents.action_retry": "Retentar"
 }

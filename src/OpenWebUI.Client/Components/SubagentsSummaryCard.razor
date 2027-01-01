@@ -1,0 +1,192 @@
+@inject LocalizationService L
+@inject SubagentWorkspaceState Ws
+@inject ChatStreamService ChatStream
+@inject NavigationManager Nav
+
+@*
+    SPEC-20261228 RF-011/D3: resumo consolidado do workspace na thread
+    principal — sticky no topo da viewport de mensagens. Mesma projeção
+    do backend (o cliente nunca re-deriva estado); barra segmentada por
+    estado canônico, contadores, sub-agentes em accordions, artefatos em
+    formato compacto e ações rápidas de ciclo de vida (RNF-006).
+*@
+
+@if (View is not null && View.Items.Count > 0)
+{
+    var aggregate = View.Aggregate;
+    <section class="mx-auto w-full max-w-4xl px-4 pt-2"
+             aria-label="@L["subagents.summary_aria"]"
+             data-testid="subagents-summary-card">
+        <div class="rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
+            <button type="button"
+                    class="flex w-full items-center gap-3 px-3 py-2 text-left"
+                    aria-expanded="@_expanded.ToString().ToLowerInvariant()"
+                    data-testid="subagents-summary-toggle"
+                    @onclick="() => _expanded = !_expanded">
+                <div class="flex items-center gap-1 min-w-0 flex-1" aria-hidden="true">
+                    @{ var total = View.Items.Count; }
+                    @foreach (var seg in Segments())
+                    {
+                        var pct = Math.Max(4.0, 100.0 * seg.Count / total);
+                        <span class="h-1.5 rounded-full @seg.Color"
+                              style="width: @pct.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"
+                              title="@seg.Label: @seg.Count"></span>
+                    }
+                </div>
+                <div class="flex flex-none items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                    @if (aggregate is not SubagentAggregateStatus.None)
+                    {
+                        <SubagentStatusBadge Status="@aggregate.ToString()" />
+                    }
+                    <span class="tabular-nums" data-testid="subagents-summary-count">@View.Items.Count</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
+                         class="w-4 h-4 transition-transform @(_expanded ? "rotate-180" : "")">
+                        <path fill-rule="evenodd" d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+                    </svg>
+                </div>
+            </button>
+            @if (_expanded)
+            {
+                <ul class="border-t border-gray-100 dark:border-gray-800/60 divide-y divide-gray-100 dark:divide-gray-800/60"
+                    data-testid="subagents-summary-list">
+                    @foreach (var item in View.Items.Values)
+                    {
+                        var open = _openItems.Contains(item.RunId);
+                        <li>
+                            <div class="flex items-center gap-2 px-3 py-1.5">
+                                <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                        data-testid="subagent-summary-item"
+                                        @onclick="() => ToggleItem(item.RunId)">
+                                    <SubagentStatusBadge Status="@item.Status.ToString()" />
+                                    <span class="truncate text-xs text-gray-700 dark:text-gray-200">
+                                        @(item.AgentName ?? item.Title)
+                                    </span>
+                                </button>
+                                <div class="flex flex-none items-center gap-1">
+                                    @if (item.Status is SubagentCanonicalStatus.AwaitingInput)
+                                    {
+                                        <span class="text-[10px] text-yellow-700 dark:text-yellow-300" data-testid="subagent-summary-pending">
+                                            @(item.PendingApprovalCallId is not null ? L["subagents.waiting_approval"] : L["subagents.waiting_question"])
+                                        </span>
+                                    }
+                                    @if (item.Status is SubagentCanonicalStatus.Running or SubagentCanonicalStatus.Deciding)
+                                    {
+                                        <button type="button" class="rounded px-1.5 py-0.5 text-[10px] text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+                                                data-testid="subagent-action-pause"
+                                                @onclick="() => Lifecycle(item, LifecycleAction.Pause)">@L["subagents.action_pause"]</button>
+                                    }
+                                    @if (item.Status is SubagentCanonicalStatus.Paused)
+                                    {
+                                        <button type="button" class="rounded px-1.5 py-0.5 text-[10px] text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+                                                data-testid="subagent-action-resume"
+                                                @onclick="() => Lifecycle(item, LifecycleAction.Resume)">@L["subagents.action_resume"]</button>
+                                    }
+                                    @if (item.Status is SubagentCanonicalStatus.Error or SubagentCanonicalStatus.Interrupted or SubagentCanonicalStatus.Cancelled)
+                                    {
+                                        <button type="button" class="rounded px-1.5 py-0.5 text-[10px] text-blue-600 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-900/30"
+                                                data-testid="subagent-action-retry"
+                                                @onclick="() => Lifecycle(item, LifecycleAction.Retry)">@L["subagents.action_retry"]</button>
+                                    }
+                                    @if (item.Status is SubagentCanonicalStatus.Running or SubagentCanonicalStatus.Deciding or SubagentCanonicalStatus.Paused or SubagentCanonicalStatus.AwaitingInput)
+                                    {
+                                        <button type="button" class="rounded px-1.5 py-0.5 text-[10px] text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/30"
+                                                data-testid="subagent-action-stop"
+                                                @onclick="() => Lifecycle(item, LifecycleAction.Stop)">@L["subagents.action_stop"]</button>
+                                    }
+                                    <button type="button" class="rounded px-1.5 py-0.5 text-[10px] text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+                                            data-testid="subagent-action-focus"
+                                            @onclick="() => Ws.SetFocus(ChatId!, item.ChatId)">@L["subagents.focus"]</button>
+                                </div>
+                            </div>
+                            @if (open)
+                            {
+                                <div class="px-3 pb-2">
+                                    @if (item.SummaryPreview is not null)
+                                    {
+                                        <p class="text-xs text-gray-500 dark:text-gray-400 line-clamp-2">@item.SummaryPreview</p>
+                                    }
+                                    @if (item.Artifacts.Count > 0)
+                                    {
+                                        <ul class="mt-1 space-y-0.5" data-testid="subagent-summary-artifacts">
+                                            @foreach (var artifact in item.Artifacts)
+                                            {
+                                                <li class="text-[11px] text-gray-500 dark:text-gray-400">
+                                                    <span class="font-medium text-gray-600 dark:text-gray-300">@artifact.Title</span>
+                                                    — @artifact.Summary
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                </div>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private bool _expanded;
+    private readonly HashSet<string> _openItems = new(StringComparer.Ordinal);
+
+    /// <summary>Chat da thread principal — necessário para as ações de lifecycle.</summary>
+    [Parameter] public string? ChatId { get; set; }
+
+    private SubagentWorkspaceState.WorkspaceView? View => ChatId is null ? null : Ws.ViewOf(ChatId);
+
+    private enum LifecycleAction { Pause, Resume, Stop, Retry }
+
+    private void ToggleItem(string runId)
+    {
+        if (!_openItems.Remove(runId)) _openItems.Add(runId);
+    }
+
+    private IEnumerable<(int Count, string Color, string Label)> Segments()
+    {
+        var groups = View!.Items.Values
+            .GroupBy(i => i.Status)
+            .OrderByDescending(g => g.Count());
+        foreach (var group in groups)
+        {
+            var color = group.Key switch
+            {
+                SubagentCanonicalStatus.Running or SubagentCanonicalStatus.Deciding => "bg-blue-500",
+                SubagentCanonicalStatus.AwaitingInput => "bg-yellow-500",
+                SubagentCanonicalStatus.Error or SubagentCanonicalStatus.Interrupted => "bg-red-500",
+                SubagentCanonicalStatus.Finished => "bg-green-500",
+                _ => "bg-gray-400",
+            };
+            yield return (group.Count(), color, group.Key.ToString());
+        }
+    }
+
+    /// <summary>
+    /// Ação rápida de ciclo de vida pelo próprio painel — RNF-006: usa os
+    /// endpoints existentes de pause/resume/stop e o retry dedicado; o
+    /// refresh vem pelo próximo evento do stream (INV-007 — o cliente
+    /// nunca re-deriva).
+    /// </summary>
+    private async Task Lifecycle(SubagentWorkspaceItem item, LifecycleAction action)
+    {
+        // A run vive no chat filho — pause/resume/stop/retry vão pelo
+        // endpoint da própria child (item.ChatId), não do pai.
+        if (item.RunId is null) return;
+        try
+        {
+            _ = action switch
+            {
+                LifecycleAction.Pause => await ChatStream.PauseRunAsync(item.ChatId, item.RunId),
+                LifecycleAction.Resume => await ChatStream.ResumeRunAsync(item.ChatId, item.RunId),
+                LifecycleAction.Stop => await ChatStream.StopRunAsync(item.ChatId, item.RunId),
+                LifecycleAction.Retry => await ChatStream.RetryRunAsync(item.ChatId, item.RunId) is not null,
+                _ => false,
+            };
+        }
+        catch (HttpRequestException)
+        {
+            // Falha de transporte — o próximo poll/stream repõe o estado real.
+        }
+    }
+}
