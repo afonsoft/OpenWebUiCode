@@ -1318,24 +1318,17 @@ public sealed class DevPipelineService(
             var prompt = ItemPrompt(state, item, key);
             state.FanoutItemChats.TryGetValue(key, out var chatId);
             var runId = EffectiveRunId(state, key);
-            if (runId is not null
-                && await RunStatusAsync(runId, ct)
-                    is { Status: ChatRunStatus.Completed })
+            // resume: completou — entra só p/ o merge (sem chat, drop).
+            var completed = runId is not null
+                && await RunStatusAsync(runId, ct) is { Status: ChatRunStatus.Completed };
+            if (completed)
             {
-                if (chatId is not null)
-                {
-                    workers.Add((key, chatId, runId, prompt));
-                }
-                continue; // resume: já completou — entra só p/ o merge
+                if (chatId is not null) workers.Add((key, chatId, runId!, prompt));
+                continue;
             }
             chatId ??= await CreateSiblingChatAsync(
                 state, item.Title ?? item.Id ?? "item", ct);
-            if (chatId is null)
-            {
-                await MarkFailedAsync(state,
-                    $"fan-out: sem chat irmão p/ worker '{key}' (sem binding?)");
-                return null;
-            }
+            if (chatId is null) { await MarkFailedAsync(state, $"fan-out: sem chat irmão p/ worker '{key}' (sem binding?)"); return null; }
             state.FanoutItemChats[key] = chatId;
             var fresh = await EnqueuePhaseRunAsync(
                 state, ImplementPhase, prompt, ct,
