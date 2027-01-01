@@ -832,7 +832,7 @@ public class FusionDynamicRoutingTests
             [];
 
         public Microsoft.Extensions.Primitives.IChangeToken GetReloadToken() =>
-            new Microsoft.Extensions.Primitives.CancellationChangeToken(System.Threading.CancellationToken.None);
+            new Microsoft.Extensions.Primitives.CancellationChangeToken(CancellationToken.None);
 
         public Microsoft.Extensions.Configuration.IConfigurationSection GetSection(string key) =>
             throw new NotSupportedException();

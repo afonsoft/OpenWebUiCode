@@ -21,10 +21,10 @@ public static class FusionRoutingDefaults
     public const string EnabledConfigKey = "fusion.routing.enabled";
 
     /// <summary>Variável de ambiente equivalente ao kill-switch.</summary>
-    public const string EnabledEnvVar = "FUSION_ROUTING_ENABLED";
+    private const string EnabledEnvVar = "FUSION_ROUTING_ENABLED";
 
     /// <summary>Prefixo de ref que opta pelo roteador Fusion.</summary>
-    public const string FusionRefPrefix = "fusion:";
+    private const string FusionRefPrefix = "fusion:";
 
     /// <summary>Kill-switch ligado por default — só valores explicitamente
     /// falsos ("false"/"0", case-insensitive) desligam.</summary>

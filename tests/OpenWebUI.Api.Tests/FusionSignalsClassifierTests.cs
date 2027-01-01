@@ -1,4 +1,3 @@
-using NUnit.Framework;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Infrastructure.Services;
 
@@ -12,14 +11,14 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class FusionSignalsClassifierTests
 {
-    private static FusionToolJournalEntry Read(string tool = "builtin:file_read") =>
-        new(tool, null, Success: true, Mutating: false, FilesTouched: 0);
+    private static FusionToolJournalEntry Read() =>
+        new(null, Success: true, Mutating: false, FilesTouched: 0);
 
     private static FusionToolJournalEntry Edit(int files = 1, bool success = true) =>
-        new("builtin:file_write", null, success, Mutating: true, FilesTouched: files);
+        new(null, success, Mutating: true, FilesTouched: files);
 
     private static FusionToolJournalEntry Shell(string command, bool success = true, bool mutating = false) =>
-        new("builtin:shell_exec", command, success, mutating, FilesTouched: 0);
+        new(command, success, mutating, FilesTouched: 0);
 
     [Test]
     public void EmptyTail_UnknownNeverLow()
@@ -75,7 +74,7 @@ public class FusionSignalsClassifierTests
     [Test]
     public void RepetitiveSmallEdits_ClassifyAsMechanical()
     {
-        var tail = new[] { Edit(1), Edit(1), Edit(1) };
+        var tail = new[] { Edit(), Edit(), Edit() };
         var (task, risk, complexity, _) = FusionSignalsClassifier.ClassifyWork(tail);
         using (Assert.EnterMultipleScope())
         {
@@ -104,7 +103,7 @@ public class FusionSignalsClassifierTests
         // mesmo cercado de edições mecânicas, o risco não sai baixo.
         var tail = new[]
         {
-            Edit(1), Edit(1),
+            Edit(), Edit(),
             Shell("sudo rm -rf /var/data/production"),
         };
         var (_, risk, _, _) = FusionSignalsClassifier.ClassifyWork(tail);
@@ -177,7 +176,7 @@ public class FusionSignalsClassifierTests
     [Test]
     public void FormatCommands_ClassifyAsMechanical()
     {
-        var tail = new[] { Shell("dotnet format OpenWebUI.slnx"), Edit(1) };
+        var tail = new[] { Shell("dotnet format OpenWebUI.slnx"), Edit() };
         var (task, _, _, _) = FusionSignalsClassifier.ClassifyWork(tail);
         Assert.That(task, Is.EqualTo(FusionTaskClass.Mechanical));
     }
