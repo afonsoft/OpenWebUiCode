@@ -100,7 +100,7 @@ public sealed class SkillToolRestrictionService(
         var adminOff = await overlay.AdminDisabledSkillNamesAsync(ct);
         restrictive.AddRange(auto
             .Where(s => !hidden.Contains(s.Name) && !adminOff.Contains(s.Name))
-            .Select(s => (HashSet<string>)[.. s.AllowedTools!]));
+            .Select(s => s.AllowedTools!.ToHashSet()));
     }
 
     /// <summary>

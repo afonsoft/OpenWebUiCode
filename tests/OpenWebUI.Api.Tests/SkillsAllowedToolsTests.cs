@@ -188,6 +188,28 @@ public class SkillsAllowedToolsTests
         Assert.That(allowed, Is.EquivalentTo(FileReadArray));
     }
 
+    /// <summary>Covers a acumulação de múltiplas restrições autoinvoke
+    /// (loop extraído com ToHashSet direto): duas skills autoinvoke do
+    /// repo intersectam seus conjuntos de allowed-tools.</summary>
+    [Test]
+    public async Task Resolve_DoisAutoinvoke_Intersecao()
+    {
+        var dir = Directory.CreateDirectory(
+            Path.Join(_dir, ".agents", "skills")).FullName;
+        await File.WriteAllTextAsync(
+            Path.Join(Directory.CreateDirectory(
+                Path.Join(dir, "ra")).FullName, "SKILL.md"),
+            "---\nname: ra\nautoinvoke: true\nallowed-tools: file_read,file_write\n---\ncorpo");
+        await File.WriteAllTextAsync(
+            Path.Join(Directory.CreateDirectory(
+                Path.Join(dir, "rb")).FullName, "SKILL.md"),
+            "---\nname: rb\nautoinvoke: true\nallowed-tools: file_read,file_edit\n---\ncorpo");
+        var svc = BuildService();
+
+        var allowed = await svc.ResolveAsync("u1", "provider-model", _dir, CancellationToken.None);
+        Assert.That(allowed, Is.EquivalentTo(FileReadArray));
+    }
+
     // ---------------- helpers ----------------
 
     private Skill SeedSkill(string name, string? allowedTools)

@@ -447,7 +447,7 @@ public sealed class ModelSkillsContributor(AppDbContext db)
         {
             var description = string.IsNullOrWhiteSpace(s.Description)
                 ? "(sem descrição)" : s.Description.Replace('\n', ' ');
-            return (string?)$"## Skill: {s.Name}\n- {s.Name} — {description}";
+            return $"## Skill: {s.Name}\n- {s.Name} — {description}";
         }).ToList();
     }
 
