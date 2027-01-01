@@ -1118,7 +1118,7 @@ public sealed class DelegateTaskBuiltinTool(
     /// </summary>
     private static async Task<(string? Model, BuiltinToolResult? Error, FusionRoutingDecision? Decision)>
         TryRouteChildCandidateAsync(
-            IServiceScope scope, ChatRun parentRun, string inherited,
+            IServiceScope scope, ChatRun parentRun,
             string? dispatchPrompt, CancellationToken ct)
     {
         var configService = scope.ServiceProvider.GetRequiredService<ConfigService>();
@@ -1143,9 +1143,13 @@ public sealed class DelegateTaskBuiltinTool(
         var candidates = composition.Candidates
             .Select(c => new RoutingCandidate(c.Model, c.Role, c.DeclaredIndex))
             .ToList();
-        var firstSidekick = candidates.FirstOrDefault(c => c.Role == "sidekick");
-        var firstLeader = candidates.FirstOrDefault(c => c.Role == "leader");
-        var currentDefault = firstSidekick.ModelId ?? firstLeader.ModelId;
+        var firstSidekickId = candidates.FirstOrDefault(c => c.Role == "sidekick")?.ModelId;
+        var firstLeaderId = candidates.FirstOrDefault(c => c.Role == "leader")?.ModelId;
+        var currentDefault = firstSidekickId ?? firstLeaderId;
+        if (currentDefault is null)
+        {
+            return (null, null, null);
+        }
         var signals = new FusionRoutingSignals(
             taskClass, risk, FusionComplexity.Unknown, confidence,
             Struggle: false,
@@ -1158,7 +1162,7 @@ public sealed class DelegateTaskBuiltinTool(
             BudgetUsedPct: null,
             RequiredCapabilities: new HashSet<string>(),
             CurrentLeaf: currentDefault,
-            CurrentLeafRole: firstSidekick.ModelId is not null ? "sidekick" : "leader",
+            CurrentLeafRole: firstSidekickId is not null ? "sidekick" : "leader",
             ProviderRound: 0,
             RoundsSinceLastSwitch: int.MaxValue,
             SideEffectFree: true,
@@ -1208,7 +1212,7 @@ public sealed class DelegateTaskBuiltinTool(
             ordered.AddRange(candidates
                 .Where(c => c.Role == "leader" && c.ModelId != chosen)
                 .Select(c => c.ModelId));
-            if (ordered.Count == 0 || firstLeader.ModelId is null)
+            if (ordered.Count == 0 || firstLeaderId is null)
             {
                 return (null, new BuiltinToolResult(
                     "capability_gap: nenhum candidato leader disponível para o risco classificado."), null);
@@ -1295,7 +1299,7 @@ public sealed class DelegateTaskBuiltinTool(
             // classifica a subtarefa e escolhe o candidato inicial —
             // reordenando a cadeia herdada dentro dos limites do risco.
             var routed = await TryRouteChildCandidateAsync(
-                scope, parentRun, inherited, dispatchPrompt, ct);
+                scope, parentRun, dispatchPrompt, ct);
             if (routed.Error is not null)
             {
                 return (null, routed.Error, null);
