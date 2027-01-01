@@ -2781,6 +2781,26 @@ public partial class ProviderService(
     }
 
     /// <summary>Remapeia os params OpenAI do request para o payload Anthropic.</summary>
+    /// <summary>
+    /// Chaves internas de control-plane em <c>Params</c> — controlam
+    /// comportamento do harness (modo de agente, delegação, contexto
+    /// gerado, roteador Fusion) e nunca podem ser serializadas no corpo
+    /// de nenhum provider.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> InternalParamKeys =
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "mode", "agent", "subagent", "gen_context", "fusionRouter",
+        };
+
+    /// <summary>
+    /// Chaves internas de control-plane nunca vão ao provider
+    /// (SPEC-20261229-fusion-dynamic-routing RF-003): mode/agent/subagent/
+    /// gen_context já vazavam antes deste filtro — o payload OpenAI-shaped
+    /// copiava params verbatim sem distinção.
+    /// </summary>
+    internal static bool IsInternalParam(string key) => InternalParamKeys.Contains(key);
+
     private static void ApplyAnthropicParams(
         JsonObject payload, ChatCompletionRequest request)
     {
@@ -5385,6 +5405,10 @@ public partial class ProviderService(
                     {
                         payload["think"] = effort != ReasoningEffort.None;
                     }
+                    continue;
+                }
+                if (IsInternalParam(key))
+                {
                     continue;
                 }
                 payload[key] = ParamToJsonNode(value);

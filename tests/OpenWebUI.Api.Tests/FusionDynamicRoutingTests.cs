@@ -700,7 +700,8 @@ public class FusionDynamicRoutingTests
     [Test]
     public void DecisionSource_LlmAssistedIsPartOfVocabulary()
     {
-        Assert.That(FusionDecisionSource.LlmAssisted.ToString(), Is.EqualTo("LlmAssisted"));
+        Assert.That(FusionDecisionSource.LlmAssisted.ToString(), Is.EqualTo(nameof(FusionDecisionSource.LlmAssisted)));
+        Assert.That(FusionDecisionSource.PolicyVeto.ToString(), Is.EqualTo(nameof(FusionDecisionSource.PolicyVeto)));
     }
 
     /// <summary>Pina as constantes de política da SPEC (RF-002): cooldown
@@ -751,6 +752,105 @@ public class FusionDynamicRoutingTests
             Assert.That(signals.RequiredCapabilities, Does.Contain("tools"));
             Assert.That(signals.CurrentLeafRole, Is.EqualTo("leader"));
             Assert.That(signals.ProviderRound, Is.EqualTo(3));
+        }
+    }
+
+    [Test]
+    public void EffectiveMode_KillSwitchDisabled_AlwaysOff()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                FusionRoutingDefaults.ResolveEffectiveMode("quality", "fusion:l>s", DisabledConfig()),
+                Is.EqualTo(FusionRouterMode.Off));
+            Assert.That(
+                FusionRoutingDefaults.ResolveEffectiveMode(null, "fusion:l>s", DisabledConfig()),
+                Is.EqualTo(FusionRouterMode.Off));
+        }
+    }
+
+    [Test]
+    public void EffectiveMode_FusionRefDefaultsToBalanced_OtherRefsOff()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                FusionRoutingDefaults.ResolveEffectiveMode(null, "fusion:auto/a>auto/b", null),
+                Is.EqualTo(FusionRouterMode.Balanced));
+            Assert.That(
+                FusionRoutingDefaults.ResolveEffectiveMode(null, "llama3", null),
+                Is.EqualTo(FusionRouterMode.Off));
+            Assert.That(
+                FusionRoutingDefaults.ResolveEffectiveMode(null, null, null),
+                Is.EqualTo(FusionRouterMode.Off));
+        }
+    }
+
+    [Test]
+    public void EffectiveMode_ExplicitValueWins_OverRefDefault()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                FusionRoutingDefaults.ResolveEffectiveMode("economy", "fusion:l>s", null),
+                Is.EqualTo(FusionRouterMode.Economy));
+            Assert.That(
+                FusionRoutingDefaults.ResolveEffectiveMode("quality", "llama3", null),
+                Is.EqualTo(FusionRouterMode.Quality));
+            Assert.That(
+                FusionRoutingDefaults.ResolveEffectiveMode("off", "fusion:l>s", null),
+                Is.EqualTo(FusionRouterMode.Off));
+        }
+    }
+
+    [Test]
+    public void IsEnabled_DefaultTrue_ExplicitFalseDisables()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FusionRoutingDefaults.IsEnabled(null), Is.True);
+            Assert.That(FusionRoutingDefaults.IsEnabled(DisabledConfig()), Is.False);
+        }
+    }
+
+    private static Microsoft.Extensions.Configuration.IConfiguration DisabledConfig() =>
+        new StubConfig("false");
+
+    private sealed class StubConfig(string? value) : Microsoft.Extensions.Configuration.IConfiguration
+    {
+        public string? this[string key]
+        {
+            get => key == FusionRoutingDefaults.EnabledConfigKey ? value : null;
+            set { }
+        }
+
+        public IEnumerable<Microsoft.Extensions.Configuration.IConfigurationSection> GetChildren() =>
+            [];
+
+        public Microsoft.Extensions.Primitives.IChangeToken GetReloadToken() =>
+            new Microsoft.Extensions.Primitives.CancellationChangeToken(System.Threading.CancellationToken.None);
+
+        public Microsoft.Extensions.Configuration.IConfigurationSection GetSection(string key) =>
+            throw new NotSupportedException();
+    }
+
+    // Covers SPEC-20261229-fusion-dynamic-routing RF-003: chaves internas
+    // de control-plane (mode/agent/subagent/gen_context/fusionRouter)
+    // nunca podem ser serializadas no payload de nenhum provider — antes
+    // do filtro elas vazavam no caminho OpenAI-shaped.
+    [Test]
+    public void InternalParams_VocabularyCoversControlPlaneKeys()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ProviderService.IsInternalParam("mode"), Is.True);
+            Assert.That(ProviderService.IsInternalParam("agent"), Is.True);
+            Assert.That(ProviderService.IsInternalParam("subagent"), Is.True);
+            Assert.That(ProviderService.IsInternalParam("gen_context"), Is.True);
+            Assert.That(ProviderService.IsInternalParam("fusionRouter"), Is.True);
+            Assert.That(ProviderService.IsInternalParam("temperature"), Is.False);
+            Assert.That(ProviderService.IsInternalParam("max_tokens"), Is.False);
+            Assert.That(ProviderService.IsInternalParam("stream"), Is.False);
         }
     }
 }
