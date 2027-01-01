@@ -1,0 +1,241 @@
+namespace OpenWebUI.Application.Contracts;
+
+/// <summary>
+/// Contratos do roteador dinâmico Fusion (SPEC-20261229-fusion-dynamic-routing
+/// RF-001/RF-002/RF-003): vocabulário fechado e tipado compartilhado por
+/// executor, delegate tool e telemetria. Nenhum contrato carrega conteúdo
+/// de prompt, transcript, argumentos ou payload de provider — apenas
+/// códigos estruturais.
+/// </summary>
+public enum FusionRouterMode
+{
+    /// <summary>Roteador desligado — comportamento estático atual + fallback técnico.</summary>
+    Off,
+
+    /// <summary>Agressiva: delega/downgrade amplos em compaction; escalada só high/critical/gap.</summary>
+    Economy,
+
+    /// <summary>Default para refs explicitamente fusion: equilíbrio custo/qualidade.</summary>
+    Balanced,
+
+    /// <summary>Conservadora: downgrade proibido, escalada imediata em high/critical.</summary>
+    Quality,
+}
+
+/// <summary>Ações canônicas de roteamento (RF-001).</summary>
+public enum FusionRoutingAction
+{
+    /// <summary>Manter o candidato atual.</summary>
+    KeepCandidate,
+
+    /// <summary>Escolher o candidato inicial de uma run filha delegada (enforcement server-side).</summary>
+    SelectChildCandidate,
+
+    /// <summary>Recomendação advisory ao Leader para delegar trabalho mecânico.</summary>
+    RecommendDelegation,
+
+    /// <summary>Trocar o leaf ativo da mesma run na próxima fronteira segura (enforcement).</summary>
+    SwitchCandidate,
+
+    /// <summary>Exigir passada de revisão do Leader antes da finalização (turn-end guard).</summary>
+    RequireLeaderReview,
+
+    /// <summary>Nenhuma ação — baixa confiança, cooldown ou veto de segurança.</summary>
+    Hold,
+}
+
+/// <summary>Classe estrutural do trabalho (RF-002) — nunca inferida de nome/preço de modelo.</summary>
+public enum FusionTaskClass
+{
+    Mechanical,
+    Verification,
+    Exploration,
+    Debugging,
+    FeatureImplementation,
+    UiVerification,
+    DataAnalysis,
+    SecuritySensitive,
+    CorrectnessCritical,
+    UserDialogue,
+    Unknown,
+}
+
+/// <summary>Classe de risco do trabalho.</summary>
+public enum FusionRiskClass
+{
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+/// <summary>Origem da decisão — separa recomendação determinística de veto e LLM.</summary>
+public enum FusionDecisionSource
+{
+    Deterministic,
+    LlmAssisted,
+    PolicyVeto,
+}
+
+/// <summary>Confiança da classificação/decisão. Low nunca causa downgrade/switch.</summary>
+public enum FusionConfidence
+{
+    Low,
+    Medium,
+    High,
+}
+
+/// <summary>Complexidade estrutural estimada. Unknown nunca vira Low por ausência de evidência.</summary>
+public enum FusionComplexity
+{
+    Low,
+    Medium,
+    High,
+    Unknown,
+}
+
+/// <summary>Política de cache canônica da decisão de switch (RF-001).</summary>
+public enum FusionCachePolicy
+{
+    /// <summary>Só trocar em compaction.</summary>
+    CompactionRequired,
+
+    /// <summary>Preferir compaction; round boundary permitida quando o modo autoriza.</summary>
+    CompactionPreferred,
+
+    /// <summary>Round boundary explícita.</summary>
+    RoundBoundaryAllowed,
+
+    /// <summary>Não se aplica (sem switch).</summary>
+    NotApplicable,
+}
+
+/// <summary>
+/// Sinais estruturais da run/tarefa (RF-002) — saída do classificador leve.
+/// Apenas códigos/contadores estruturais; nunca conteúdo sensível.
+/// </summary>
+public sealed record FusionRoutingSignals(
+    FusionTaskClass TaskClass,
+    FusionRiskClass RiskClass,
+    FusionComplexity Complexity,
+    FusionConfidence ClassificationConfidence,
+    bool Struggle,
+    bool ContextPressure,
+    bool CacheOpportunity,
+    bool CacheAffinity,
+    bool DelegationActive,
+    bool ReportIncomplete,
+    bool MutatingWorkUnreviewed,
+    double? BudgetUsedPct,
+    IReadOnlySet<string> RequiredCapabilities,
+    string? CurrentLeaf,
+    string? CurrentLeafRole,
+    int ProviderRound,
+    int RoundsSinceLastSwitch,
+    bool SideEffectFree,
+    bool BoundarySafe);
+
+/// <summary>
+/// Decisão tipada e auditável do roteador (RF-001). Toda decisão carrega
+/// trigger, boundary, modo, fonte, confiança, reason codes fechados,
+/// candidatos/posições e flags de segurança do journal/fronteira.
+/// </summary>
+public sealed record FusionRoutingDecision(
+    FusionRoutingAction Action,
+    string Trigger,
+    string Boundary,
+    FusionRouterMode Mode,
+    FusionDecisionSource Source,
+    FusionConfidence Confidence,
+    IReadOnlyList<string> ReasonCodes,
+    string? Candidate,
+    string? NextCandidate,
+    string? CandidateRole,
+    string? NextCandidateRole,
+    int? Position,
+    int? NextPosition,
+    int? DeclaredIndex,
+    int? NextDeclaredIndex,
+    bool SideEffectFree,
+    bool BoundarySafe,
+    FusionCachePolicy CachePolicy,
+    bool CooldownActive);
+
+/// <summary>
+/// Vocabulário fechado de reason codes (RF-001) — snake_case; novos
+/// códigos exigem atualização da SPEC. Centralizado aqui para o
+/// controlador e a telemetria compartilharem o mesmo conjunto.
+/// </summary>
+public static class FusionRoutingReasonCodes
+{
+    public const string MechanicalTask = "mechanical_task";
+    public const string VerificationTask = "verification_task";
+    public const string ExplorationTask = "exploration_task";
+    public const string FeatureImplementation = "feature_implementation";
+    public const string UiVerification = "ui_verification";
+    public const string DataAnalysis = "data_analysis";
+    public const string SecuritySensitive = "security_sensitive";
+    public const string CorrectnessCritical = "correctness_critical";
+    public const string AmbiguousRequirements = "ambiguous_requirements";
+    public const string HighComplexity = "high_complexity";
+    public const string LowComplexity = "low_complexity";
+    public const string RepeatedToolFailure = "repeated_tool_failure";
+    public const string RepeatedTestFailure = "repeated_test_failure";
+    public const string NoProgressLoop = "no_progress_loop";
+    public const string CapabilityGap = "capability_gap";
+    public const string ContextPressure = "context_pressure";
+    public const string CacheOpportunity = "cache_opportunity";
+    public const string CacheAffinity = "cache_affinity";
+    public const string BudgetPressure = "budget_pressure";
+    public const string ReportIncomplete = "report_incomplete";
+    public const string UnreviewedMutatingWork = "unreviewed_mutating_work";
+    public const string LeaderMicromanagement = "leader_micromanagement";
+    public const string ExplicitModelOverride = "explicit_model_override";
+    public const string CooldownActive = "cooldown_active";
+    public const string LowConfidence = "low_confidence";
+    public const string BudgetTierVeto = "budget_tier_veto";
+    public const string PermissionVeto = "permission_veto";
+
+    /// <summary>Conjunto fechado para validação de telemetria/saída LLM.</summary>
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
+    {
+        MechanicalTask, VerificationTask, ExplorationTask, FeatureImplementation,
+        UiVerification, DataAnalysis, SecuritySensitive, CorrectnessCritical,
+        AmbiguousRequirements, HighComplexity, LowComplexity, RepeatedToolFailure,
+        RepeatedTestFailure, NoProgressLoop, CapabilityGap, ContextPressure,
+        CacheOpportunity, CacheAffinity, BudgetPressure, ReportIncomplete,
+        UnreviewedMutatingWork, LeaderMicromanagement, ExplicitModelOverride,
+        CooldownActive, LowConfidence, BudgetTierVeto, PermissionVeto,
+    };
+}
+
+/// <summary>Triggers canônicos de decisão (RF-001).</summary>
+public static class FusionRoutingTriggers
+{
+    public const string RunStart = "run_start";
+    public const string DelegateDispatch = "delegate_dispatch";
+    public const string ChildResume = "child_resume";
+    public const string RoundBoundary = "round_boundary";
+    public const string UserSteer = "user_steer";
+    public const string CompactionApplied = "compaction_applied";
+    public const string OverflowCompaction = "overflow_compaction";
+    public const string RepeatedToolFailure = "repeated_tool_failure";
+    public const string VerificationFailure = "verification_failure";
+    public const string DelegationReport = "delegation_report";
+    public const string TurnEnd = "turn_end";
+    public const string BudgetPressure = "budget_pressure";
+    public const string CapabilityGap = "capability_gap";
+    public const string ExplicitOverride = "explicit_override";
+}
+
+/// <summary>Boundaries canônicas onde decisões podem ser aplicadas (RF-001).</summary>
+public static class FusionRoutingBoundaries
+{
+    public const string RunStart = "run_start";
+    public const string Dispatch = "dispatch";
+    public const string RoundBoundary = "round_boundary";
+    public const string Compaction = "compaction";
+    public const string OverflowCompaction = "overflow_compaction";
+    public const string TurnEnd = "turn_end";
+    public const string Recovery = "recovery";
+}
