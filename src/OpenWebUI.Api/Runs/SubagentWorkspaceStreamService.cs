@@ -140,7 +140,7 @@ public sealed class SubagentWorkspaceStreamService
                     stream.LastSnapshot = snapshot;
                     foreach (var evt in events)
                     {
-                        Publish(chatId, stream, evt);
+                        Publish(stream, evt);
                     }
                 }
 
@@ -169,7 +169,7 @@ public sealed class SubagentWorkspaceStreamService
                 db, ownerId, chatId, CancellationToken.None);
     }
 
-    private void Publish(string chatId, WorkspaceStream stream, WorkspaceStreamEvent evt)
+    private static void Publish(WorkspaceStream stream, WorkspaceStreamEvent evt)
     {
         WorkspaceEvent numbered;
         lock (stream)

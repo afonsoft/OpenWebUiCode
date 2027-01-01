@@ -18,9 +18,6 @@ public static class SubagentWorkspaceService
     private const int MaxArtifactsPerItem = 5;
     private const int SummaryPreviewChars = 200;
 
-    private static readonly JsonSerializerOptions JsonOptions =
-        new(JsonSerializerDefaults.Web);
-
     private sealed record ChildRow(string Id, string Title, long CreatedAt);
 
     /// <summary>
