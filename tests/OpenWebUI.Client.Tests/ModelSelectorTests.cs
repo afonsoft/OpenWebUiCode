@@ -119,7 +119,7 @@ public sealed class ModelSelectorTests
     {
         // SPEC-20261229 (J2): com ref fusion: ativo o painel oferece o
         // modo do roteador; trocar persiste em webui.fusion.routerMode.
-        using var ctx = Setup();
+        await using var ctx = Setup();
         var cut = ctx.Render<ModelSelector>(p => p
             .Add(c => c.Value, "fusion:auto/glm>auto/deepseek"));
         // Abre o menu — o painel fusion aparece dentro dele.
@@ -134,7 +134,7 @@ public sealed class ModelSelectorTests
     {
         // J2: o seletor de modo só existe para fusion — modelo comum não
         // expõe controle que não se aplica.
-        using var ctx = Setup();
+        await using var ctx = Setup();
         var cut = ctx.Render<ModelSelector>(p => p
             .Add(c => c.Value, "auto/deepseek"));
         await cut.Find("button").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());

@@ -283,8 +283,7 @@ public sealed partial class ChatRunExecutor(
             var routingJson = await config.GetAsync<string?>(
                 $"r:{run.Id}:routing.active", null, ct);
             if (routingJson is not null
-                && FusionRoutingStateStore.TryDeserialize(routingJson, out var resumedRouting)
-                && resumedRouting is not null)
+                && FusionRoutingStateStore.TryDeserialize(routingJson, out var resumedRouting))
             {
                 for (var i = 0; i < fusionChain.Count; i++)
                 {
@@ -468,7 +467,6 @@ public sealed partial class ChatRunExecutor(
                 $"r:{run.Id}:routing.active", null, CancellationToken.None);
             if (stateJson is not null
                 && FusionRoutingStateStore.TryDeserialize(stateJson, out var routingState)
-                && routingState is not null
                 && FusionModelRef.TryParseChain(run.Model, out var refLeaders, out var refSidekicks))
             {
                 var failedLeaf = failedLeafCapture;
@@ -2748,8 +2746,7 @@ public sealed partial class ChatRunExecutor(
                     var routingJson = await config.GetAsync<string?>(
                         $"r:{run.Id}:routing.active", null, CancellationToken.None);
                     if (routingJson is not null
-                        && FusionRoutingStateStore.TryDeserialize(routingJson, out var fbState)
-                        && fbState is not null)
+                        && FusionRoutingStateStore.TryDeserialize(routingJson, out var fbState))
                     {
                         var (_, fbRisk, _) = ClassifyRunPrompt(run);
                         var fbLeaf = fbState.ActiveLeaf;

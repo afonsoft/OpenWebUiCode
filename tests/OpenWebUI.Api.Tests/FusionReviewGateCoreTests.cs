@@ -326,7 +326,7 @@ public class FusionReviewGateCoreTests
         }
 
         // flags estruturais persistidos
-        Assert.That(await _config.GetAsync<bool>(
+        Assert.That(await _config.GetAsync(
             $"r:{run.Id}:fusion.reviewpending", false, CancellationToken.None), Is.True);
         var nudged = await _config.GetAsync<string[]?>(
             $"r:{run.Id}:fusion.reviewnudges", null, CancellationToken.None);

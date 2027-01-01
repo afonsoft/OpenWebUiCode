@@ -225,7 +225,7 @@ public class FusionRoutingSeamTests
         var providers = await NewProvidersAsync(new QueueHandler(bodies,
             Sse("ok")));
         var callbacks = new ChatPipeline.ToolLoopCallbacks(
-            OnRoutingSeamAsync: (ctx, _) =>
+            OnRoutingSeamAsync: (_, _) =>
             {
                 cts.Cancel();
                 return Task.FromResult<ChatPipeline.RoutingSeamDecision?>(

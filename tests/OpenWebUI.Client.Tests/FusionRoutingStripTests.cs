@@ -1,6 +1,5 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.JSInterop;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Client.Components;
 using OpenWebUI.Client.Services;

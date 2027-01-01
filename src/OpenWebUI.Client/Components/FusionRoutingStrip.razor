@@ -45,7 +45,10 @@
                 }
                 @if (d.NextCandidateRole is { } nextRole && IsSwitch(d))
                 {
-                    <span class="rounded bg-indigo-200 dark:bg-indigo-900 px-1 text-[9px] font-semibold uppercase" aria-label="@nextRole">@ShortRole(nextRole)</span>
+                    var roleLabel = d.CandidateRole is { } fromRole
+                        ? $"{ShortRole(fromRole)}→{ShortRole(nextRole)}"
+                        : ShortRole(nextRole);
+                    <span class="rounded bg-indigo-200 dark:bg-indigo-900 px-1 text-[9px] font-semibold uppercase" aria-label="@nextRole">@roleLabel</span>
                 }
             </span>
         }
@@ -103,6 +106,10 @@
     private string TitleFor(RunRoutingDecisionEvent d)
     {
         var parts = new List<string> { d.Action };
+        if (d.Trigger is { } trigger)
+        {
+            parts.Add(trigger);
+        }
         if (d.Mode is { } mode)
         {
             parts.Add(L.T("chat.fusion.title.mode", ("mode", mode)));

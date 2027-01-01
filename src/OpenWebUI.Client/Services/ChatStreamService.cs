@@ -143,9 +143,9 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         string? ForkFromMessageId = null,
         string? Command = null,
         string? CommandArgs = null,
-        /// <summary>SPEC-20261229 (J2): modo do roteador fusion —
-        /// <c>economy</c>/<c>balanced</c>/<c>quality</c> — enviado como
-        /// <c>params.fusionRouter</c>; null = backend resolve o default.</summary>
+        // SPEC-20261229 (J2): modo do roteador fusion —
+        // economy/balanced/quality — enviado como
+        // params.fusionRouter; null = backend resolve o default.
         string? FusionRouterMode = null);
 
     /// <summary>
