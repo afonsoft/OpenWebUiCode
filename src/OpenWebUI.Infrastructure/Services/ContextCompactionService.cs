@@ -34,7 +34,11 @@ public sealed record ContextSummary(
     /// <summary>Next step alinhado ao pedido mais recente do usuário, com
     /// citação verbatim de onde o trabalho parou (RF-004: sem
     /// <c>quote</c> a seção é descartada no render).</summary>
-    ContextNextStep? NextStep = null);
+    ContextNextStep? NextStep = null,
+    // RF-008 (I3): uso reportado pelo provider na chamada de
+    // sumarização — null quando o provider não reporta (cobertura
+    // desconhecida, nunca custo zero fabricado).
+    ProviderUsage? Usage = null);
 
 /// <summary>Próximo passo do resumo-v3: <paramref name="Text"/> descreve
 /// a ação; <paramref name="Quote"/> é a citação verbatim do ponto de
@@ -106,7 +110,8 @@ public sealed class ProviderNativeCompactor(ProviderService providers)
             });
         try
         {
-            var result = await providers.CompleteAsync(request, userId, ct);
+            var (result, usage) = await providers.CompleteWithUsageAsync(request, userId, ct);
+            LastUsage = usage;
             return string.IsNullOrWhiteSpace(result) ? null : result.Trim();
         }
         catch (Exception)
@@ -114,6 +119,10 @@ public sealed class ProviderNativeCompactor(ProviderService providers)
             return null;
         }
     }
+
+    /// <summary>RF-008 (I3): usage da última compactação nativa — lido
+    /// pelo chamador logo após o retorno para medição auxiliar.</summary>
+    public ProviderUsage? LastUsage { get; private set; }
 }
 
 /// <summary>Sumarizador real: completion única não-streaming no modelo da própria run.</summary>
@@ -173,8 +182,12 @@ public sealed class LlmContextSummarizer(
         }
         var request = new ChatCompletionRequest(model,
             [new ChatCompletionMessage("user", prompt + transcript)], Stream: false);
-        var result = await providers.CompleteAsync(request, userId, ct);
-        return string.IsNullOrWhiteSpace(result) ? null : Parse(result.Trim());
+        var (result, usage) = await providers.CompleteWithUsageAsync(request, userId, ct);
+        if (string.IsNullOrWhiteSpace(result))
+        {
+            return null;
+        }
+        return Parse(result.Trim()) with { Usage = usage };
     }
 
     /// <summary>
@@ -603,12 +616,14 @@ public sealed partial class ContextCompactionService(
     /// progressivos 70%→50%→35% do tail normal (RF-004).</param>
     /// <param name="windowMeasurement">Medições numéricas seguras da janela;
     /// null usa as reservas de compatibilidade do coordenador.</param>
+    /// <param name="usageCollector">Coletor aditivo de uso de chamadas auxiliares (RF-008) — quando presente, a usage de compactação é registrada na categoria compaction.</param>
     public async Task<bool> MaybeCompactAsync(
         string chatId, IReadOnlyList<ChatCompletionMessage> history,
         string model, CancellationToken ct, string? userId = null,
         bool force = false, double tailScale = 1.0,
         string? workdir = null,
-        ContextWindowMeasurement? windowMeasurement = null)
+        ContextWindowMeasurement? windowMeasurement = null,
+        AuxiliaryUsageCollector? usageCollector = null)
     {
         try
         {
@@ -638,6 +653,9 @@ public sealed partial class ContextCompactionService(
             {
                 return false;
             }
+            // RF-008 (I3): a sumarização do head é chamada auxiliar —
+            // medida por categoria, nunca fingida como step do tool loop.
+            usageCollector?.Record("compaction", model, head.Summary.Usage);
 
             await PersistCompactionAsync(chatId,
                 new CompactionState(head.HeadEnd, head.Summary.Text,
@@ -1681,7 +1699,8 @@ public sealed partial class ContextCompactionService(
     /// </summary>
     public async Task<CompactResult> CompactNowAsync(
         string chatId, IReadOnlyList<ChatCompletionMessage> history,
-        string model, string? userId, CancellationToken ct)
+        string model, string? userId, CancellationToken ct,
+        AuxiliaryUsageCollector? usageCollector = null)
     {
         try
         {
@@ -1699,6 +1718,8 @@ public sealed partial class ContextCompactionService(
             if (supportsNative)
             {
                 var text = await native!.TryCompactAsync(history, model, userId, ct);
+                usageCollector?.Record("compaction", model,
+                    (native as ProviderNativeCompactor)?.LastUsage);
                 if (text is not null)
                 {
                     var t = await ThresholdsAsync(model, ct);

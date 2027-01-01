@@ -196,6 +196,7 @@ public sealed partial class ChatRunExecutor(
     /// confirmação de compactação forçada por <c>new_context</c>).
     /// </summary>
     private readonly Queue<ChatCompletionMessage> _contextNotes = new();
+    private readonly AuxiliaryUsageCollector _auxUsage = new();
 
     /// <summary>"nome → preview" das últimas tool calls (contexto do advisor).</summary>
     private readonly Queue<string> _recentTools = new();
@@ -274,6 +275,26 @@ public sealed partial class ChatRunExecutor(
             ? null
             : await AdaptivePoolState.LoadAsync(config, run.ChatId, ct);
         var startPos = 0;
+        if (fusionChain is not null)
+        {
+            // RF-006/G4: retomada ancora no leaf ativo persistido — nunca
+            // reverte silenciosamente para o primeiro candidato depois de
+            // um dynamic switch nem depois de avanço de fallback técnico.
+            var routingJson = await config.GetAsync<string?>(
+                $"r:{run.Id}:routing.active", null, ct);
+            if (routingJson is not null
+                && FusionRoutingStateStore.TryDeserialize(routingJson, out var resumedRouting))
+            {
+                for (var i = 0; i < fusionChain.Count; i++)
+                {
+                    if (string.Equals(fusionChain[i], resumedRouting.ActiveLeaf, StringComparison.Ordinal))
+                    {
+                        startPos = i;
+                        break;
+                    }
+                }
+            }
+        }
         if (adaptiveState is not null && adaptivePool is not null)
         {
             startPos = adaptiveState.StartIndex(adaptivePool.Count);
@@ -411,6 +432,10 @@ public sealed partial class ChatRunExecutor(
             await plan.AdaptiveState.RecordFailureAsync(
                 config, run.ChatId, chainPos, CancellationToken.None);
         }
+        // RF-005/G4: o leaf que falhou é o ativo no momento da chamada —
+        // capturado ANTES do espelho ser atualizado para o leaf novo,
+        // senão a falha seria atribuída ao candidato seguinte.
+        var failedLeafCapture = state.ActiveLeaf ?? plan.ModelChain![chainPos];
         var next = request;
         var len = injectedContentLen;
         if (state.Content.Length > injectedContentLen)
@@ -430,6 +455,39 @@ public sealed partial class ChatRunExecutor(
                 ? $"r:{run.Id}:adaptive.active"
                 : $"r:{run.Id}:fusion.active",
             plan.ModelChain![nextPos], CancellationToken.None);
+        // RF-006: o fallback técnico também muda o leaf efetivo — callbacks
+        // de contexto/compaction passam a resolver o leaf novo.
+        state.ActiveLeaf = plan.ModelChain![nextPos];
+        // Fatia G1: fallback técnico em cadeia fusion atualiza o estado
+        // autoritativo — posição dinâmica avança e a falha é registrada
+        // no leaf que caiu (contadores por leaf alimentam o recovery).
+        if (plan.FusionChain is not null)
+        {
+            var stateJson = await config.GetAsync<string?>(
+                $"r:{run.Id}:routing.active", null, CancellationToken.None);
+            if (stateJson is not null
+                && FusionRoutingStateStore.TryDeserialize(stateJson, out var routingState)
+                && FusionModelRef.TryParseChain(run.Model, out var refLeaders, out var refSidekicks))
+            {
+                var failedLeaf = failedLeafCapture;
+                var nextLeaf = plan.ModelChain[nextPos];
+                var leaders = refLeaders;
+                var role = leaders.Contains(nextLeaf, StringComparer.Ordinal)
+                    ? "leader" : "sidekick";
+                var declaredIdx = leaders.ToList().IndexOf(nextLeaf);
+                if (declaredIdx < 0)
+                {
+                    declaredIdx = refSidekicks.ToList().IndexOf(nextLeaf);
+                }
+                var updated = FusionRoutingStateStore.Switch(
+                    FusionRoutingStateStore.RegisterFailure(routingState, failedLeaf),
+                    nextLeaf, role, Math.Max(declaredIdx, 0), nextPos,
+                    cooldownUntilRound: 0);
+                await config.SetAsync(
+                    $"r:{run.Id}:routing.active",
+                    FusionRoutingStateStore.Serialize(updated), CancellationToken.None);
+            }
+        }
         var activeKind = plan.AdaptivePool is not null
             ? AdaptivePhase : "chain";
         if (plan.FusionChain is not null)
@@ -545,6 +603,21 @@ public sealed partial class ChatRunExecutor(
         // Run já finalizada pelo veto de budget (FailAsync dentro do
         // tool loop): CompleteRunAsync não pode reescrever o status
         // para completed.
+        if (run.Status != ChatRunStatus.Failed)
+        {
+            // SPEC-20261229 RF-007: gate de revisão engatado com trabalho
+            // mutante ainda não revisto e leaf não-leader — a run não pode
+            // finalizar silenciosamente sem a rodada de revisão do leader.
+            var reviewBlock = await FusionReviewTerminalBlockCoreAsync(
+                config, db, run,
+                await repos.ResolveWorkdirAsync(user.Id, run.ChatId, ct), ct);
+            if (reviewBlock is not null)
+            {
+                await runEvents.AppendAsync(run.Id, "fusion_review_gate",
+                    new { status = "run_failed", reason = reviewBlock }, ct);
+                await FailAsync(run, reviewBlock);
+            }
+        }
         if (run.Status != ChatRunStatus.Failed)
         {
             await ApplyStructuredOutputAsync(run, effective, state, ct);
@@ -707,6 +780,11 @@ public sealed partial class ChatRunExecutor(
         public int CurrentStep;
         public int CurrentMaxSteps;
         public bool Answered;
+        /// <summary>Leaf ativo efetivo da execução (SPEC-20261229-fusion-
+        /// dynamic-routing RF-006): atualizado pelo fallback técnico e pela
+        /// seam de routing dinâmico — callbacks de contexto/compaction
+        /// resolvem o leaf no momento da chamada, nunca o request inicial.</summary>
+        public string? ActiveLeaf;
     }
 
     /// <summary>Resolve o prelúdio da run — request, usuário, gate de
@@ -1035,6 +1113,40 @@ public sealed partial class ChatRunExecutor(
         await config.SetAsync($"r:{run.Id}:fusion.sidekick",
             childChain.Count == 1 ? childChain[0] : ChainModelRef.Format(childChain), ct);
         await config.SetAsync($"r:{run.Id}:fusion.active", active, ct);
+        // SPEC-20261229-fusion-dynamic-routing (fatia G1): estado de
+        // roteamento autoritativo — o espelho fusion.active continua para
+        // compatibilidade; divergência é estado inconsistente (hold).
+        // O pairing roda em TODA tentativa da cadeia: reescrever o estado
+        // aqui resetaria o avanço do fallback técnico — a inicialização
+        // só acontece quando o estado ainda não existe, e ancora no leaf
+        // da posição corrente (não necessariamente o primeiro da chain).
+        var existingRouting = await config.GetAsync<string?>(
+            $"r:{run.Id}:routing.active", null, ct);
+        if (existingRouting is null)
+        {
+            var initial = FusionRoutingStateStore.Initialize(leaders, sidekicks);
+            if (!string.Equals(initial.ActiveLeaf, active, StringComparison.Ordinal))
+            {
+                var role = leaders.Contains(active, StringComparer.Ordinal)
+                    ? "leader" : "sidekick";
+                var declaredIdx = -1;
+                var roleChain = role == "leader" ? leaders : sidekicks;
+                for (var i = 0; i < roleChain.Count; i++)
+                {
+                    if (string.Equals(roleChain[i], active, StringComparison.Ordinal))
+                    {
+                        declaredIdx = i;
+                        break;
+                    }
+                }
+                initial = FusionRoutingStateStore.Switch(
+                    initial, active, role, Math.Max(declaredIdx, 0), pos,
+                    cooldownUntilRound: 0);
+            }
+            await config.SetAsync(
+                $"r:{run.Id}:routing.active",
+                FusionRoutingStateStore.Serialize(initial), ct);
+        }
 
         await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
             new { status = "fusion", leader, sidekick, active, chain }, ct);
@@ -1055,7 +1167,7 @@ public sealed partial class ChatRunExecutor(
         {
             Model = active,
             ToolIds = toolIds,
-            Messages = [new ChatCompletionMessage(RoleSystem, FusionPrompt(active,
+            Messages = [new ChatCompletionMessage(RoleSystem, FusionPrompt(
                 string.Join(", ", childChain))),
                 .. request.Messages],
         };
@@ -1232,12 +1344,15 @@ public sealed partial class ChatRunExecutor(
 
     /// <summary>Prompt de coordenação do modo fusion — o leader orquestra,
     /// os sub-agentes (sidekick) executam e conversam via team tools.</summary>
-    private static string FusionPrompt(string leader, string sidekick) => $$"""
+    internal static string FusionPrompt(string sidekick) => $$"""
         [fusion orchestration]
-        You are the Leader of a Fusion pair — the reasoning/orchestration
-        model ({{leader}}). Sub-agents you spawn run on the Sidekick model
-        ({{sidekick}}) by default — a cheaper executor; override per dispatch
-        only when a step truly needs a different model.
+        You hold the Leader role of a Fusion pair — planning, orchestration
+        and final review stay in this role regardless of which underlying
+        model executes a given round; the runtime may switch the active
+        leaf mid-session and announces it with a [fusion_router] note.
+        Sub-agents you spawn run on the Sidekick chain ({{sidekick}}) by
+        default — cheaper executors; override per dispatch only when a step
+        truly needs a different model.
 
         - Analyze the request, plan it, slice it and review — judgment stays
           with you. Delegate execution via builtin_delegate_task with
@@ -1250,6 +1365,10 @@ public sealed partial class ChatRunExecutor(
           members claim and complete them), builtin_team_message (inboxes)
           and builtin_team_status (roster). Ask workers to report blockers
           over team_message instead of silently stalling.
+        - Mechanical/recurring verification work (file sweeps, builds,
+          test runs, lint loops) belongs preferentially to a persistent
+          sidekick per workstream — reuse the same sidekick_id across the
+          stream so the worker keeps context instead of re-deriving it.
         - Handoff protocol: every dispatch carries ## Goal /
           ## Frozen inputs (paths/values you already derived) /
           ## Exact commands / ## Done criteria — code, not prose.
@@ -1389,7 +1508,8 @@ public sealed partial class ChatRunExecutor(
             await compaction.MaybeCompactAsync(
                 run.ChatId, request.Messages, request.Model, ct, run.UserId,
                 workdir: hooksWorkdir,
-                windowMeasurement: initialWindowMeasurement);
+                windowMeasurement: initialWindowMeasurement,
+                usageCollector: _auxUsage);
         }
         var compacted = await compaction.ApplyAsync(
             run.ChatId, request.Messages, ct, user.Id, hooksWorkdir);
@@ -1498,7 +1618,7 @@ public sealed partial class ChatRunExecutor(
                 resumePlan.StepUsages, resumePlan.EmptyRounds,
                 resumePlan.LengthContinuations,
                 resumePlan.ContinuedAnswer, resumePlan.PendingTodos,
-                resumePlan.PendingToolCalls);
+                resumePlan.PendingToolCalls, resumePlan.ActiveLeaf);
             await BumpResumeMetaAsync(run, resumePlan.LastSeq, ct);
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
                 new
@@ -1821,8 +1941,11 @@ public sealed partial class ChatRunExecutor(
             // → compacta o histórico do loop com tail progressivo e
             // devolve a janela reduzida; null = sem como reduzir.
             OnOverflowCompactAsync: (history, tailScale, t) =>
-                CompactOverflowAttemptAsync(run, effective, history, tailScale,
-                    builtinContext.WorkspacePath, t),
+                CompactOverflowAttemptAsync(run,
+                    state.ActiveLeaf is null || state.ActiveLeaf == effective.Model
+                        ? effective
+                        : effective with { Model = state.ActiveLeaf },
+                    history, tailScale, builtinContext.WorkspacePath, t),
             OnCallAsync: async (call, t) =>
             {
                 await PublishToolCallAsync(run, call);
@@ -1921,12 +2044,15 @@ public sealed partial class ChatRunExecutor(
             // nota de orçamento efêmera, recomputada na janela real.
             OnContextUsageAsync: (msgs, t) =>
                 compaction.WithContextUsageAsync(
-                    run.ChatId, msgs, effective.Model, t,
-                    CurrentWindowMeasurement(effective)),
+                    run.ChatId, msgs, state.ActiveLeaf ?? effective.Model, t,
+                    CurrentWindowMeasurement(
+                        state.ActiveLeaf is null || state.ActiveLeaf == effective.Model
+                            ? effective
+                            : effective with { Model = state.ActiveLeaf })),
             // SPEC-20261103-agent-turn-guard RF-001: plano/promessa sem
             // tool-call → reminder; run filha viva → turn_end_wait.
             OnTurnEndGuardAsync: (text, t) =>
-                TurnEndGuardAsync(run, text, t),
+                TurnEndGuardAsync(run, text, builtinContext.WorkspacePath, t),
             GateAsync: (call, t) => GateWithInterceptorsAsync(
                 run, cbTools, call, builtinContext, t),
             // Modo relido por rodada — o plan_exit aprovado
@@ -1953,6 +2079,18 @@ public sealed partial class ChatRunExecutor(
             // Conselhos do advisor viram notas system no round
             // seguinte — sem zerar o teto de iterações.
             OnContextNotesAsync: t => DrainContextNotesAsync(run, t),
+            // SPEC-20261229-fusion-dynamic-routing RF-005 (G2): seam tipada
+            // de routing — o pipeline aplica a mutação; aqui avaliamos,
+            // persistimos estado e telemetria.
+            OnRoutingSeamAsync: async (ctx, t) =>
+            {
+                var decision = await EvaluateFusionRoutingSeamAsync(run, ctx, t);
+                if (decision?.NewModel is { Length: > 0 } switchedLeaf)
+                {
+                    state.ActiveLeaf = switchedLeaf;
+                }
+                return decision;
+            },
             // RF-001 agent-prompt-pack: lembrete fixo de paralelismo
             // anexado a cada tool result (vazio desliga).
             ToolResultFooter: cfg["AgentLoop:ToolResultFooter"] is { Length: > 0 } footer
@@ -2003,7 +2141,7 @@ public sealed partial class ChatRunExecutor(
     /// <c>turn_nudge</c>. Flag <c>agent:turn_guard</c> (default true).
     /// </summary>
     private async Task<string?> TurnEndGuardAsync(
-        ChatRun run, string finalText, CancellationToken t)
+        ChatRun run, string finalText, string workspacePath, CancellationToken t)
     {
         if (!await config.GetAsync("agent:turn_guard", true, t))
         {
@@ -2022,6 +2160,13 @@ public sealed partial class ChatRunExecutor(
             await runEvents.AppendAsync(run.Id, RunEventWriter.Types.Note,
                 new { status = "turn_end_wait", waiting_on = waitingOn }, t);
             return null;
+        }
+        // SPEC-20261229 RF-007: revisão estrutural de trabalho mutante
+        // (filho ou direto nas condições do modo) precede os padrões
+        // genéricos — o reminder de revisão é o mais específico.
+        if (await FusionReviewGuardNudgeCoreAsync(config, db, runEvents, run, workspacePath, t) is { } fusionReminder)
+        {
+            return fusionReminder;
         }
         var patterns = await config.GetAsync<string[]?>(
             "agent:turn_guard_patterns", null, t)
@@ -2099,7 +2244,7 @@ public sealed partial class ChatRunExecutor(
         var didCompact = await compaction.MaybeCompactAsync(
             run.ChatId, history, effective.Model, t, run.UserId,
             force: true, tailScale: tailScale, workdir: workdir,
-            windowMeasurement: windowMeasurement);
+            windowMeasurement: windowMeasurement, usageCollector: _auxUsage);
         if (!didCompact)
         {
             // Observabilidade (RF-004): falha de compactação no overflow
@@ -2344,8 +2489,11 @@ public sealed partial class ChatRunExecutor(
                     Tools = null,
                     Stream = false,
                 };
-                var correction = ReasoningMarkupFilter.Strip(
-                    await providers.CompleteAsync(correctionRequest, run.UserId, ct));
+                var (correctionText, correctionUsage) = await providers
+                    .CompleteWithUsageAsync(correctionRequest, run.UserId, ct);
+                _auxUsage.Record("structured_output_correction",
+                    correctionRequest.Model, correctionUsage);
+                var correction = ReasoningMarkupFilter.Strip(correctionText);
                 var retryValidation = StructuredOutput.Validate(
                     correction, contract.SchemaJson);
                 validationError = retryValidation.Error;
@@ -2585,6 +2733,35 @@ public sealed partial class ChatRunExecutor(
             if (fallbackDecision.Action == RoutingFallbackAction.Advance
                 && fallbackDecision.NextPosition is { } nextPosition)
             {
+                // RF-005/G4: em cadeia fusion a ordem linear vira armadilha
+                // depois de um dynamic switch (leaders aparecem antes dos
+                // sidekicks na ref) — a sequência de fallback técnico é
+                // recomputada de forma role-aware: mesmo role do leaf
+                // atual primeiro na ordem declarada, depois o outro role;
+                // esgotados por falha técnica ficam de fora e trabalho
+                // high/critical nunca cai para sidekick. Sem switch o
+                // resultado coincide com a ordem linear.
+                if (FusionModelRef.TryParseChain(run.Model, out var fbLeaders, out var fbSidekicks))
+                {
+                    var routingJson = await config.GetAsync<string?>(
+                        $"r:{run.Id}:routing.active", null, CancellationToken.None);
+                    if (routingJson is not null
+                        && FusionRoutingStateStore.TryDeserialize(routingJson, out var fbState))
+                    {
+                        var (_, fbRisk, _) = ClassifyRunPrompt(run);
+                        var fbLeaf = fbState.ActiveLeaf;
+                        var roleAware = ComputeRoleAwareFallbackSequence(
+                            fbLeaders, fbSidekicks, fbLeaf, fbState.FailureCounts,
+                            leadersOnly: fbRisk is FusionRiskClass.High or FusionRiskClass.Critical);
+                        if (roleAware.Count == 0)
+                        {
+                            // Nenhum candidato compatível restante — a
+                            // run esgota como falha terminal estrutural.
+                            return (null, fallbackDecision);
+                        }
+                        nextPosition = roleAware[0];
+                    }
+                }
                 await PublishRoutingDecisionAsync(
                     run, routingPlan, "advance_candidate", chainPos,
                     nextPosition, fallbackDecision.Failure,
@@ -2877,7 +3054,8 @@ public sealed partial class ChatRunExecutor(
                         run.ChatId, history, run.Model, ct, run.UserId,
                         force: true,
                         workdir: await repos.ResolveWorkdirAsync(
-                            run.UserId, run.ChatId, ct)))
+                            run.UserId, run.ChatId, ct),
+                        usageCollector: _auxUsage))
                 {
                     lock (_contextNotes)
                     {
@@ -4312,8 +4490,9 @@ public sealed partial class ChatRunExecutor(
                 // renovam o TTL quando o início do request coincide com o
                 // bloco cacheado.
                 var ping = BuildKeepaliveRequest(model);
-                await providers.CompleteAsync(
+                var (_, pingUsage) = await providers.CompleteWithUsageAsync(
                     ping, w.UserId, CancellationToken.None);
+                _auxUsage.Record("cache_keepalive", model, pingUsage);
             }
             catch (Exception)
             {
@@ -5329,23 +5508,104 @@ public sealed partial class ChatRunExecutor(
         {
             meta["promptTokens"] = usages.Sum(u => u.PromptTokens);
             meta["completionTokens"] = usages.Sum(u => u.CompletionTokens);
+            // RF-008: agregados billable só quando todos os steps reportam —
+            // cobertura parcial degrada omitindo o agregado em vez de
+            // apresentar soma enviesada como se fosse total.
+            if (usages.All(u => u.BillableInputTokens is not null))
+            {
+                meta["billableInputTokens"] = usages.Sum(u => u.BillableInputTokens);
+            }
+            if (usages.All(u => u.BillableOutputTokens is not null))
+            {
+                meta["billableOutputTokens"] = usages.Sum(u => u.BillableOutputTokens);
+            }
             var reasoning = usages.Sum(u => u.ReasoningTokens ?? 0);
             if (usages.Any(u => u.ReasoningTokens is not null))
             {
                 meta["reasoningTokens"] = reasoning;
             }
-            meta["perStep"] = usages.Select(u => new Dictionary<string, object?>
+            // SPEC-20261229 RF-008: diagnóstico por leaf — modelo efetivo
+            // com variante exata e contadores de cache quando reportados;
+            // campos aditivos, ausentes quando desconhecidos.
+            meta["perStep"] = usages.Select(u =>
             {
-                ["step"] = u.Step,
-                ["promptTokens"] = u.PromptTokens,
-                ["completionTokens"] = u.CompletionTokens,
-                ["reasoningTokens"] = u.ReasoningTokens,
+                var step = new Dictionary<string, object?>
+                {
+                    ["step"] = u.Step,
+                    ["promptTokens"] = u.PromptTokens,
+                    ["completionTokens"] = u.CompletionTokens,
+                    ["reasoningTokens"] = u.ReasoningTokens,
+                };
+                if (u.ModelId is not null)
+                {
+                    step["model"] = u.ModelId;
+                }
+                if (u.CachedTokens is not null)
+                {
+                    step["cachedTokens"] = u.CachedTokens;
+                }
+                if (u.CacheWriteTokens is not null)
+                {
+                    step["cacheWriteTokens"] = u.CacheWriteTokens;
+                }
+                if (u.BillableInputTokens is not null)
+                {
+                    step["billableInputTokens"] = u.BillableInputTokens;
+                }
+                if (u.BillableOutputTokens is not null)
+                {
+                    step["billableOutputTokens"] = u.BillableOutputTokens;
+                }
+                return step;
             }).ToList();
 
             if (costUsd is { } cost)
             {
                 meta["costUsd"] = Math.Round(cost, 6);
             }
+        }
+
+        // RF-008 (I3): chamadas auxiliares controladas pela run (compaction,
+        // correção estruturada, keepalive) — metadata aditiva por categoria,
+        // nunca fingidas como steps do tool loop. Usage null do provider
+        // aparece como cobertura "unknown", não custo zero.
+        var auxEntries = _auxUsage.Snapshot();
+        if (auxEntries.Count > 0)
+        {
+            meta["auxiliary"] = auxEntries.Select(e =>
+            {
+                var entry = new Dictionary<string, object?>
+                {
+                    ["category"] = e.Category,
+                    ["coverage"] = e.Usage is not null ? "reported" : "unknown",
+                };
+                if (e.ModelId is not null)
+                {
+                    entry["model"] = e.ModelId;
+                }
+                if (e.Usage is { } eu)
+                {
+                    entry["promptTokens"] = eu.PromptTokens;
+                    entry["completionTokens"] = eu.CompletionTokens;
+                    if (eu.BillableInputTokens is not null)
+                    {
+                        entry["billableInputTokens"] = eu.BillableInputTokens;
+                    }
+                    if (eu.BillableOutputTokens is not null)
+                    {
+                        entry["billableOutputTokens"] = eu.BillableOutputTokens;
+                    }
+                    if (eu.CachedTokens is not null)
+                    {
+                        entry["cachedTokens"] = eu.CachedTokens;
+                    }
+                    if (eu.CacheWriteTokens is not null)
+                    {
+                        entry["cacheWriteTokens"] = eu.CacheWriteTokens;
+                    }
+                }
+                return entry;
+            }).ToList();
         }
 
         var full = ReadMetaDict(run.MetaJson);

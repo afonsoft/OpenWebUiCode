@@ -195,6 +195,7 @@ public static class FusionRoutingReasonCodes
     public const string LowConfidence = "low_confidence";
     public const string BudgetTierVeto = "budget_tier_veto";
     public const string PermissionVeto = "permission_veto";
+    public const string InconsistentRecovery = "inconsistent_recovery";
 
     /// <summary>Conjunto fechado para validação de telemetria/saída LLM.</summary>
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
@@ -272,4 +273,39 @@ public sealed record FusionChildPlanDocument(
 
     /// <summary>Fonte: ref fusion explícita do próprio filho.</summary>
     public const string SourceExplicitFusion = "explicit_fusion";
+}
+
+/// <summary>Estado de roteamento compartilhado de uma execução
+/// (SPEC-20261229-fusion-dynamic-routing RF-005/RF-006 — fatia G1):
+/// leaf ativo, papel, posição dinâmica/declarada, cooldown e contadores
+/// por leaf. Persistido no kv autoritativo <c>r:{run}:routing.active</c>
+/// — o espelho legado <c>fusion.active</c> continua sendo escrito para
+/// compatibilidade, e divergência entre os dois é estado inconsistente
+/// (recovery fail-closed em hold).</summary>
+/// <param name="Version">Versão do documento.</param>
+/// <param name="ActiveLeaf">Leaf efetivo corrente.</param>
+/// <param name="Role">leader ou sidekick.</param>
+/// <param name="DeclaredIndex">Posição do leaf na cadeia declarada.</param>
+/// <param name="DynamicPosition">Posição dinâmica corrente na cadeia
+/// reordenada pelo roteador (inclui switches mid-session).</param>
+/// <param name="CooldownUntilRound">Round até quando switches não
+/// críticos estão bloqueados (null = sem cooldown).</param>
+/// <param name="RoundsSinceLastSwitch">Rounds desde o último switch —
+/// histerese de downgrade.</param>
+/// <param name="FailureCounts">Contadores de falha técnica por leaf.</param>
+/// <param name="ChainFingerprint">Fingerprint da composição — divergência
+/// com a cadeia declarada invalida o estado.</param>
+public sealed record FusionRoutingState(
+    int Version,
+    string ActiveLeaf,
+    string Role,
+    int DeclaredIndex,
+    int DynamicPosition,
+    int? CooldownUntilRound,
+    int RoundsSinceLastSwitch,
+    IReadOnlyDictionary<string, int> FailureCounts,
+    string ChainFingerprint)
+{
+    /// <summary>Versão corrente do documento.</summary>
+    public const int CurrentVersion = 1;
 }

@@ -57,4 +57,16 @@ public static class FusionRoutingDefaults
                 ? FusionRouterMode.Balanced
                 : FusionRouterMode.Off;
     }
+
+    /// <summary>Teto de ações mecânicas/mutantes diretas e consecutivas do
+    /// Leader antes da recomendação de delegação (RF-007) — default 3,
+    /// configurável por <c>fusion.routing.delegationAdviceThreshold</c> ou
+    /// env <c>FUSION_ROUTING_DELEGATION_ADVICE_THRESHOLD</c>.</summary>
+    public static int DelegationAdviceThreshold(IConfiguration? configuration)
+    {
+        var raw = Environment.GetEnvironmentVariable(
+                "FUSION_ROUTING_DELEGATION_ADVICE_THRESHOLD")
+            ?? configuration?["fusion.routing.delegationAdviceThreshold"];
+        return int.TryParse(raw, out var parsed) && parsed > 0 ? parsed : 3;
+    }
 }

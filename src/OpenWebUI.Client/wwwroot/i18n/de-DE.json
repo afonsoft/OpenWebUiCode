@@ -1630,5 +1630,16 @@
   "subagents.deny": "Ablehnen",
   "subagents.steer_placeholder": "Anweisung senden…",
   "subagents.send": "Senden",
-  "subagents.load_error": "Konversation konnte nicht geladen werden."
+  "subagents.load_error": "Konversation konnte nicht geladen werden.",
+  "chat.fusion.timeline": "Fusion-Router-Entscheidungen",
+  "chat.fusion.advice": "Delegation empfohlen",
+  "chat.fusion.hold": "Router wartet",
+  "chat.fusion.title.mode": "Modus {{mode}}",
+  "chat.fusion.title.round": "Runde {{round}}",
+  "models.fusion_router_mode": "Router-Modus",
+  "models.fusion_router_mode_hint": "dynamisches Routing zwischen Leafs",
+  "models.fusion_mode_economy": "Economy — aggressiv delegieren und Sidekicks nutzen",
+  "models.fusion_mode_balanced": "Balanced — Kosten und Qualität im Gleichgewicht",
+  "models.fusion_mode_quality": "Quality — Leader prüft mutierende Arbeit",
+  "models.fusion_router_mode_scope": "Gilt nur für neue Runs — laufende Runs behalten ihren Erstellungsmodus."
 }

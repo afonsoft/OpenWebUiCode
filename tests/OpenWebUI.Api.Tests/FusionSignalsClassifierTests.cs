@@ -219,4 +219,101 @@ public class FusionSignalsClassifierTests
         var (_, _, _, confidence) = FusionSignalsClassifier.ClassifyWork(tail);
         Assert.That(confidence, Is.EqualTo(FusionConfidence.Medium));
     }
+
+    // RF-004 — classificação de subtarefa no dispatch (prompt-driven)
+    [Test]
+    public void Prompt_DestructiveMarker_ElevaParaCorrectnessCritical()
+    {
+        var (taskClass, risk, confidence) = FusionSignalsClassifier
+            .ClassifyDispatchPrompt("rode sudo rm -rf nos arquivos antigos");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(taskClass, Is.EqualTo(FusionTaskClass.CorrectnessCritical));
+            Assert.That(risk, Is.EqualTo(FusionRiskClass.Critical));
+            Assert.That(confidence, Is.EqualTo(FusionConfidence.High));
+        }
+    }
+
+    [Test]
+    public void Prompt_SecurityKeywords_SecuritySensitiveHigh()
+    {
+        var (taskClass, risk, _) = FusionSignalsClassifier
+            .ClassifyDispatchPrompt("implemente login com password e token de sessão");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(taskClass, Is.EqualTo(FusionTaskClass.SecuritySensitive));
+            Assert.That(risk, Is.EqualTo(FusionRiskClass.High));
+        }
+    }
+
+    [Test]
+    public void Prompt_MechanicalVerb_MechanicalLowRisk()
+    {
+        var (taskClass, risk, confidence) = FusionSignalsClassifier
+            .ClassifyDispatchPrompt("renomeie as variáveis para snake_case");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(taskClass, Is.EqualTo(FusionTaskClass.Mechanical));
+            Assert.That(risk, Is.EqualTo(FusionRiskClass.Low));
+            Assert.That(confidence, Is.EqualTo(FusionConfidence.High));
+        }
+    }
+
+    [Test]
+    public void Prompt_VerificationVerb_VerificationLowRisk()
+    {
+        var (taskClass, risk, _) = FusionSignalsClassifier
+            .ClassifyDispatchPrompt("test the input validation logic");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(taskClass, Is.EqualTo(FusionTaskClass.Verification));
+            Assert.That(risk, Is.EqualTo(FusionRiskClass.Low));
+        }
+    }
+
+    [Test]
+    public void Prompt_Ambiguo_UnknownLowConfidence()
+    {
+        var (taskClass, risk, confidence) = FusionSignalsClassifier
+            .ClassifyDispatchPrompt("cuide disso");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(taskClass, Is.EqualTo(FusionTaskClass.Unknown));
+            Assert.That(risk, Is.EqualTo(FusionRiskClass.Medium));
+            Assert.That(confidence, Is.EqualTo(FusionConfidence.Low));
+        }
+    }
+
+    [Test]
+    public void Prompt_VazioOuNulo_UnknownLowConfidence()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FusionSignalsClassifier.ClassifyDispatchPrompt(null).TaskClass,
+                Is.EqualTo(FusionTaskClass.Unknown));
+            Assert.That(FusionSignalsClassifier.ClassifyDispatchPrompt("").Confidence,
+                Is.EqualTo(FusionConfidence.Low));
+        }
+    }
+
+    [Test]
+    public void Prompt_FeatureImplementation_RiscoMinimoMedium()
+    {
+        var (taskClass, risk, confidence) = FusionSignalsClassifier
+            .ClassifyDispatchPrompt("implement a new settings page");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(taskClass, Is.EqualTo(FusionTaskClass.FeatureImplementation));
+            Assert.That(risk, Is.EqualTo(FusionRiskClass.Medium));
+            Assert.That(confidence, Is.Not.EqualTo(FusionConfidence.High));
+        }
+    }
+
+    [Test]
+    public void Prompt_Debugging_PriorizaSobreDemaisSinais()
+    {
+        var (taskClass, _, _) = FusionSignalsClassifier
+            .ClassifyDispatchPrompt("fix the broken test that is failing");
+        Assert.That(taskClass, Is.EqualTo(FusionTaskClass.Debugging));
+    }
 }

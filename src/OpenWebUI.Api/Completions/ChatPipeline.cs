@@ -513,8 +513,18 @@ public static partial class ChatPipeline
         string? BudgetExceededReason = null);
 
     /// <summary>Uso de tokens de um step do loop (índice 1-based).</summary>
+    /// <param name="ModelId">Leaf efetivo do step com a variante exata do
+    /// candidato (SPEC-20261229 RF-008) — aditivo/nullable; a resolução de
+    /// tarifa segue usando o base model pela regra vigente de custo.</param>
+    /// <param name="CachedTokens">Tokens lidos de cache reportados pelo
+    /// provider — contador informativo, nunca somado ao input billable em
+    /// contratos onde cache é subconjunto do prompt total.</param>
+    /// <param name="CacheWriteTokens">Tokens gravados em cache reportados
+    /// pelo provider (cache_creation Anthropic).</param>
     public sealed record RoundUsage(
-        int Step, int PromptTokens, int CompletionTokens, int? ReasoningTokens);
+        int Step, int PromptTokens, int CompletionTokens, int? ReasoningTokens,
+        string? ModelId = null, int? CachedTokens = null, int? CacheWriteTokens = null,
+        int? BillableInputTokens = null, int? BillableOutputTokens = null);
 
     /// <summary>Metadata auditável de uma decisão de continuação por
     /// truncamento de output. Nunca carrega conteúdo do modelo, argumentos
@@ -672,7 +682,17 @@ public static partial class ChatPipeline
         /// </summary>
         Func<string, CancellationToken, Task<string?>>? OnTurnEndGuardAsync = null,
         Func<ProviderToolCall, string, CancellationToken, Task<string>>? TransformToolResultAsync = null,
-        Func<OutputTruncationNotice, CancellationToken, Task>? OnOutputTruncationAsync = null);
+        Func<OutputTruncationNotice, CancellationToken, Task>? OnOutputTruncationAsync = null,
+        // Seam tipada de routing dinâmico (SPEC-20261229-fusion-dynamic-
+        // routing RF-005): executada depois de steer/context notes/user
+        // edits e antes de snapshot/budget/announce/provider call. É o
+        // ÚNICO ponto onde <c>ToolLoopMutable.Request</c> pode ser mutado
+        // para um novo leaf — o pipeline aplica a mutação centralmente e
+        // relê cancellation imediatamente antes. Em overflow compaction é
+        // invocada com boundary <c>compaction</c> antes da retry que
+        // consumirá a janela compactada.
+        // </summary>
+        Func<RoutingSeamContext, CancellationToken, Task<RoutingSeamDecision?>>? OnRoutingSeamAsync = null);
 
     /// <summary>
     /// Loop de tool calling: chama o modelo com tools até resposta final
@@ -760,6 +780,11 @@ public static partial class ChatPipeline
             // tocados por fora das tools entram como nota — o modelo
             // não trabalha sobre cópia mental velha do workdir.
             await ApplyUserEditsAsync(state, builtinContext, callbacks, ct);
+            // RF-005: seam de routing — depois de steer/context notes/user
+            // edits, antes de snapshot/budget/announce/provider call, para
+            // que toda a rodada já use o leaf novo.
+            await ApplyRoutingSeamAsync(
+                state, callbacks, FusionRoutingBoundaries.RoundBoundary, ct);
             await SnapshotLoopAsync(state, callbacks, ct);
             if (await CheckBudgetAsync(state, callbacks, ct) is { } vetoed)
             {
@@ -870,7 +895,9 @@ public static partial class ChatPipeline
             StepUsages = resume?.StepUsages
                 .Select(u => new RoundUsage(
                     u.Step, u.PromptTokens, u.CompletionTokens,
-                    u.ReasoningTokens))
+                    u.ReasoningTokens, u.ModelId, u.CachedTokens,
+                    u.CacheWriteTokens, u.BillableInputTokens,
+                    u.BillableOutputTokens))
                 .ToList() ?? new List<RoundUsage>(),
             ContinuedAnswer = new StringBuilder(resume?.ContinuedAnswer ?? ""),
             StepCount = resume?.StepCount ?? 0,
@@ -988,6 +1015,19 @@ public static partial class ChatPipeline
     /// <summary>Estado mutável compartilhado do tool loop — janela,
     /// tail de tools, contadores de continuação e o request (reescrito
     /// pelo bump de max_tokens) trafegam juntos entre os helpers.</summary>
+    /// <summary>Contexto passado ao callback tipado de routing na seam
+    /// segura do round (SPEC-20261229-fusion-dynamic-routing RF-005):
+    /// round corrente, leaf atual do request e a fronteira
+    /// (<c>round_boundary</c> ou <c>compaction</c>).</summary>
+    public sealed record RoutingSeamContext(
+        int Round, string CurrentModel, string Boundary, bool HasToolJournal = false);
+
+    /// <summary>Decisão devolvida pelo callback de routing: null ou
+    /// <paramref name="NewModel"/> vazio/igual ao atual mantém o leaf;
+    /// um modelo diverso troca o leaf do request da rodada — aplicada
+    /// centralmente pelo pipeline, único ponto de mutação permitido.</summary>
+    public sealed record RoutingSeamDecision(string? NewModel);
+
     internal sealed class ToolLoopMutable
     {
         public required ChatCompletionRequest Request { get; set; }
@@ -1011,6 +1051,46 @@ public static partial class ChatPipeline
         /// (SPEC-20261123-lint-diagnostics-feedback) — dispara a coleta
         /// de diagnósticos de build após o batch de calls.</summary>
         public int EditsApplied;
+    }
+
+    /// <summary>Seam de routing (RF-005): invoca o callback tipado e aplica
+    /// a troca de leaf no request da rodada — único ponto de mutação de
+    /// <c>ToolLoopMutable.Request</c>. Cancellation é relido imediatamente
+    /// antes da mutação: decisão calculada antes de um cancelamento nunca
+    /// é aplicada depois dele.</summary>
+    private static async Task ApplyRoutingSeamAsync(
+        ToolLoopMutable state, ToolLoopCallbacks? callbacks,
+        string boundary, CancellationToken ct)
+    {
+        if (callbacks?.OnRoutingSeamAsync is not { } seam)
+        {
+            return;
+        }
+        // RF-006: a presença de journal de tools é insumo da validação de
+        // compatibilidade — trocar para leaf sem suporte a tools com journal
+        // ativo descartaria semântica da conversa.
+        var hasToolJournal = state.Messages.Any(m =>
+            string.Equals(m.Role, "tool", StringComparison.Ordinal)
+            || m.ToolCallsJson is not null)
+            || state.ToolMessages.Count > 0;
+        var decision = await seam(
+            new RoutingSeamContext(state.Round, state.Request.Model, boundary, hasToolJournal), ct);
+        if (decision?.NewModel is not { Length: > 0 } newModel
+            || string.Equals(newModel, state.Request.Model, StringComparison.Ordinal))
+        {
+            return;
+        }
+        ct.ThrowIfCancellationRequested();
+        var previousModel = state.Request.Model;
+        state.Request = state.Request with { Model = newModel };
+        // RF-006: nota estrutural curta de mudança de leaf — o histórico
+        // não é reescrito; a nota registra a transição para o modelo e
+        // sobrevive ao replay/compaction como fato da run.
+        state.Messages.Add(new ChatCompletionMessage(
+            "system",
+            $"[fusion_router] active leaf switched from {previousModel} to "
+            + $"{newModel} — same run, same tool journal; continue the work "
+            + "with the capabilities of the new leaf."));
     }
 
     /// <summary>Fronteira de rodada: promove steers pendentes — o turno
@@ -1089,9 +1169,14 @@ public static partial class ChatPipeline
                 state.StepCount,
                 state.StepUsages.Select(u => new StepUsage(
                     u.Step, u.PromptTokens, u.CompletionTokens,
-                    u.ReasoningTokens)).ToList(),
+                    u.ReasoningTokens, u.ModelId, u.CachedTokens,
+                    u.CacheWriteTokens, u.BillableInputTokens,
+                    u.BillableOutputTokens)).ToList(),
                 state.EmptyRounds, state.LengthContinuations,
-                state.ContinuedAnswer.ToString(), state.PendingTodos), ct);
+                state.ContinuedAnswer.ToString(), state.PendingTodos,
+                // RF-006: leaf efetivo no momento do snapshot — o request
+                // mutável já carrega o resultado da seam de routing.
+                ActiveLeaf: state.Request.Model), ct);
         }
     }
 
@@ -1284,6 +1369,11 @@ public static partial class ChatPipeline
         state.OverflowRetries++;
         state.Messages.Clear();
         state.Messages.AddRange(compacted);
+        // RF-005: overflow compaction invalida cache — a decisão de routing
+        // é reavaliada na fronteira compaction dentro desta função, antes da
+        // retry que consumirá a janela compactada.
+        await ApplyRoutingSeamAsync(
+            state, callbacks, FusionRoutingBoundaries.Compaction, ct);
         log?.LogWarning(
             ex,
             "Context-overflow do provider: janela compactada para "
@@ -1321,7 +1411,12 @@ public static partial class ChatPipeline
         {
             state.StepUsages.Add(new RoundUsage(state.StepCount,
                 usage.PromptTokens, usage.CompletionTokens,
-                usage.ReasoningTokens));
+                usage.ReasoningTokens,
+                ModelId: state.Request.Model,
+                CachedTokens: usage.CachedTokens,
+                CacheWriteTokens: usage.CacheWriteTokens,
+                BillableInputTokens: usage.BillableInputTokens,
+                BillableOutputTokens: usage.BillableOutputTokens));
         }
     }
 

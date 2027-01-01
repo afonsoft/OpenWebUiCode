@@ -84,6 +84,12 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         /// <summary>Conselho do revisor de run (SPEC-20261013-run-advisor RF-003).</summary>
         public sealed record Advisor(RunAdvisorEvent Event) : ChatStreamEvent;
 
+        /// <summary>SPEC-20261229-fusion-dynamic-routing (J1): decisão de
+        /// routing fusion — switch/hold/advice com trilha estrutural.
+        /// Campos nullable e ação em string livre: parser forward-compatible
+        /// — ações/campos novos do backend não quebram clientes antigos.</summary>
+        public sealed record RoutingDecision(RunRoutingDecisionEvent Info) : ChatStreamEvent;
+
         /// <summary>
         /// Falha terminal da run — payload <c>data: {"error":…}</c> que o
         /// executor publica antes de fechar o stream. No caminho de
@@ -136,7 +142,11 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         IReadOnlyList<string>? MentionPaths = null,
         string? ForkFromMessageId = null,
         string? Command = null,
-        string? CommandArgs = null);
+        string? CommandArgs = null,
+        // SPEC-20261229 (J2): modo do roteador fusion —
+        // economy/balanced/quality — enviado como
+        // params.fusionRouter; null = backend resolve o default.
+        string? FusionRouterMode = null);
 
     /// <summary>
     /// Enfileira execução de forma assíncrona.
@@ -157,8 +167,12 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         var commandArgs = options?.CommandArgs;
         using var httpRequest = auth.CreateRequest(
             HttpMethod.Post, $"/api/v1/chats/{chatId}/messages");
+        var fusionParams = options?.FusionRouterMode is { Length: > 0 } routerMode
+            ? new Dictionary<string, object> { ["fusionRouter"] = routerMode }
+            : null;
         httpRequest.Content = JsonContent.Create(new EnqueueChatRunRequest(
-            content, model, fileIds, toolIds, WebSearch: webSearch,
+            content, model, fileIds, toolIds, Params: fusionParams,
+            WebSearch: webSearch,
             MentionPaths: mentionPaths, ForkFromMessageId: forkFromMessageId,
             Command: command, CommandArgs: commandArgs));
 
@@ -580,6 +594,7 @@ public class ChatStreamService(HttpClient http, AuthService auth)
             "mode" => ParseMode(node),
             "tasks" => ParseTasks(node),
             "advisor" => ParseAdvisor(node),
+            "routing_decision" => ParseRoutingDecision(node),
             "changes" => ParseChanges(node),
             "checkpoint" => ParseCheckpoint(node),
             "status" => ParseStatus(node),
@@ -688,6 +703,28 @@ public class ChatStreamService(HttpClient http, AuthService auth)
                 node["text"]?.GetValue<string>() ?? string.Empty,
                 node["trigger"]?.GetValue<string>() ?? string.Empty,
                 node["severity"]?.GetValue<string>()));
+
+    /// <summary>Parse forward-compatible do routing_decision (J1): campos
+    /// ausentes viram null; ações desconhecidas passam como string livre —
+    /// o cliente nunca quebra por versão mais nova do backend.</summary>
+    private static ChatStreamEvent ParseRoutingDecision(JsonNode node)
+    {
+        var reasonCodes = node["reasonCodes"] is JsonArray arr
+            ? arr.Select(c => c?.GetValue<string>() ?? string.Empty)
+                .Where(c => c.Length > 0).ToList()
+            : null;
+        return new ChatStreamEvent.RoutingDecision(new RunRoutingDecisionEvent(
+            node["action"]?.GetValue<string>()
+                ?? node["status"]?.GetValue<string>() ?? "unknown",
+            Candidate: node["candidate"]?.GetValue<string>(),
+            NextCandidate: node["nextCandidate"]?.GetValue<string>(),
+            CandidateRole: node["candidateRole"]?.GetValue<string>(),
+            NextCandidateRole: node["nextCandidateRole"]?.GetValue<string>(),
+            Mode: node["mode"]?.GetValue<string>(),
+            Trigger: node["trigger"]?.GetValue<string>(),
+            ReasonCodes: reasonCodes,
+            Round: node["round"]?.GetValue<int?>()));
+    }
 
     /// <summary>
     /// Analisa os dados de tarefas.

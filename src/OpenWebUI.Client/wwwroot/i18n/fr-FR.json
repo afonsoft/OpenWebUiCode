@@ -1630,5 +1630,16 @@
   "subagents.deny": "Refuser",
   "subagents.steer_placeholder": "Envoyer une instruction…",
   "subagents.send": "Envoyer",
-  "subagents.load_error": "Impossible de charger la conversation."
+  "subagents.load_error": "Impossible de charger la conversation.",
+  "chat.fusion.timeline": "décisions du routeur fusion",
+  "chat.fusion.advice": "délégation suggérée",
+  "chat.fusion.hold": "routeur en attente",
+  "chat.fusion.title.mode": "mode {{mode}}",
+  "chat.fusion.title.round": "tour {{round}}",
+  "models.fusion_router_mode": "Mode du routeur",
+  "models.fusion_router_mode_hint": "routage dynamique entre leafs",
+  "models.fusion_mode_economy": "Économie — délègue et utilise les sidekicks au maximum",
+  "models.fusion_mode_balanced": "Équilibre — coût et qualité balancés",
+  "models.fusion_mode_quality": "Qualité — le leader révise le travail mutant",
+  "models.fusion_router_mode_scope": "Ne vaut que pour les runs nouvelles — les runs en cours gardent leur mode de création."
 }

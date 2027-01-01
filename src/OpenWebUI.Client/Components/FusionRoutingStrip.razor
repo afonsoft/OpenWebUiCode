@@ -1,0 +1,127 @@
+@inject LocalizationService L
+
+@*
+    SPEC-20261229-fusion-dynamic-routing (J1): timeline compacta das
+    decisões do roteador fusion — chips acima do feed de atividade.
+    Somente metadados estruturais (leafs, ação, reason codes) — nunca
+    payload sensível. Ações desconhecidas renderizam genericamente:
+    forward-compatible com versões novas do backend.
+*@
+
+@if (Decisions.Count > 0)
+{
+    <div class="flex flex-wrap items-center gap-1 px-1 py-1" role="list"
+         aria-label="@L["chat.fusion.timeline"]">
+        @foreach (var d in Decisions)
+        {
+            <span role="listitem"
+                  class="inline-flex items-center gap-1 rounded-full bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900 px-2 py-0.5 text-[10px] text-indigo-700 dark:text-indigo-300"
+                  title="@TitleFor(d)">
+                @if (IsSwitch(d))
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-2.5 flex-none" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.638L10.23 5.29a.75.75 0 1 1 1.04-1.08l5.5 5.25a.75.75 0 0 1 0 1.08l-5.5 5.25a.75.75 0 1 1-1.04-1.08l4.158-3.96H3.75A.75.75 0 0 1 3 10Z" clip-rule="evenodd" />
+                    </svg>
+                    <span class="font-mono">@ShortLeaf(d.Candidate) → @ShortLeaf(d.NextCandidate)</span>
+                }
+                else if (IsAdvice(d))
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-2.5 flex-none" aria-hidden="true">
+                        <path d="M10 1a6 6 0 0 0-3.815 10.631C7.237 12.5 8 13.443 8 14.456v.644a.75.75 0 0 0 .572.729 6.016 6.016 0 0 0 2.856 0A.75.75 0 0 0 12 15.1v-.644c0-1.013.762-1.957 1.815-2.825A6 6 0 0 0 10 1ZM8.863 17.5a.75.75 0 0 0-.008 1.5h2.29a.75.75 0 0 0-.008-1.5h-2.274Z" />
+                    </svg>
+                    <span>@L["chat.fusion.advice"]</span>
+                }
+                else if (IsHold(d))
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="size-2.5 flex-none" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M5.75 3a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-1.5 0V3.75A.75.75 0 0 1 5.75 3Zm8.5 0a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-1.5 0V3.75a.75.75 0 0 1 .75-.75Z" clip-rule="evenodd" />
+                    </svg>
+                    <span>@L["chat.fusion.hold"]</span>
+                }
+                else
+                {
+                    <span class="inline-block size-1.5 rounded-full bg-indigo-400 flex-none" aria-hidden="true"></span>
+                    <span>@d.Action</span>
+                }
+                @if (d.NextCandidateRole is { } nextRole && IsSwitch(d))
+                {
+                    var roleLabel = d.CandidateRole is { } fromRole
+                        ? $"{ShortRole(fromRole)}→{ShortRole(nextRole)}"
+                        : ShortRole(nextRole);
+                    <span class="rounded bg-indigo-200 dark:bg-indigo-900 px-1 text-[9px] font-semibold uppercase" aria-label="@nextRole">@roleLabel</span>
+                }
+            </span>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Decisões estruturais da run em ordem de chegada.</summary>
+    [Parameter] public IReadOnlyList<RunRoutingDecisionEvent> Decisions { get; set; } = [];
+
+    private static bool IsSwitch(RunRoutingDecisionEvent d) =>
+        d.NextCandidate is { Length: > 0 }
+        && (d.Action.Contains("Switch", StringComparison.OrdinalIgnoreCase)
+            || d.Action.Contains("Review", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsHold(RunRoutingDecisionEvent d) =>
+        d.Action.Equals("Hold", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsAdvice(RunRoutingDecisionEvent d) =>
+        d.Action.Contains("advice", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Leaf curto para o chip: o segmento final do id do modelo
+    /// (variante <c>#high</c> preservada — é parte da identidade do leaf).</summary>
+    private static string ShortLeaf(string? leaf)
+    {
+        if (leaf is not { Length: > 0 })
+        {
+            return "?";
+        }
+        var slash = leaf.LastIndexOf('/');
+        var tail = slash >= 0 ? leaf[(slash + 1)..] : leaf;
+        // A variante exata (#high etc.) é parte da identidade do leaf
+        // (RF-008) — trunca o nome base preservando o sufixo de variante.
+        var hash = tail.IndexOf('#');
+        var variant = hash >= 0 ? tail[hash..] : string.Empty;
+        var baseName = hash >= 0 ? tail[..hash] : tail;
+        const int cap = 18;
+        if (baseName.Length + variant.Length <= cap)
+        {
+            return tail;
+        }
+        var budget = Math.Max(cap - variant.Length, 6);
+        return baseName.Length > budget
+            ? baseName[..budget] + "…" + variant
+            : tail;
+    }
+
+    private static string ShortRole(string role) =>
+        role.Equals("leader", StringComparison.OrdinalIgnoreCase) ? "L"
+        : role.Equals("sidekick", StringComparison.OrdinalIgnoreCase) ? "S"
+        : role;
+
+    /// <summary>Tooltip com os metadados estruturais completos — reason
+    /// codes e modo, nunca payload de conversa.</summary>
+    private string TitleFor(RunRoutingDecisionEvent d)
+    {
+        var parts = new List<string> { d.Action };
+        if (d.Trigger is { } trigger)
+        {
+            parts.Add(trigger);
+        }
+        if (d.Mode is { } mode)
+        {
+            parts.Add(L.T("chat.fusion.title.mode", ("mode", mode)));
+        }
+        if (d.ReasonCodes is { Count: > 0 } codes)
+        {
+            parts.Add(string.Join(", ", codes));
+        }
+        if (d.Round is { } round)
+        {
+            parts.Add(L.T("chat.fusion.title.round", ("round", round.ToString())));
+        }
+        return string.Join(" — ", parts);
+    }
+}

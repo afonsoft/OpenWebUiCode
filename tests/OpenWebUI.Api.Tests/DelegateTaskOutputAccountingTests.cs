@@ -270,4 +270,52 @@ public sealed class DelegateTaskOutputAccountingTests
         public string ContentRootPath { get; set; } = contentRoot;
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
+
+    // RF-007: relatório completo no wait síncrono carrega
+    // report_contract_status=complete no resultado estrutural.
+    [Test]
+    public async Task Delegate_RelatorioCompleto_ContratoCompleto()
+    {
+        var pending = StartDelegateAsync("""{"prompt":"resuma","wait":true}""");
+        var childId = await WaitForEnqueuedAsync(1);
+        await CompleteRunAsync(childId, """
+            ## Done
+            Implementado.
+
+            ## Evidence
+            Testes verdes.
+
+            ## Deviations
+            Nenhum.
+
+            ## Pending
+            Nada.
+            """);
+
+        var result = await AwaitDelegateAsync(pending);
+        var meta = Metadata(result);
+        Assert.That(meta.GetProperty("report_contract_status").GetString(),
+            Is.EqualTo("complete"));
+    }
+
+    // RF-007: relatório incompleto não é plenamente confiável — aviso
+    // estrutural no resultado, seções ausentes listadas e warning no texto.
+    [Test]
+    public async Task Delegate_RelatorioIncompleto_AvisoEstrutural()
+    {
+        var pending = StartDelegateAsync("""{"prompt":"resuma","wait":true}""");
+        var childId = await WaitForEnqueuedAsync(1);
+        await CompleteRunAsync(childId, "## Done\nImplementado.\n");
+
+        var result = await AwaitDelegateAsync(pending);
+        var meta = Metadata(result);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(meta.GetProperty("report_contract_status").GetString(),
+                Is.EqualTo("incomplete"));
+            var missing = meta.GetProperty("report_contract_missing");
+            Assert.That(missing.GetArrayLength(), Is.EqualTo(3));
+            Assert.That(result.Text, Does.Contain("report_contract_status=incomplete"));
+        }
+    }
 }

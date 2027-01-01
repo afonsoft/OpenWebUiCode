@@ -328,6 +328,7 @@
                                texto que a run produz — feed em cima, resposta
                                embaixo. No histórico as role=tool já ficam
                                antes da resposta por natureza. *@
+                            <FusionRoutingStrip Decisions="_runRoutingDecisions" />
                             <RunActivityFeed Calls="_liveToolCalls" Streaming="_streaming"
                                              Collapsed="(!_streaming || _feedCollapsed)"
                                              OnRequestCollapse="() => SetFeedCollapsed(true)" />
@@ -372,6 +373,7 @@
                 @* Fallback: feed embaixo quando a run ainda não tem
                    placeholder de assistant na lista (ex.: eventos antes
                    da primeira delta). *@
+                <FusionRoutingStrip Decisions="_runRoutingDecisions" />
                 <RunActivityFeed Calls="_liveToolCalls" Streaming="_streaming"
                                  Collapsed="(!_streaming || _feedCollapsed)"
                                  OnRequestCollapse="() => SetFeedCollapsed(true)" />
@@ -1297,6 +1299,7 @@
     private static readonly TimeSpan TpsWindow = TimeSpan.FromSeconds(4);
     private bool _hasDeltas;
     private readonly List<ToolCallView> _liveToolCalls = [];
+    private readonly List<RunRoutingDecisionEvent> _runRoutingDecisions = [];
 
     // Fila de mensagens do composer: enquanto uma run executa, Enter ou o
     // botão de enviar deposita o texto (+ anexos/mentions) aqui — os itens
@@ -1774,6 +1777,7 @@
         _forceQueueId = null;
         _queueEditId = null;
         _liveToolCalls.Clear();
+        _runRoutingDecisions.Clear();
         _runTasks = [];
         _runChanges = [];
         _runCheckpoints = [];
@@ -4159,6 +4163,12 @@
 
         try
         {
+            // SPEC-20261229 (J2): modo do roteador fusion escolhido no
+            // ModelSelector (webui.fusion.routerMode) acompanha runs novas
+            // com ref fusion: — validação canônica no backend (RF-003).
+            var fusionRouterMode = _model?.StartsWith("fusion:", StringComparison.Ordinal) == true
+                ? await Storage.GetAsync("webui.fusion.routerMode")
+                : null;
             run = await ChatStream.EnqueueRunAsync(
                 _loadedChatId!, runContent, _model!,
                 new ChatStreamService.EnqueueOptions(
@@ -4167,7 +4177,8 @@
                     _webSearch ? true : null,
                     mentionPaths,
                     Command: pendingCommand?.Name,
-                    CommandArgs: pendingCommand?.Args),
+                    CommandArgs: pendingCommand?.Args,
+                    FusionRouterMode: fusionRouterMode),
                 _cts.Token);
             _activeRunId = run.Id;
 
@@ -4392,6 +4403,7 @@
     private void ResetRunUiState()
     {
         _liveToolCalls.Clear();
+        _runRoutingDecisions.Clear();
         _runTasks = [];
         _runChanges = [];
         _runCheckpoints = [];
@@ -4725,6 +4737,11 @@
                 break;
             case ChatStreamService.ChatStreamEvent.Advisor advice:
                 AddAdvisorActivity(advice);
+                break;
+            case ChatStreamService.ChatStreamEvent.RoutingDecision routing:
+                // SPEC-20261229 (J1): trilha estrutural do roteador fusion —
+                // acumula para a timeline/chips acima do feed de atividade.
+                _runRoutingDecisions.Add(routing.Info);
                 break;
             case ChatStreamService.ChatStreamEvent.Error runError:
                 // Falha terminal da run (executor publica {"error":…} e

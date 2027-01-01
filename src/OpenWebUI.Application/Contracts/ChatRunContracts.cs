@@ -348,6 +348,28 @@ public sealed record ChatPatchRequest(
 public sealed record RunAdvisorEvent(
     string Text, string Trigger, string? Severity = null);
 
+/// <summary>
+/// Evento SSE <c>routing_decision</c> (SPEC-20261229-fusion-dynamic-routing):
+/// trilha estrutural das decisões do roteador fusion — switch/hold/advice
+/// com reason codes, leafs envolvidos e modo vigente. Todos os campos além
+/// de <paramref name="Action"/> são nullable e desconhecidos devem ser
+/// ignorados: forward-compatible por contrato (J1).
+/// </summary>
+/// <param name="Action">Ação em string livre — SwitchCandidate, Hold,
+/// RequireLeaderReview, KeepCandidate, ou valor futuro desconhecido.</param>
+/// <param name="Candidate">Leaf ativo no momento da decisão.</param>
+/// <param name="NextCandidate">Leaf de destino quando a decisão troca.</param>
+public sealed record RunRoutingDecisionEvent(
+    string Action,
+    string? Candidate = null,
+    string? NextCandidate = null,
+    string? CandidateRole = null,
+    string? NextCandidateRole = null,
+    string? Mode = null,
+    string? Trigger = null,
+    IReadOnlyList<string>? ReasonCodes = null,
+    int? Round = null);
+
 /// <summary>Arquivo alterado num workdir git (numstat + status M/A/D/R).</summary>
 /// <param name="OldPath">Path anterior quando <see cref="Status"/> é <c>R</c> (rename).</param>
 public sealed record WorkspaceGitFileResponse(

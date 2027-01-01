@@ -12,7 +12,12 @@ public sealed record StepUsage(
     int Step,
     int PromptTokens,
     int CompletionTokens,
-    int? ReasoningTokens);
+    int? ReasoningTokens,
+    string? ModelId = null,
+    int? CachedTokens = null,
+    int? CacheWriteTokens = null,
+    int? BillableInputTokens = null,
+    int? BillableOutputTokens = null);
 
 /// <summary>
 /// Checkpoint do estado do tool loop numa fronteira de round
@@ -35,7 +40,12 @@ public sealed record RunLoopCheckpoint(
     /// <summary>Última contagem de tarefas pendentes conhecida do loop;
     /// -1 quando a lista nunca foi escrita (SPEC-20261019 RF-003).</summary>
     int PendingTodos = -1,
-    IReadOnlyList<RecoveredToolCall>? PendingToolCalls = null);
+    IReadOnlyList<RecoveredToolCall>? PendingToolCalls = null,
+    // Leaf efetivo do request no momento do snapshot
+    // (SPEC-20261229-fusion-dynamic-routing RF-006) — aditivo e nullable:
+    // snapshots antigos sem o campo são tolerados; o estado autoritativo
+    // de roteamento continua sendo o kv routing.active.
+    string? ActiveLeaf = null);
 
 /// <summary>
 /// Plano de retomada reconstruído do stream de eventos
@@ -59,4 +69,7 @@ public sealed record RunResumePlan(
     /// <summary>Contagem de tarefas pendentes restaurada do snapshot;
     /// -1 quando o snapshot não registrava a lista.</summary>
     int PendingTodos = -1,
-    IReadOnlyList<RecoveredToolCall>? PendingToolCalls = null);
+    IReadOnlyList<RecoveredToolCall>? PendingToolCalls = null,
+    // Leaf efetivo lido do último snapshot (RF-006) — aditivo;
+    // o executor continua resolvendo o leaf pelo kv autoritativo.
+    string? ActiveLeaf = null);

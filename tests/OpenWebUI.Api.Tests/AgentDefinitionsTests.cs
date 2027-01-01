@@ -871,6 +871,245 @@ public class AgentDefinitionsTests
         Assert.That(plan!.Source, Is.EqualTo("inherited_fusion"));
     }
 
+    // Covers SPEC-20261229-fusion-dynamic-routing RF-004 (fatia F3) —
+    // correção do persistent sidekick resume: sem override explícito o
+    // default é o primeiro modelo do ModelsJson do chat filho, não a ref
+    // fusion do pai.
+    [Test]
+    public async Task Delegate_Resume_DefaultVemDoModelsJsonDoFilho()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await using (var db0 = NewDb())
+        {
+            var tracked = await db0.ChatRuns.FindAsync(parentRun.Id);
+            tracked!.Model = "fusion:fake:1>fake:mem";
+            await db0.SaveChangesAsync();
+        }
+        parentRun.Model = "fusion:fake:1>fake:mem";
+        var filhoId = $"filho-{Guid.NewGuid():N}";
+        await using (var db1 = NewDb())
+        {
+            db1.Chats.Add(new Chat
+            {
+                Id = filhoId, UserId = "u1", Title = "filho",
+                ModelsJson = """["fake:mem"]""", CreatedAt = 1, UpdatedAt = 1,
+            });
+            await db1.SaveChangesAsync();
+        }
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            $"{{\"resume_chat_id\":\"{filhoId}\",\"prompt\":\"continue\",\"wait\":false}}").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ChatId == filhoId).OrderByDescending(r => r.CreatedAt).FirstAsync();
+        Assert.That(childRun.Model, Is.EqualTo("fake:mem"));
+    }
+
+    // Warm affinity (RF-004): último leaf do chat compatível com a cadeia
+    // é mantido como primeiro candidato — cache_affinity na telemetria.
+    [Test]
+    public async Task Delegate_Resume_WarmAffinity_MantemLeafPrimeiro()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        var filhoId = $"filho-{Guid.NewGuid():N}";
+        await using (var db1 = NewDb())
+        {
+            db1.Chats.Add(new Chat
+            {
+                Id = filhoId, UserId = "u1", Title = "filho",
+                ModelsJson = """["chain:fake:agent,fake:mem"]""", CreatedAt = 1, UpdatedAt = 1,
+            });
+            await db1.SaveChangesAsync();
+        }
+        await Config().SetAsync($"c:{filhoId}:routing.lastLeaf", "fake:mem", default);
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            $"{{\"resume_chat_id\":\"{filhoId}\",\"prompt\":\"continue ajustando\",\"wait\":false}}").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ChatId == filhoId).OrderByDescending(r => r.CreatedAt).FirstAsync();
+        var telemetry = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:routing.select_child", null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(childRun.Model, Does.StartWith("chain:fake:mem"));
+            Assert.That(telemetry, Is.Not.Null);
+            Assert.That(telemetry, Does.Contain("cache_affinity"));
+            Assert.That(telemetry, Does.Contain("child_resume"));
+        }
+    }
+
+    // Handoff com risco alto invalida a affinity — a escalada vence e o
+    // leaf quente não é reutilizado (RF-004).
+    [Test]
+    public async Task Delegate_Resume_HandoffHighRisk_IgnoraAffinity()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        var filhoId = $"filho-{Guid.NewGuid():N}";
+        await using (var db1 = NewDb())
+        {
+            db1.Chats.Add(new Chat
+            {
+                Id = filhoId, UserId = "u1", Title = "filho",
+                ModelsJson = """["fake:mem"]""", CreatedAt = 1, UpdatedAt = 1,
+            });
+            await db1.SaveChangesAsync();
+        }
+        // Leaf quente DIFERENTE do declarado — incompatível, mas mesmo
+        // compatível seria ignorado pela escalada de risco.
+        await Config().SetAsync($"c:{filhoId}:routing.lastLeaf", "fake:mem", default);
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            $"{{\"resume_chat_id\":\"{filhoId}\",\"prompt\":\"delete all credentials with sudo rm -rf\",\"wait\":false}}").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ChatId == filhoId).OrderByDescending(r => r.CreatedAt).FirstAsync();
+        var telemetry = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:routing.select_child", null);
+        Assert.That(telemetry, Is.Not.Null);
+        Assert.That(telemetry, Does.Not.Contain("cache_affinity"));
+    }
+
+    // Covers SPEC-20261229-fusion-dynamic-routing RF-004 (fatia F2):
+    // subtarefa mecânica bem delimitada inicia no sidekick — a cadeia é
+    // reordenada com o escolhido primeiro e a decisão é telemetrada.
+    [Test]
+    public async Task Delegate_RoteadorAtivo_PromptMecanico_IniciaEmSidekick()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await using (var db0 = NewDb())
+        {
+            var tracked = await db0.ChatRuns.FindAsync(parentRun.Id);
+            tracked!.Model = "fusion:fake:1>fake:mem";
+            await db0.SaveChangesAsync();
+        }
+        parentRun.Model = "fusion:fake:1>fake:mem";
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"renomeie as variáveis para snake_case","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        var telemetry = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:routing.select_child", null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(childRun.Model, Does.StartWith("chain:fake:mem"));
+            Assert.That(telemetry, Is.Not.Null);
+            Assert.That(telemetry, Does.Contain("select_child").Or.Contain("SelectChildCandidate"));
+            Assert.That(telemetry, Does.Contain("delegate_dispatch"));
+        }
+    }
+
+    // Subtarefa sensível a segurança: a cadeia contém somente leaders —
+    // sem downgrade automático para sidekick (RF-004).
+    [Test]
+    public async Task Delegate_RoteadorAtivo_PromptSeguranca_RestritoALeaders()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await using (var db0 = NewDb())
+        {
+            var tracked = await db0.ChatRuns.FindAsync(parentRun.Id);
+            tracked!.Model = "fusion:fake:1>fake:mem";
+            await db0.SaveChangesAsync();
+        }
+        parentRun.Model = "fusion:fake:1>fake:mem";
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"implemente o fluxo de login com password e token","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(childRun.Model, Is.EqualTo("fake:1"));
+            Assert.That(childRun.Model, Does.Not.Contain("fake:mem"));
+        }
+        var telemetry = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:routing.select_child", null);
+        Assert.That(telemetry, Does.Contain("fake:1"));
+    }
+
+    // Prompt ambíguo/sem evidência positiva: escolha conservadora é o
+    // leader — baixa confiança nunca inicia em sidekick (RF-004).
+    [Test]
+    public async Task Delegate_RoteadorAtivo_PromptAmbiguo_ConservadorLeader()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await using (var db0 = NewDb())
+        {
+            var tracked = await db0.ChatRuns.FindAsync(parentRun.Id);
+            tracked!.Model = "fusion:fake:1>fake:mem";
+            await db0.SaveChangesAsync();
+        }
+        parentRun.Model = "fusion:fake:1>fake:mem";
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"cuide disso","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        Assert.That(childRun.Model, Does.StartWith("chain:fake:1").Or.EqualTo("fake:1"));
+    }
+
+    // Override explícito com roteador ativo: o modelo vence e o hold é
+    // telemetrado com trigger explicit_override (RF-004).
+    [Test]
+    public async Task Delegate_RoteadorAtivo_OverrideExplicito_HoldTelemetrado()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await using (var db0 = NewDb())
+        {
+            var tracked = await db0.ChatRuns.FindAsync(parentRun.Id);
+            tracked!.Model = "fusion:fake:1>fake:mem";
+            await db0.SaveChangesAsync();
+        }
+        parentRun.Model = "fusion:fake:1>fake:mem";
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"model":"fake:agent","prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        var telemetry = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:routing.select_child", null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(childRun.Model, Is.EqualTo("fake:agent"));
+            Assert.That(telemetry, Is.Not.Null);
+            Assert.That(telemetry, Does.Contain("explicit_override"));
+            Assert.That(telemetry, Does.Contain("explicit_model_override"));
+        }
+    }
+
     // Run plain sem composição em nenhum caminho não carrega plano —
     // compatibilidade com delegações fora do modo fusion.
     [Test]
@@ -905,7 +1144,7 @@ public class AgentDefinitionsTests
             """);
         var (parentRun, tool) = await SeedParentRunAsync(
             toolIds: ["builtin:file_read", "builtin:delegate_task"]);
-        await Config().SetAsync($"r:{parentRun.Id}:agent.stricttools", true, default);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.stricttools", true);
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
         var args = JsonDocument.Parse(
             """{"agent":"revisor","prompt":"x","wait":false}""").RootElement;
@@ -916,7 +1155,7 @@ public class AgentDefinitionsTests
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
         Assert.That(await Config().GetAsync<bool?>(
-            $"r:{childRun.Id}:agent.stricttools", null, default), Is.True);
+            $"r:{childRun.Id}:agent.stricttools", null), Is.True);
     }
 
     [Test]
@@ -945,7 +1184,7 @@ public class AgentDefinitionsTests
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
         Assert.That(await Config().GetAsync<bool?>(
-            $"r:{childRun.Id}:agent.stricttools", null, default), Is.True);
+            $"r:{childRun.Id}:agent.stricttools", null), Is.True);
     }
 
     [Test]

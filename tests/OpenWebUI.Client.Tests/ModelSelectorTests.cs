@@ -101,4 +101,45 @@ public sealed class ModelSelectorTests
         cut.WaitForAssertion(() => Assert.That(changed, Is.Not.Empty));
         Assert.That(changed[^1], Is.EqualTo("auto/glm"));
     }
+    private static async Task EsperaAsync(Func<bool> condicao, int ms = 20000)
+    {
+        var limite = DateTime.UtcNow.AddMilliseconds(ms);
+        while (!condicao())
+        {
+            if (DateTime.UtcNow > limite)
+            {
+                throw new TimeoutException("condição não atingida no prazo");
+            }
+            await Task.Delay(50);
+        }
+    }
+
+    [Test]
+    public async Task FusionAtivo_MostraSeletorDeModoDoRoteador()
+    {
+        // SPEC-20261229 (J2): com ref fusion: ativo o painel oferece o
+        // modo do roteador; trocar persiste em webui.fusion.routerMode.
+        await using var ctx = Setup();
+        var cut = ctx.Render<ModelSelector>(p => p
+            .Add(c => c.Value, "fusion:auto/glm>auto/deepseek"));
+        // Abre o menu — o painel fusion aparece dentro dele.
+        await cut.Find("button[aria-haspopup], button").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        await EsperaAsync(() => cut.Markup.Contains("fusion_router_mode")
+            || cut.Markup.Contains("models.fusion_router_mode"));
+        Assert.That(cut.Markup, Does.Contain("models.fusion_router_mode"));
+    }
+
+    [Test]
+    public async Task ModeloSimples_NaoMostraModoDoRoteador()
+    {
+        // J2: o seletor de modo só existe para fusion — modelo comum não
+        // expõe controle que não se aplica.
+        await using var ctx = Setup();
+        var cut = ctx.Render<ModelSelector>(p => p
+            .Add(c => c.Value, "auto/deepseek"));
+        await cut.Find("button").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        await Task.Delay(300);
+        Assert.That(cut.Markup, Does.Not.Contain("models.fusion_router_mode_hint"));
+    }
+
 }

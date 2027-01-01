@@ -32,7 +32,10 @@ public static class RunRecoveryPlanner
         int EmptyRounds,
         int LengthContinuations,
         string? ContinuedAnswer,
-        int PendingTodos = -1);
+        int PendingTodos = -1,
+        // RF-006: aditivo — snapshots antigos sem o campo desserializam
+        // com null e o leaf continua sendo resolvido pelo kv autoritativo.
+        string? ActiveLeaf = null);
 
     private sealed record StepFinishedPayload(
         int Round,
@@ -119,7 +122,8 @@ public static class RunRecoveryPlanner
             synthetics.Count,
             lastSeq,
             baseState.PendingTodos,
-            recovered);
+            recovered,
+            baseState.ActiveLeaf);
     }
 
     private static bool IsRecoverable(
@@ -396,7 +400,8 @@ public static class RunRecoveryPlanner
             checkpoint.EmptyRounds,
             checkpoint.LengthContinuations,
             checkpoint.ContinuedAnswer,
-            checkpoint.PendingTodos), JsonOptions);
+            checkpoint.PendingTodos,
+            checkpoint.ActiveLeaf), JsonOptions);
 
     /// <summary>
     /// Tenta executar leitura e indica se a operação foi bem-sucedida.

@@ -1630,5 +1630,16 @@
   "subagents.deny": "拒否",
   "subagents.steer_placeholder": "指示を送信…",
   "subagents.send": "送信",
-  "subagents.load_error": "会話を読み込めませんでした。"
+  "subagents.load_error": "会話を読み込めませんでした。",
+  "chat.fusion.timeline": "fusionーー",
+  "chat.fusion.advice": "",
+  "chat.fusion.hold": "ーー",
+  "chat.fusion.title.mode": "ー {{mode}}",
+  "chat.fusion.title.round": " {{round}}",
+  "models.fusion_router_mode": "ーーー",
+  "models.fusion_router_mode_hint": "leaf",
+  "models.fusion_mode_economy": "ー — sidekick",
+  "models.fusion_mode_balanced": " — ",
+  "models.fusion_mode_quality": " — leaderー",
+  "models.fusion_router_mode_scope": " — "
 }
