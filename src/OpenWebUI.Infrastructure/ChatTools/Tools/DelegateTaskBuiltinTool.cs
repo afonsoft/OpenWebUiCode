@@ -2007,6 +2007,51 @@ public sealed class DelegateTaskBuiltinTool(
             string? reportWarning = null;
             if (status.Status == ChatRunStatus.Completed)
             {
+                // RF-007: classificação estrutural do trabalho do filho pelo
+                // journal durável de tool calls — edições/escritas e
+                // comandos mutantes definem a exigência de revisão do
+                // turn-end guard, nunca a prosa do relatório. O workspace
+                // de referência é o do contexto do pai — a classificação
+                // de risco de comandos é heurística de intenção, não
+                // resolução exata de paths do filho.
+                var childToolCalls = new List<(string Name, string? Args)>();
+                foreach (var payload in await w.Db.ChatRunEvents
+                    .Where(e => e.RunId == initialRun.Id && e.Type == "tool_call")
+                    .OrderBy(e => e.Seq)
+                    .Select(e => e.PayloadJson)
+                    .ToListAsync(CancellationToken.None))
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(payload);
+                        childToolCalls.Add((
+                            doc.RootElement.TryGetProperty("name", out var n)
+                                ? n.GetString() ?? string.Empty : string.Empty,
+                            doc.RootElement.TryGetProperty("args", out var a)
+                                ? a.GetString() : null));
+                    }
+                    catch (JsonException)
+                    {
+                        // Evento corrompido não contribui evidência.
+                    }
+                }
+                var work = FusionChildWorkClassifier.Classify(
+                    childToolCalls, context.WorkspacePath);
+                result["child_work_mutating"] = work.HasMutatingWork;
+                result["child_work_mutating_calls"] = work.MutatingCalls;
+                result["child_work_tool_calls"] = work.ToolCalls;
+                if (w.Events is not null)
+                {
+                    await w.Events.AppendAsync(context.RunId, "fusion_child_work",
+                        new
+                        {
+                            childRunId = initialRun.Id,
+                            mutating = work.HasMutatingWork,
+                            mutatingCalls = work.MutatingCalls,
+                            toolCalls = work.ToolCalls,
+                        }, CancellationToken.None);
+                }
+
                 var missing = FusionReportContract.MissingSections(
                     status.PartialContent);
                 var complete = missing.Count == 0;
