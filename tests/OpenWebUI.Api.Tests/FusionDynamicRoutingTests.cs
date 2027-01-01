@@ -700,8 +700,12 @@ public class FusionDynamicRoutingTests
     [Test]
     public void DecisionSource_LlmAssistedIsPartOfVocabulary()
     {
-        Assert.That(FusionDecisionSource.LlmAssisted.ToString(), Is.EqualTo(nameof(FusionDecisionSource.LlmAssisted)));
-        Assert.That(FusionDecisionSource.PolicyVeto.ToString(), Is.EqualTo(nameof(FusionDecisionSource.PolicyVeto)));
+        Assert.That(
+            Enum.Parse<FusionDecisionSource>(nameof(FusionDecisionSource.LlmAssisted)),
+            Is.EqualTo(FusionDecisionSource.LlmAssisted));
+        Assert.That(
+            Enum.Parse<FusionDecisionSource>(nameof(FusionDecisionSource.PolicyVeto)),
+            Is.EqualTo(FusionDecisionSource.PolicyVeto));
     }
 
     /// <summary>Pina as constantes de política da SPEC (RF-002): cooldown
