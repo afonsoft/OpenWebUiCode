@@ -1,0 +1,7 @@
+# Código gerado pelo compilador durante o build (source generators,
+# Razor, RegexGenerator) vive em obj/ e não é fonte acionável do
+# repositório — os alertas nesses arquivos eram ruído puro (38 dismissados
+# em 31/dez com justificativa). paths-ignore evita que voltem.
+paths-ignore:
+  - "**/obj/**"
+  - "**/bin/**"
