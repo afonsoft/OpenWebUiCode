@@ -221,7 +221,7 @@ public class FusionRoutingSeamTests
     public async Task Seam_CancelamentoAntesDaMutacao_NaoAplica()
     {
         var bodies = new List<string>();
-        var cts = new CancellationTokenSource();
+        using var cts = new CancellationTokenSource();
         var providers = await NewProvidersAsync(new QueueHandler(bodies,
             Sse("ok")));
         var callbacks = new ChatPipeline.ToolLoopCallbacks(
