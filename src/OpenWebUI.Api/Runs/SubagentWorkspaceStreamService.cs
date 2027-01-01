@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using System.Threading.Channels;
 using OpenWebUI.Application.Contracts;
+using RunArtifactStatus = OpenWebUI.Domain.RunArtifactStatus;
 using OpenWebUI.Infrastructure.Data;
 
 namespace OpenWebUI.Api.Runs;
@@ -27,6 +28,7 @@ public sealed class SubagentWorkspaceStreamService
         public bool WatcherRunning;
         public int IterationsSemAssinante;
         public SubagentWorkspaceSnapshot? LastSnapshot;
+        public string? LastSynthesisStamp;
     }
 
     private const int MaxBacklog = 512;
@@ -39,11 +41,13 @@ public sealed class SubagentWorkspaceStreamService
         new(JsonSerializerDefaults.Web);
 
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly SubagentSynthesisOrchestrator _synthesis;
     private readonly ConcurrentDictionary<string, WorkspaceStream> _streams = new();
 
     /// <summary>Inicializa o stream com a factory de escopos de banco.</summary>
-    public SubagentWorkspaceStreamService(IServiceScopeFactory scopeFactory) =>
-        _scopeFactory = scopeFactory;
+    public SubagentWorkspaceStreamService(
+        IServiceScopeFactory scopeFactory, SubagentSynthesisOrchestrator synthesis) =>
+        (_scopeFactory, _synthesis) = (scopeFactory, synthesis);
 
     /// <summary>Seq atual do stream do chat (0 quando ainda não existe).</summary>
     public int CurrentSeq(string chatId) =>
@@ -142,6 +146,17 @@ public sealed class SubagentWorkspaceStreamService
                     {
                         Publish(stream, evt);
                     }
+
+                    // RF-005: composição toda terminal dispara a síntese —
+                    // idempotente por compositionKey, dedupe em voo no
+                    // orquestrador.
+                    if (snapshot.AggregateStatus is SubagentAggregateStatus.Completed
+                        or SubagentAggregateStatus.CompletedWithErrors)
+                    {
+                        _synthesis.Trigger(chatId, force: false);
+                    }
+
+                    await PublishSynthesisChangeAsync(chatId, stream);
                 }
 
                 await Task.Delay(PollMs);
@@ -167,6 +182,51 @@ public sealed class SubagentWorkspaceStreamService
             ? null
             : await SubagentWorkspaceService.BuildSnapshotAsync(
                 db, ownerId, chatId, CancellationToken.None);
+    }
+
+    /// <summary>Emite <c>synthesis_updated</c> quando o artifact de síntese
+    /// do chat pai muda de versão/status — markdown completo é buscado via
+    /// endpoint de artifact, nunca pelo stream (§5.2).</summary>
+    private async Task PublishSynthesisChangeAsync(string chatId, WorkspaceStream stream)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var artifact = await db.RunArtifacts.AsNoTracking()
+                .Where(a => a.ChatId == chatId
+                    && a.ArtifactKey == SubagentSynthesisService.ArtifactKeyValue
+                    && a.Status != RunArtifactStatus.Superseded)
+                .OrderByDescending(a => a.Version)
+                .Select(a => new { a.Id, a.Version, a.Status, a.MetadataJson })
+                .FirstOrDefaultAsync();
+            var stamp = artifact is null
+                ? null
+                : $"{artifact.Id}:{artifact.Version}:{artifact.Status}";
+            if (stamp == stream.LastSynthesisStamp)
+            {
+                return;
+            }
+            stream.LastSynthesisStamp = stamp;
+            if (artifact is null)
+            {
+                return;
+            }
+            var status = artifact.MetadataJson.Contains("\"fallback\"", StringComparison.Ordinal)
+                ? "fallback"
+                : "ready";
+            Publish(stream, new WorkspaceStreamEvent("synthesis_updated", new
+            {
+                status,
+                artifactId = artifact.Id,
+                version = artifact.Version,
+                error = (string?)null,
+            }));
+        }
+        catch (Exception)
+        {
+            // Falha transitória não derruba o watcher.
+        }
     }
 
     private static void Publish(WorkspaceStream stream, WorkspaceStreamEvent evt)
