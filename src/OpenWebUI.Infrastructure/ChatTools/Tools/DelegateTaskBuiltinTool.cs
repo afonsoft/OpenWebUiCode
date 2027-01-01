@@ -1999,11 +1999,42 @@ public sealed class DelegateTaskBuiltinTool(
                 AddOutputAccounting(result, status.PartialContent ?? "(sem conteúdo)");
             }
 
+            // RF-007: validação estrutural do contrato de relatório em
+            // waits síncronos — seções mínimas ausentes significam que o
+            // relatório não pode ser tratado como plenamente confiável;
+            // o aviso é estrutural no resultado e telemetrado, nunca
+            // reescrito nem re-executado automaticamente nesta fatia.
+            string? reportWarning = null;
+            if (status.Status == ChatRunStatus.Completed)
+            {
+                var missing = FusionReportContract.MissingSections(
+                    status.PartialContent);
+                var complete = missing.Count == 0;
+                result["report_contract_status"] = complete ? "complete" : "incomplete";
+                if (!complete)
+                {
+                    result["report_contract_missing"] = missing;
+                    reportWarning = "\n\n⚠️ report_contract_status=incomplete"
+                        + $" — seções ausentes: {string.Join(", ", missing)}";
+                    if (w.Events is not null)
+                    {
+                        await w.Events.AppendAsync(context.RunId, "note",
+                            new
+                            {
+                                note = "report_contract_status=incomplete",
+                                childRunId = initialRun.Id,
+                                missing,
+                            }, CancellationToken.None);
+                    }
+                }
+            }
+
             return status.Status switch
             {
                 ChatRunStatus.Completed => new BuiltinToolResult(
                     $"{Truncate(status.PartialContent ?? "(sem conteúdo)", MaxResultChars)}\n\n"
                         + $"(subtarefa concluída — chat filho: {link})"
+                        + (reportWarning ?? string.Empty)
                         + await AutoMergeNoteAsync(
                             autoMerge, scope, context, childChat, initialRun, ct),
                     result),
