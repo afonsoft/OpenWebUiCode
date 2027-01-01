@@ -276,6 +276,6 @@ public static class SubagentWorkspaceService
         return artifacts.GroupBy(a => a.RunId)
             .ToDictionary(
                 g => g.Key,
-                g => (IReadOnlyList<RunArtifactListItem>)[.. g.Take(MaxArtifactsPerItem)]);
+                g => (IReadOnlyList<RunArtifactListItem>)g.Take(MaxArtifactsPerItem).ToList());
     }
 }
