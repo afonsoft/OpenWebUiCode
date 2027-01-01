@@ -173,6 +173,16 @@ public class SubagentWorkspaceEndpointsTests
         {
             Assert.That(items, Has.Count.EqualTo(3));
             Assert.That(items[0].Status, Is.EqualTo(SubagentCanonicalStatus.Waiting));
+            // Forma completa do contrato de wire (RF-011 §5.1).
+            Assert.That(items[0].ChatId, Is.EqualTo(filhoQueued.Id));
+            Assert.That(items[0].RunId, Is.EqualTo(runQueued.Id));
+            Assert.That(items[0].TargetScope, Is.EqualTo(string.Empty));
+            Assert.That(items[0].CoarseStatus, Is.EqualTo(ChatRunStatus.Queued));
+            Assert.That(items[0].CreatedAt, Is.EqualTo(10));
+            Assert.That(items[0].StartedAt, Is.EqualTo(12));
+            Assert.That(items[0].CompletedAt, Is.Null);
+            Assert.That(items[0].UnreadCount, Is.EqualTo(0));
+            Assert.That(items[2].CompletedAt, Is.EqualTo(40));
             Assert.That(items[1].Status, Is.EqualTo(SubagentCanonicalStatus.Running));
             Assert.That(items[1].Phase, Is.EqualTo("running_tool"));
             Assert.That(items[1].CurrentStepLabel, Is.EqualTo("shell_exec"));

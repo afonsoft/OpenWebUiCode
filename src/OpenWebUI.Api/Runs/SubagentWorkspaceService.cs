@@ -62,7 +62,7 @@ public static class SubagentWorkspaceService
         var runByChat = latestKeys
             .Select(k => latestRuns
                 .Where(r => r.ChatId == k.ChatId && r.CreatedAt == k.CreatedAt)
-                .OrderByDescending(r => r.Id)
+                .OrderByDescending(r => r.Id, StringComparer.Ordinal)
                 .FirstOrDefault())
             .Where(r => r is not null)
             .Cast<ChatRun>()
@@ -119,7 +119,9 @@ public static class SubagentWorkspaceService
                 hasApproval,
                 hasQuestion,
                 artifactsByRun.GetValueOrDefault(run?.Id ?? string.Empty, []),
-                UnreadCount: 0));
+                UnreadCount: 0,
+                PendingApprovalCallId: gates.FirstOrDefault(g => g.Gate == "tool")?.CallId,
+                PendingQuestionCallId: gates.FirstOrDefault(g => g.Gate != "tool")?.CallId));
         }
 
         var aggregate = SubagentStateProjector.Aggregate(

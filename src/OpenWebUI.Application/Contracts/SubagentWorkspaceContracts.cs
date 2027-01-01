@@ -90,7 +90,9 @@ public sealed record SubagentWorkspaceItem(
     bool HasPendingApproval,
     bool HasPendingQuestion,
     IReadOnlyList<RunArtifactListItem> Artifacts,
-    int UnreadCount);
+    int UnreadCount,
+    string? PendingApprovalCallId = null,
+    string? PendingQuestionCallId = null);
 
 /// <summary>Snapshot consolidado do workspace de um chat pai.</summary>
 public sealed record SubagentWorkspaceSnapshot(
