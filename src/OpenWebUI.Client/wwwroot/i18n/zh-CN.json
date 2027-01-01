@@ -1635,5 +1635,11 @@
   "chat.fusion.advice": "",
   "chat.fusion.hold": "",
   "chat.fusion.title.mode": " {{mode}}",
-  "chat.fusion.title.round": " {{round}} "
+  "chat.fusion.title.round": " {{round}} ",
+  "models.fusion_router_mode": "",
+  "models.fusion_router_mode_hint": " leaf ",
+  "models.fusion_mode_economy": " ——  sidekick",
+  "models.fusion_mode_balanced": " —— ",
+  "models.fusion_mode_quality": " —— leader ",
+  "models.fusion_router_mode_scope": " —— 。"
 }

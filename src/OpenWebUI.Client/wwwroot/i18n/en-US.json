@@ -1635,5 +1635,11 @@
   "chat.fusion.advice": "delegation advised",
   "chat.fusion.hold": "router holding",
   "chat.fusion.title.mode": "mode {{mode}}",
-  "chat.fusion.title.round": "round {{round}}"
+  "chat.fusion.title.round": "round {{round}}",
+  "models.fusion_router_mode": "Router mode",
+  "models.fusion_router_mode_hint": "dynamic routing across leafs",
+  "models.fusion_mode_economy": "Economy — delegate and use sidekicks aggressively",
+  "models.fusion_mode_balanced": "Balanced — cost and quality in equilibrium",
+  "models.fusion_mode_quality": "Quality — leader reviews mutating work",
+  "models.fusion_router_mode_scope": "Applies to new runs only — running runs keep the mode they were created with."
 }

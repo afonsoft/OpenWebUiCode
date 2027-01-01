@@ -4163,6 +4163,12 @@
 
         try
         {
+            // SPEC-20261229 (J2): modo do roteador fusion escolhido no
+            // ModelSelector (webui.fusion.routerMode) acompanha runs novas
+            // com ref fusion: — validação canônica no backend (RF-003).
+            var fusionRouterMode = _model?.StartsWith("fusion:", StringComparison.Ordinal) == true
+                ? await Storage.GetAsync("webui.fusion.routerMode")
+                : null;
             run = await ChatStream.EnqueueRunAsync(
                 _loadedChatId!, runContent, _model!,
                 new ChatStreamService.EnqueueOptions(
@@ -4171,7 +4177,8 @@
                     _webSearch ? true : null,
                     mentionPaths,
                     Command: pendingCommand?.Name,
-                    CommandArgs: pendingCommand?.Args),
+                    CommandArgs: pendingCommand?.Args,
+                    FusionRouterMode: fusionRouterMode),
                 _cts.Token);
             _activeRunId = run.Id;
 

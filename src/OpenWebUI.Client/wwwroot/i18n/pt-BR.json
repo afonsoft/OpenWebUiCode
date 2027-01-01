@@ -1635,5 +1635,11 @@
   "chat.fusion.advice": "delegação sugerida",
   "chat.fusion.hold": "roteador em espera",
   "chat.fusion.title.mode": "modo {{mode}}",
-  "chat.fusion.title.round": "rodada {{round}}"
+  "chat.fusion.title.round": "rodada {{round}}",
+  "models.fusion_router_mode": "Modo do roteador",
+  "models.fusion_router_mode_hint": "roteamento dinâmico entre os leafs",
+  "models.fusion_mode_economy": "Economia — delega e usa sidekicks ao máximo",
+  "models.fusion_mode_balanced": "Equilíbrio — custo e qualidade balanceados",
+  "models.fusion_mode_quality": "Qualidade — leader revisa trabalho mutante",
+  "models.fusion_router_mode_scope": "Vale apenas para runs novas — runs em andamento mantêm o modo com que foram criadas."
 }

@@ -159,6 +159,27 @@
                                 }
                             </select>
                         </label>
+                        @* SPEC-20261229-fusion-dynamic-routing (J2): modo do
+                           roteador dinâmico — visível só com fusion ativo,
+                           persistido em webui.fusion.routerMode e enviado como
+                           params.fusionRouter nas runs NOVAS (runs em andamento
+                           mantêm o modo com que foram criadas). *@
+                        <label class="flex flex-col gap-1">
+                            <span class="text-[0.6875rem] font-medium text-gray-500 dark:text-gray-400">
+                                @L["models.fusion_router_mode"]
+                                <span class="font-normal text-gray-400 dark:text-gray-500">— @L["models.fusion_router_mode_hint"]</span>
+                            </span>
+                            <select class="w-full rounded-lg border border-gray-200 dark:border-gray-750 bg-white dark:bg-gray-850 px-2 py-1.5 text-sm text-gray-700 dark:text-gray-300 cursor-pointer"
+                                    aria-label="@L["models.fusion_router_mode"]"
+                                    value="@_routerMode" @onchange="OnRouterModeChanged">
+                                <option value="economy" selected="@(_routerMode == "economy")">@L["models.fusion_mode_economy"]</option>
+                                <option value="balanced" selected="@(_routerMode == "balanced")">@L["models.fusion_mode_balanced"]</option>
+                                <option value="quality" selected="@(_routerMode == "quality")">@L["models.fusion_mode_quality"]</option>
+                            </select>
+                        </label>
+                        <p class="text-[0.6875rem] text-gray-400 dark:text-gray-500 leading-snug">
+                            @L["models.fusion_router_mode_scope"]
+                        </p>
                     </div>
                 }
 
@@ -195,6 +216,7 @@
     private const string FusionLeader2Key = "webui.fusion.leader2";
     private const string FusionSidekickKey = "webui.fusion.sidekick";
     private const string FusionSidekick2Key = "webui.fusion.sidekick2";
+    private const string FusionRouterModeKey = "webui.fusion.routerMode";
     private const string AdaptiveSlotKey = "webui.adaptive.{0}";
     private const int AdaptiveSlots = 4;
     private List<ModelInfo>? _models;
@@ -204,6 +226,7 @@
     private string? _leader2;
     private string? _sidekick;
     private string? _sidekick2;
+    private string _routerMode = "balanced";
     private readonly string?[] _adaptive = new string?[AdaptiveSlots];
     private ElementReference _trigger;
     private ElementReference _menu;
@@ -221,7 +244,18 @@
         _ => _models?.FirstOrDefault(m => m.Id == Value)?.Name ?? L["models.select"],
     };
 
-    protected override async Task OnInitializedAsync() => await LoadModelsAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadModelsAsync();
+        // J2: modo do roteador persistido — vale para runs novas; o select
+        // só aparece quando fusion está ativo, mas o valor acompanha a
+        // sessão independente de quando o usuário abre o painel.
+        var storedMode = await Storage.GetAsync(FusionRouterModeKey);
+        if (storedMode is "economy" or "balanced" or "quality")
+        {
+            _routerMode = storedMode;
+        }
+    }
 
     /// <summary>Chat restaurado com ref fusion: os selects espelham o par
     /// do <see cref="Value"/> (chat.ModelsJson persiste a ref composta).</summary>
@@ -512,6 +546,13 @@
     {
         _sidekick2 = e.Value?.ToString() is { Length: > 0 } v ? v : null;
         await ApplyFusionValueAsync();
+    }
+
+    private async Task OnRouterModeChanged(ChangeEventArgs e)
+    {
+        _routerMode = e.Value?.ToString() is "economy" or "balanced" or "quality"
+            ? e.Value.ToString()! : "balanced";
+        await Storage.SetAsync(FusionRouterModeKey, _routerMode);
     }
 
     /// <summary>Ref fusion atual — segundo slot só emite quando preenchido

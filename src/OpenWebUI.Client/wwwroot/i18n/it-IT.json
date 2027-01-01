@@ -1635,5 +1635,11 @@
   "chat.fusion.advice": "delegazione suggerita",
   "chat.fusion.hold": "router in attesa",
   "chat.fusion.title.mode": "modalità {{mode}}",
-  "chat.fusion.title.round": "round {{round}}"
+  "chat.fusion.title.round": "round {{round}}",
+  "models.fusion_router_mode": "Modalità del router",
+  "models.fusion_router_mode_hint": "routing dinamico tra leaf",
+  "models.fusion_mode_economy": "Economia — delega e usa sidekick al massimo",
+  "models.fusion_mode_balanced": "Equilibrio — costo e qualità bilanciati",
+  "models.fusion_mode_quality": "Qualità — il leader revisiona il lavoro mutante",
+  "models.fusion_router_mode_scope": "Vale solo per le run nuove — le run in corso mantengono la modalità di creazione."
 }

@@ -142,7 +142,11 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         IReadOnlyList<string>? MentionPaths = null,
         string? ForkFromMessageId = null,
         string? Command = null,
-        string? CommandArgs = null);
+        string? CommandArgs = null,
+        /// <summary>SPEC-20261229 (J2): modo do roteador fusion —
+        /// <c>economy</c>/<c>balanced</c>/<c>quality</c> — enviado como
+        /// <c>params.fusionRouter</c>; null = backend resolve o default.</summary>
+        string? FusionRouterMode = null);
 
     /// <summary>
     /// Enfileira execução de forma assíncrona.
@@ -163,8 +167,12 @@ public class ChatStreamService(HttpClient http, AuthService auth)
         var commandArgs = options?.CommandArgs;
         using var httpRequest = auth.CreateRequest(
             HttpMethod.Post, $"/api/v1/chats/{chatId}/messages");
+        var fusionParams = options?.FusionRouterMode is { Length: > 0 } routerMode
+            ? new Dictionary<string, object> { ["fusionRouter"] = routerMode }
+            : null;
         httpRequest.Content = JsonContent.Create(new EnqueueChatRunRequest(
-            content, model, fileIds, toolIds, WebSearch: webSearch,
+            content, model, fileIds, toolIds, Params: fusionParams,
+            WebSearch: webSearch,
             MentionPaths: mentionPaths, ForkFromMessageId: forkFromMessageId,
             Command: command, CommandArgs: commandArgs));
 
