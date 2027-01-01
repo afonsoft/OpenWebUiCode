@@ -46,6 +46,23 @@ window.openwebui = {
 			localStorage.setItem('webui.theme.css', id ? (css || '') : '');
 		} catch (e) { /* storage negado — o tema aplica mesmo assim nesta sessão */ }
 	},
+	// SPEC-20261228 RF-014: atalhos do workspace paralelo — Alt+0 foca a
+	// thread principal (layout main), Alt+1..3 focam os painéis visíveis.
+	// Registrado por shell montado; dispose remove o listener exato.
+	subagentHotkeys: function (dotNetRef) {
+		const handler = function (e) {
+			if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+			if (e.key < '0' || e.key > '3') return;
+			const tag = (e.target && e.target.tagName) || '';
+			// Não rouba tecla de quem está digitando em campo de texto —
+			// Alt+dígito em inputs é composição de caracteres em vários layouts.
+			if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+			e.preventDefault();
+			dotNetRef.invokeMethodAsync('OnSubagentHotkey', parseInt(e.key, 10));
+		};
+		document.addEventListener('keydown', handler);
+		return { dispose: function () { document.removeEventListener('keydown', handler); } };
+	},
 	scrollToEnd: function (element) {
 		if (element) {
 			// Re-arma o pin: scroll explícito (envio de mensagem, load do

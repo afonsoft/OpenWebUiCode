@@ -1,0 +1,40 @@
+@inject LocalizationService L
+
+@*
+    Badge de estado canônico de sub-agente (SPEC-20261228 RF-006): mesma
+    projeção em todas as superfícies — cor e rótulo únicos por estado.
+*@
+
+<span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full font-medium @ColorClass"
+      data-testid="subagent-status-badge"
+      data-status="@Status">
+    <span class="w-1.5 h-1.5 rounded-full @DotClass" aria-hidden="true"></span>
+    @Label
+</span>
+
+@code {
+    /// <summary>Estado canônico (string do enum SubagentCanonicalStatus).</summary>
+    [Parameter, EditorRequired] public string Status { get; set; } = string.Empty;
+
+    private string Label => L[$"subagents.status_{StatusKey}"];
+    private string StatusKey => Status.ToLowerInvariant();
+
+    private string ColorClass => StatusKey switch
+    {
+        "running" or "deciding" => "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
+        "awaitinginput" or "awaiting_input" => "bg-yellow-50 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-200",
+        "error" or "interrupted" => "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300",
+        "finished" => "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300",
+        "cancelled" or "paused" => "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+        _ => "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400",
+    };
+
+    private string DotClass => StatusKey switch
+    {
+        "running" or "deciding" => "bg-blue-500 animate-pulse",
+        "awaitinginput" or "awaiting_input" => "bg-yellow-500 animate-pulse",
+        "error" or "interrupted" => "bg-red-500",
+        "finished" => "bg-green-500",
+        _ => "bg-gray-400",
+    };
+}
