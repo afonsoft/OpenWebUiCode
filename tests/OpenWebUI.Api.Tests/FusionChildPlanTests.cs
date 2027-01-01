@@ -65,7 +65,7 @@ public class FusionChildPlanTests
             Assert.That(plan.Candidates, Has.Count.EqualTo(4));
             Assert.That(plan.Source, Is.EqualTo("inherited_fusion"));
             Assert.That(plan.Candidates.Select(c => c.Model),
-                Is.EqualTo(new[] { "auto/l1", "auto/l2", "auto/s1", "auto/s2" }));
+                Is.EqualTo((string[])["auto/l1", "auto/l2", "auto/s1", "auto/s2"]));
         }
     }
 
