@@ -87,17 +87,22 @@ public static class SubagentStateProjector
         {
             return SubagentAggregateStatus.None;
         }
-        if (states.Any(s => s is SubagentCanonicalStatus.AwaitingInput
-            or SubagentCanonicalStatus.Error
-            or SubagentCanonicalStatus.Interrupted))
-        {
-            return SubagentAggregateStatus.NeedsAttention;
-        }
+        // INV-002 antes de INV-003: quando todos já estão terminais o
+        // workspace fechou — completed/completed_with_errors, mesmo havendo
+        // error/interrupted (o needs_attention só se aplica enquanto há
+        // trabalho em curso; SPEC linha 628: "#2 termina error e #1/#3
+        // terminam finished → completed_with_errors").
         if (states.All(IsTerminal))
         {
             return states.All(s => s is SubagentCanonicalStatus.Finished)
                 ? SubagentAggregateStatus.Completed
                 : SubagentAggregateStatus.CompletedWithErrors;
+        }
+        if (states.Any(s => s is SubagentCanonicalStatus.AwaitingInput
+            or SubagentCanonicalStatus.Error
+            or SubagentCanonicalStatus.Interrupted))
+        {
+            return SubagentAggregateStatus.NeedsAttention;
         }
         return SubagentAggregateStatus.Active;
     }

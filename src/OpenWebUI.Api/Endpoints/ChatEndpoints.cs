@@ -73,6 +73,9 @@ public static class ChatEndpoints
         // Runs desacopladas (SPEC-20261007-chat-detached-runs).
         ChatRunEndpoints.MapChatRunEndpoints(group);
 
+        // Workspace paralelo de sub-agentes (SPEC-20261228).
+        SubagentWorkspaceEndpoints.MapSubagentWorkspaceEndpoints(group);
+
         return group;
     }
 

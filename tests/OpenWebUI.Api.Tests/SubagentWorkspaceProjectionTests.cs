@@ -177,14 +177,32 @@ public class SubagentWorkspaceProjectionTests
     [Test]
     public void Aggregate_UmErrorOuInterruptedViraNeedsAttention()
     {
+        // INV-003: error/interrupted com trabalho ainda em curso → atenção.
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(SubagentStateProjector.Aggregate(
+                [SubagentCanonicalStatus.Running, SubagentCanonicalStatus.Error]),
+                Is.EqualTo(SubagentAggregateStatus.NeedsAttention));
+            Assert.That(SubagentStateProjector.Aggregate(
+                [SubagentCanonicalStatus.Running, SubagentCanonicalStatus.Interrupted]),
+                Is.EqualTo(SubagentAggregateStatus.NeedsAttention));
+        }
+    }
+
+    [Test]
+    public void Aggregate_TodosTerminaisComErrorViraCompletedWithErrors()
+    {
+        // INV-002 precede INV-003 quando todos estão terminais — cenário de
+        // aceite da SPEC: "#2 termina error e #1/#3 terminam finished →
+        // completed_with_errors".
         using (Assert.EnterMultipleScope())
         {
             Assert.That(SubagentStateProjector.Aggregate(
                 [SubagentCanonicalStatus.Finished, SubagentCanonicalStatus.Error]),
-                Is.EqualTo(SubagentAggregateStatus.NeedsAttention));
+                Is.EqualTo(SubagentAggregateStatus.CompletedWithErrors));
             Assert.That(SubagentStateProjector.Aggregate(
                 [SubagentCanonicalStatus.Finished, SubagentCanonicalStatus.Interrupted]),
-                Is.EqualTo(SubagentAggregateStatus.NeedsAttention));
+                Is.EqualTo(SubagentAggregateStatus.CompletedWithErrors));
         }
     }
 

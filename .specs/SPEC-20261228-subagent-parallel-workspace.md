@@ -463,7 +463,7 @@ docs/en/AGENT-FEATURES.md
 
 - **INV-001:** Todo sub-agente exibido no workspace pertence a exatamente um chat pai direto (`ParentChatId`) e sua run atual elegível preserva vínculo estrutural (`ParentRunId`) quando aplicável.
 - **INV-002:** O estado agregado é `completed` somente quando todos os sub-agentes estiverem `finished`; quando todos estiverem terminais com ao menos um `error`, `cancelled` ou `interrupted`, o estado é `completed_with_errors`.
-- **INV-003:** Se ao menos um sub-agente estiver em `awaiting_input`, `error` ou `interrupted`, o estado agregado deve ser `needs_attention`, independentemente de outros ainda ativos.
+- **INV-003:** Se ao menos um sub-agente estiver em `awaiting_input`, `error` ou `interrupted`, o estado agregado deve ser `needs_attention`, independentemente de outros ainda ativos. **Precedência (esclarecido em 2027-01-01):** INV-002 é avaliado antes — quando todos os sub-agentes já estão terminais, o agregado é `completed`/`completed_with_errors` mesmo havendo `error`/`interrupted` (o `needs_attention` cobre apenas a situação com trabalho ainda em curso, conforme o cenário de aceite "#2 termina error e #1/#3 terminam finished → completed_with_errors").
 - **INV-004:** O cronômetro ativo só incrementa em `deciding`/`running`; fica pausado em `waiting`, `awaiting_input` e `paused`; congela nos estados terminais.
 - **INV-005:** Nenhuma ação pode ocorrer sem autenticação e posse do chat/run alvo.
 - **INV-006:** Nenhuma ação de lifecycle pode ampliar permissões, modelo, tools, isolation ou profundidade original do sub-agente.
