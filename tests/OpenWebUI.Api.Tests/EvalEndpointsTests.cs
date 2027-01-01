@@ -636,7 +636,7 @@ public class EvalEndpointsTests
         Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             await res.Content.ReadAsStringAsync());
 
-        using var doc = System.Text.Json.JsonDocument
+        using var doc = JsonDocument
             .Parse(await res.Content.ReadAsStringAsync());
         var runId = doc.RootElement.GetProperty("id").GetString()!;
         await using var db = CreateDb();
