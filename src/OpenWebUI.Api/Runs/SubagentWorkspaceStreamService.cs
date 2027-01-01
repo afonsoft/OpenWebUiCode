@@ -143,7 +143,7 @@ public sealed class SubagentWorkspaceStreamService
                     stream.LastSnapshot = snapshot;
                     foreach (var evt in events)
                     {
-                        Publish(chatId, stream, evt);
+                        Publish(stream, evt);
                     }
 
                     // RF-005: composição toda terminal dispara a síntese —
@@ -214,7 +214,7 @@ public sealed class SubagentWorkspaceStreamService
             var status = artifact.MetadataJson.Contains("\"fallback\"", StringComparison.Ordinal)
                 ? "fallback"
                 : "ready";
-            Publish(chatId, stream, new WorkspaceStreamEvent("synthesis_updated", new
+            Publish(stream, new WorkspaceStreamEvent("synthesis_updated", new
             {
                 status,
                 artifactId = artifact.Id,
@@ -228,7 +228,7 @@ public sealed class SubagentWorkspaceStreamService
         }
     }
 
-    private void Publish(string chatId, WorkspaceStream stream, WorkspaceStreamEvent evt)
+    private static void Publish(WorkspaceStream stream, WorkspaceStreamEvent evt)
     {
         WorkspaceEvent numbered;
         lock (stream)

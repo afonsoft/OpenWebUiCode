@@ -91,10 +91,6 @@ public static class SubagentWorkspaceDiffer
         return events;
     }
 
-    /// <summary>Evento inicial de attach — snapshot completo (§5.2).</summary>
-    public static WorkspaceStreamEvent SnapshotEvent(SubagentWorkspaceSnapshot snapshot) =>
-        new("workspace_snapshot", snapshot);
-
     private static void DiffPendencias(
         List<WorkspaceStreamEvent> events,
         SubagentWorkspaceItem? old, SubagentWorkspaceItem item)

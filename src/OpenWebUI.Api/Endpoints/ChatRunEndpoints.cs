@@ -1714,11 +1714,11 @@ public static class ChatRunEndpoints
             RequestJson = completionRequest,
             ParentRunId = original.ParentRunId,
             CreatedAt = now,
+            // Metadata estrutural: copia o contrato de output (schema) e as
+            // constraints de isolamento da original — nunca usage obsoleto —
+            // e registra a linhagem retryOfRunId.
+            MetaJson = BuildRetryMetaJson(original),
         };
-        // Metadata estrutural: copia o contrato de output (schema) e as
-        // constraints de isolamento da original — nunca usage obsoleto —
-        // e registra a linhagem retryOfRunId.
-        run.MetaJson = BuildRetryMetaJson(original);
         deps.Db.ChatRuns.Add(run);
         await deps.Db.SaveChangesAsync(ct);
 
