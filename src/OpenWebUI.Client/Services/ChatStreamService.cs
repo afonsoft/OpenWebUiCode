@@ -266,6 +266,38 @@ public class ChatStreamService(HttpClient http, AuthService auth)
     }
 
     /// <summary>
+    /// Cria uma run filha de retry para uma run terminal (SPEC-20261228
+    /// C1/RNF-006) — herda target/correlation da original sem ampliar
+    /// permissões; o pai consolida pelo id da nova run retornado.
+    /// </summary>
+    public async Task<string?> RetryRunAsync(
+        string chatId, string runId, CancellationToken ct = default)
+    {
+        using var httpRequest = auth.CreateRequest(
+            HttpMethod.Post, $"/api/v1/chats/{chatId}/runs/{runId}/retry");
+        using var response = await http.SendAsync(httpRequest, ct);
+        if (!response.IsSuccessStatusCode) return null;
+        using var doc = JsonDocument.Parse(
+            await response.Content.ReadAsStringAsync(ct));
+        return doc.RootElement.TryGetProperty("runId", out var rid)
+            ? rid.GetString() : null;
+    }
+
+    /// <summary>
+    /// Envia instrução mid-run (steer) para uma run ativa — promovida na
+    /// próxima fronteira de rodada do tool loop (mode=steer default).
+    /// </summary>
+    public async Task<bool> SteerRunAsync(
+        string chatId, string runId, string message, CancellationToken ct = default)
+    {
+        using var httpRequest = auth.CreateRequest(
+            HttpMethod.Post, $"/api/v1/chats/{chatId}/runs/{runId}/steer");
+        httpRequest.Content = JsonContent.Create(new SteerRunRequest(message));
+        using var response = await http.SendAsync(httpRequest, ct);
+        return response.IsSuccessStatusCode;
+    }
+
+    /// <summary>
     /// Polling-fallback do attach SSE (SPEC-20261110-run-stream-polling-
     /// fallback): devolve o backlog numerado da run em JSON curto — para
     /// redes/proxies que matam o stream antes do primeiro evento.
