@@ -9,7 +9,6 @@ namespace OpenWebUI.Infrastructure.Services;
 /// para classificar e nunca é persistido nem entra em telemetria.
 /// </summary>
 public sealed record FusionToolJournalEntry(
-    string ToolName,
     string? Command,
     bool Success,
     bool Mutating,
@@ -33,13 +32,13 @@ public sealed record FusionToolJournalEntry(
 public static class FusionSignalsClassifier
 {
     /// <summary>Janela de cauda estrutural inspecionada por classificação (RF-002).</summary>
-    public const int TailWindow = 20;
+    private const int TailWindow = 20;
 
     /// <summary>Falhas consecutivas da mesma verificação que marcam struggle (limiar de política).</summary>
-    public const int ConsecutiveVerificationFailuresStruggle = 2;
+    private const int ConsecutiveVerificationFailuresStruggle = 2;
 
     /// <summary>Rounds com tool failure/sem progresso que marcam struggle (limiar de política).</summary>
-    public const int FailureRoundsStruggle = 3;
+    private const int FailureRoundsStruggle = 3;
 
     private static readonly string[] VerificationVerbs =
     [
@@ -101,6 +100,12 @@ public static class FusionSignalsClassifier
     public static (FusionTaskClass TaskClass, FusionRiskClass Risk, FusionComplexity Complexity, FusionConfidence Confidence)
         ClassifyWork(IReadOnlyList<FusionToolJournalEntry> tail)
     {
+        // Cap estrutural da cauda — o classificador nunca consulta nada
+        // além dos TailWindow eventos mais recentes.
+        if (tail.Count > TailWindow)
+        {
+            tail = tail.TakeLast(TailWindow).ToList();
+        }
         if (tail.Count == 0)
         {
             return (FusionTaskClass.Unknown, FusionRiskClass.Medium, FusionComplexity.Unknown, FusionConfidence.Low);
@@ -146,7 +151,7 @@ public static class FusionSignalsClassifier
         var mutating = tail.Where(e => e.Mutating).ToList();
         var verification = tail.Where(e => IsVerificationCommand(e.Command)).ToList();
         var formatting = tail.Where(e => IsFormatCommand(e.Command)).ToList();
-        var readOnly = tail.Where(e => !e.Mutating && e.Command is null).ToList();
+        var readOnly = tail.Where(e => e is { Mutating: false, Command: null }).ToList();
         var failures = tail.Where(e => !e.Success).ToList();
         var struggle = DetectStruggle(tail);
 
