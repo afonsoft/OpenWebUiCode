@@ -286,6 +286,27 @@ public static class ChatRunEndpoints
         var completionRequest = await BuildRunCompletionRequestAsync(
             deps, chat, request, command, ct);
 
+        // SPEC-20261229-fusion-dynamic-routing RF-003: fusionRouter só
+        // aceita o vocabulário canônico — validação aqui, depois do merge
+        // de params do command e antes de persistir a run, com resposta
+        // genérica (o valor enviado nunca volta no erro).
+        var fusionRouterValue = completionRequest.Params is { } reqParams
+            && reqParams.TryGetValue("fusionRouter", out var fusionRouterRaw)
+                ? fusionRouterRaw switch
+                {
+                    string str => str,
+                    JsonElement { ValueKind: JsonValueKind.String } el => el.GetString(),
+                    _ => null,
+                }
+                : null;
+        if (fusionRouterValue is not null
+            && fusionRouterValue is not ("off" or "economy" or "balanced" or "quality"))
+        {
+            return Results.Json(
+                new { detail = "fusion_router_invalid" },
+                statusCode: 400);
+        }
+
         // Gate pré-run (SPEC-20261023-run-cost-budgets RF-002/004): mês
         // estourado ou modelo fora do tier → 429 com error_code, antes de
         // criar a run (o executor repete o check — defesa em profundidade

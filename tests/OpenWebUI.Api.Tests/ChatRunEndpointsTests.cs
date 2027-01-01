@@ -242,6 +242,62 @@ public class ChatRunEndpointsTests
     }
 
 
+    // Covers SPEC-20261229-fusion-dynamic-routing RF-003: fusionRouter
+    // inválido falha com 400 genérico antes de persistir mensagem ou criar
+    // a run — o valor válido (off|economy|balanced|quality) passa pelo
+    // gate de validação e segue o fluxo normal de enqueue.
+    [Test]
+    public async Task FusionRouter_Invalido_Retorna400SemEfeitos()
+    {
+        var user = await SignUpAsync("Fusion Inv", "fusion-inv@runs.local");
+        UseToken(user.Token);
+        var chat = await CriarChatAsync([]);
+        var invalid = await _client.PostAsJsonAsync(
+            $"/api/v1/chats/{chat.Id}/messages",
+            new EnqueueChatRunRequest(
+                "oi", "llama3",
+                Params: new Dictionary<string, object> { ["fusionRouter"] = "ultra" }));
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var messageCount = await db.ChatMessages.CountAsync(m => m.ChatId == chat.Id);
+        var runCount = await db.ChatRuns.CountAsync(r => r.ChatId == chat.Id);
+        var body = await invalid.Content.ReadAsStringAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(invalid.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(body, Does.Contain("fusion_router_invalid"));
+            Assert.That(body, Does.Not.Contain("ultra"));
+            Assert.That(messageCount, Is.Zero);
+            Assert.That(runCount, Is.Zero);
+        }
+    }
+
+    // Valores canônicos passam pelo gate; a run é criada com o valor
+    // persistido em ParamsJson (o executor/consultas leem de lá).
+    [Test]
+    public async Task FusionRouter_ValorCanonico_EnfileiraNormal()
+    {
+        var user = await SignUpAsync("Fusion Ok", "fusion-ok@runs.local");
+        UseToken(user.Token);
+        var chat = await CriarChatAsync([]);
+
+        foreach (var mode in new[] { "off", "economy", "balanced", "quality" })
+        {
+            var response = await _client.PostAsJsonAsync(
+                $"/api/v1/chats/{chat.Id}/messages",
+                new EnqueueChatRunRequest(
+                    "oi", "llama3",
+                    Params: new Dictionary<string, object> { ["fusionRouter"] = mode }));
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted), mode);
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var runCount = await db.ChatRuns.CountAsync(r => r.ChatId == chat.Id);
+        Assert.That(runCount, Is.EqualTo(4));
+    }
+
     // Covers SPEC-20261225-run-structured-output RF-001: schemaMode sem
     // schema ou mode fora do contrato falha antes de criar a run.
     [Test]
