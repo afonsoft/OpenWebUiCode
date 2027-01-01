@@ -376,8 +376,9 @@ public static class FusionRoutingController
             var target = eligible.FirstOrDefault(IsSidekick);
             if (target is not null)
             {
-                var critical = false;
-                var cooldownActive = IsCooldownActive(signals, critical);
+                // Downgrade nunca é escalada crítica — cooldown é a janela
+                // pura de rounds desde a última troca.
+                var cooldownActive = signals.RoundsSinceLastSwitch < SwitchCooldownRounds;
                 if (cooldownActive)
                 {
                     return Hold(trigger, boundary, mode, signals.ClassificationConfidence,
