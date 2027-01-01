@@ -107,6 +107,9 @@ public static class FusionRoutingController
             return null;
         }
 
+        // O nudge aponta o alvo da delegação recomendada — o sidekick do
+        // plano, quando identificável; sem ele a recomendação é genérica.
+        var sidekickTarget = plan.Candidates.FirstOrDefault(IsSidekick);
         return new FusionRoutingDecision(
             FusionRoutingAction.RecommendDelegation,
             FusionRoutingTriggers.RoundBoundary,
@@ -116,9 +119,9 @@ public static class FusionRoutingController
             FusionConfidence.High,
             [FusionRoutingReasonCodes.LeaderMicromanagement, FusionRoutingReasonCodes.MechanicalTask],
             Candidate: null,
-            NextCandidate: null,
+            NextCandidate: sidekickTarget?.ModelId,
             CandidateRole: null,
-            NextCandidateRole: null,
+            NextCandidateRole: sidekickTarget is null ? null : "sidekick",
             Position: null,
             NextPosition: null,
             DeclaredIndex: null,
