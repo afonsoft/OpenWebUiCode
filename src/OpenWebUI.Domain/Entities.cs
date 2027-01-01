@@ -2418,6 +2418,10 @@ public class EvalRun
     /// <summary>Toolset permitida (JSON array → ToolIds do request).</summary>
     public string? ToolsetJson { get; set; }
 
+    /// <summary>Params restritos repassados às runs filhas (JSON object —
+    /// SPEC-20261229 RF: apenas chaves validadas como <c>fusionRouter</c>).</summary>
+    public string? ParamsJson { get; set; }
+
     /// <summary>Repetições por caso (pass@k).</summary>
     public int K { get; set; } = 1;
 

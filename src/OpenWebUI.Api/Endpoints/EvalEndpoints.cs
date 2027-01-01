@@ -42,6 +42,7 @@ public static class EvalEndpoints
         g.MapGet("/runs/{id}", GetRunAsync);
         g.MapGet("/runs/{id}/results", ListResultsAsync);
         g.MapGet("/runs/{id}/compare", CompareRunAsync);
+        g.MapGet("/datasets/{id}/fusion-compare", FusionCompareAsync);
 
         g.MapPost("/baselines", CreateBaselineAsync);
         g.MapGet("/baselines", ListBaselinesAsync);
@@ -295,6 +296,24 @@ public static class EvalEndpoints
         {
             return Results.BadRequest(new { error = "modelId obrigatório" });
         }
+        // SPEC-20261229 (J3): params restritos — só o vocabulário
+        // canônico de fusionRouter é aceito; qualquer outra chave ou valor
+        // fora do enum é rejeitado com erro genérico (o valor enviado
+        // nunca volta na resposta).
+        if (input.Params is { } inputParams)
+        {
+            foreach (var (key, value) in inputParams)
+            {
+                var valid = key == "fusionRouter"
+                    && value is "off" or "economy" or "balanced" or "quality";
+                if (!valid)
+                {
+                    return Results.Json(
+                        new { detail = "eval_params_invalid" },
+                        statusCode: 400);
+                }
+            }
+        }
         var maxK = await config.GetAsync(EvalRunnerService.MaxKKey, 5, ct);
         var k = Math.Clamp(input.K ?? 1, 1, maxK);
         if (input.K > maxK)
@@ -317,6 +336,9 @@ public static class EvalEndpoints
             AgentName = input.Agent,
             ToolsetJson = input.Toolset is { Count: > 0 }
                 ? JsonSerializer.Serialize(input.Toolset, JsonOptions)
+                : null,
+            ParamsJson = input.Params is { Count: > 0 }
+                ? JsonSerializer.Serialize(input.Params, JsonOptions)
                 : null,
             K = k,
             Concurrency = Math.Clamp(input.Concurrency ?? 2, 1, maxConc),
@@ -440,6 +462,166 @@ public static class EvalEndpoints
     /// <summary>
     /// Cria baseline de forma assíncrona.
     /// </summary>
+    /// <summary>
+    /// SPEC-20261229-fusion-dynamic-routing (J3): comparação de modos do
+    /// roteador Fusion sobre o mesmo dataset — agrega métricas
+    /// estruturais (custo billable, qualidade, delegação, switch, review,
+    /// cache) das runs filhas por modo de fusionRouter. Owner-scoped:
+    /// dataset/run de outro usuário é indistinguível de inexistente.
+    /// O relatório carrega limitações explícitas — amostra pequena,
+    /// variância não-pareada e custo de cache não precificado — e não
+    /// define meta de marketing.
+    /// </summary>
+    private static async Task<IResult> FusionCompareAsync(
+        HttpContext http, AppDbContext db, string id, CancellationToken ct)
+    {
+        var user = await AuthEndpoints.FindUserAsync(http, db, ct);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+        var ds = await db.EvalDatasets.AsNoTracking()
+            .FirstOrDefaultAsync(
+                d => d.Id == id && d.UserId == user.Id, ct);
+        if (ds is null)
+        {
+            return Results.NotFound(new { error = "dataset não encontrado" });
+        }
+
+        var runs = await db.EvalRuns.AsNoTracking()
+            .Where(r => r.DatasetId == ds.Id && r.UserId == user.Id
+                && r.Status == "done")
+            .ToListAsync(ct);
+        var groups = new Dictionary<string, List<(EvalRun Run, List<EvalResult> Results)>>();
+        foreach (var run in runs)
+        {
+            var mode = FusionEvalMetrics.ModeOf(run.ParamsJson);
+            var results = await db.EvalResults.AsNoTracking()
+                .Where(r => r.EvalRunId == run.Id)
+                .ToListAsync(ct);
+            if (!groups.TryGetValue(mode, out var list))
+            {
+                list = [];
+                groups[mode] = list;
+            }
+            list.Add((run, results));
+        }
+
+        var modes = new List<object>();
+        foreach (var (mode, entries) in groups.OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var passCount = 0;
+            var totalCount = 0;
+            var scores = new List<double>();
+            var billableIn = 0L;
+            var billableOut = 0L;
+            var billableKnown = 0;
+            var costSum = 0.0;
+            var costKnown = 0;
+            var cached = 0L;
+            var cacheWrite = 0L;
+            var delegations = 0;
+            var switches = 0;
+            var reviewNudges = 0;
+            var auxCalls = 0;
+            var runsWithMetrics = 0;
+
+            foreach (var (_, results) in entries)
+            {
+                foreach (var result in results)
+                {
+                    totalCount++;
+                    if (result.Pass)
+                    {
+                        passCount++;
+                    }
+                    if (result.Score is { } score)
+                    {
+                        scores.Add(score);
+                    }
+                    if (result.ChatRunId is null)
+                    {
+                        continue;
+                    }
+                    var metaJson = await db.ChatRuns.AsNoTracking()
+                        .Where(r => r.Id == result.ChatRunId)
+                        .Select(r => r.MetaJson)
+                        .FirstOrDefaultAsync(ct);
+                    var events = await db.ChatRunEvents.AsNoTracking()
+                        .Where(e => e.RunId == result.ChatRunId
+                            && (e.Type == "routing_decision"
+                                || e.Type == "fusion_review_gate"))
+                        .Select(e => new { e.Type, e.PayloadJson })
+                        .ToListAsync(ct);
+                    var metrics = FusionEvalMetrics.Extract(metaJson,
+                        events.Select(e => (e.Type, e.PayloadJson)));
+                    runsWithMetrics++;
+                    if (metrics.BillableInputTokens is not null)
+                    {
+                        billableKnown++;
+                        billableIn += metrics.BillableInputTokens ?? 0;
+                        billableOut += metrics.BillableOutputTokens ?? 0;
+                    }
+                    if (metrics.CostUsd is { } cost)
+                    {
+                        costKnown++;
+                        costSum += cost;
+                    }
+                    cached += metrics.CachedTokens;
+                    cacheWrite += metrics.CacheWriteTokens;
+                    delegations += metrics.Delegations;
+                    switches += metrics.Switches;
+                    reviewNudges += metrics.ReviewNudges;
+                    auxCalls += metrics.AuxiliaryCalls;
+                }
+            }
+
+            modes.Add(new
+            {
+                mode,
+                runs = entries.Count,
+                results = totalCount,
+                passRate = totalCount > 0
+                    ? Math.Round((double)passCount / totalCount, 4)
+                    : (double?)null,
+                meanScore = scores.Count > 0
+                    ? Math.Round(scores.Average(), 4)
+                    : (double?)null,
+                billableInputTokens = billableKnown > 0 ? billableIn : (long?)null,
+                billableOutputTokens = billableKnown > 0 ? billableOut : (long?)null,
+                meanCostUsd = costKnown > 0
+                    ? Math.Round(costSum / costKnown, 6)
+                    : (double?)null,
+                cachedTokens = cached,
+                cacheWriteTokens = cacheWrite,
+                delegations,
+                switches,
+                reviewNudges,
+                auxiliaryCalls = auxCalls,
+                coverage = totalCount > 0
+                    ? Math.Round((double)runsWithMetrics / totalCount, 4)
+                    : (double?)null,
+            });
+        }
+
+        // Limitações declaradas — o relatório nunca apresenta a comparação
+        // como evidência estatística conclusiva.
+        var limitations = new List<string>
+        {
+            "amostras pequenas (k e casos) não sustentam inferência estatística; use como diagnóstico direcional",
+            "runs executadas em momentos distintos não são pareadas — variação de provider/cache externo contamina a comparação",
+            "custos de cache nem sempre entram no preço reportado pelo provider — billable reflete o contrato, não a fatura",
+            "modos ausentes simplesmente não tiveram runs concluídas neste dataset",
+        };
+
+        return Results.Ok(new
+        {
+            datasetId = ds.Id,
+            modes,
+            limitations,
+        });
+    }
+
     private static async Task<IResult> CreateBaselineAsync(
         HttpContext http, AppDbContext db, EvalBaselineInput input,
         CancellationToken ct)
@@ -765,7 +947,8 @@ public class EvalCaseInput
 /// <summary>Entrada de EvalRun (POST /evals/runs).</summary>
 public record EvalRunInput(
     string? DatasetId, string? ModelId, string? Agent,
-    int? K, int? Concurrency, List<string>? Toolset);
+    int? K, int? Concurrency, List<string>? Toolset,
+    Dictionary<string, string>? Params);
 
 /// <summary>Entrada de baseline (POST /evals/baselines).</summary>
 public record EvalBaselineInput(string? Name, string? EvalRunId);
