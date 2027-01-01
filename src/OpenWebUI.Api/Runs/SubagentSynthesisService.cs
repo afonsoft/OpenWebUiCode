@@ -69,13 +69,11 @@ public static class SubagentSynthesisService
                 sb.AppendLine("- resumo:");
                 sb.AppendLine(Clip(item.SummaryPreview, MaxResumoPorItem));
             }
-            foreach (var artifact in item.Artifacts)
+            foreach (var artifact in item.Artifacts.Where(
+                a => a.Summary is { Length: > 0 }))
             {
-                if (artifact.Summary is { Length: > 0 } summary)
-                {
-                    sb.AppendLine($"- artifact ({artifact.Type}) {artifact.Title}: "
-                        + Clip(summary, 300).Replace('\n', ' '));
-                }
+                sb.AppendLine($"- artifact ({artifact.Type}) {artifact.Title}: "
+                    + Clip(artifact.Summary!, 300).Replace('\n', ' '));
             }
             sb.AppendLine();
         }
