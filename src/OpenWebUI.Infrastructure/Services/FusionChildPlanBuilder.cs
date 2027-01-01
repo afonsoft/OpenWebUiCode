@@ -53,11 +53,7 @@ public static class FusionChildPlanBuilder
             // em vez de re-resolver — a run filha tem modelo folha e a
             // re-resolução cairia em off, desligando o roteador nas
             // delegações aninhadas silenciosamente.
-            return new FusionChildPlanDocument(
-                FusionChildPlanDocument.CurrentVersion,
-                FusionChildPlanDocument.SourceInheritedFusion,
-                parentPlan.RouterMode,
-                parentPlan.Candidates);
+            return parentPlan with { Source = FusionChildPlanDocument.SourceInheritedFusion };
         }
 
         if (FusionModelRef.TryParseChain(parentRunModel, out var parentLeaders, out var parentSidekicks)
@@ -84,7 +80,7 @@ public static class FusionChildPlanBuilder
         {
             var parsed = JsonSerializer.Deserialize<FusionChildPlanDocument>(json, JsonOptions);
             if (parsed is null || parsed.Version != FusionChildPlanDocument.CurrentVersion
-                || parsed.Candidates is null
+                || parsed.Candidates is not { Count: > 0 }
                 || parsed.Source is not (FusionChildPlanDocument.SourceInheritedFusion
                     or FusionChildPlanDocument.SourceExplicitFusion))
             {
@@ -100,7 +96,7 @@ public static class FusionChildPlanBuilder
     }
 
     /// <summary>Nome snake_case do modo no vocabulário da SPEC.</summary>
-    public static string ModeName(FusionRouterMode mode) => mode switch
+    private static string ModeName(FusionRouterMode mode) => mode switch
     {
         FusionRouterMode.Off => "off",
         FusionRouterMode.Economy => "economy",
