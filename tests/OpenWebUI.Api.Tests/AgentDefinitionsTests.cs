@@ -751,7 +751,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"revisor","prompt":"revise o diff","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("Subtarefa delegada"));
         await using var db = NewDb();
@@ -795,13 +795,101 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"revisor","model":"m/direct","prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Refused, Is.False, result.Text);
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
         Assert.That(childRun.Model, Is.EqualTo("m/direct"));
+    }
+
+    // Covers SPEC-20261229-fusion-dynamic-routing RF-004 (fatia F1):
+    // filho de run fusion herda o plano estrutural persistido no kv
+    // r:{run}:fusion.plan — parse legacy da ref do pai quando o pai não
+    // tem plano próprio.
+    [Test]
+    public async Task Delegate_PaiFusion_PersistePlanoEstruturalNoFilho()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await using (var db0 = NewDb())
+        {
+            var tracked = await db0.ChatRuns.FindAsync(parentRun.Id);
+            tracked!.Model = "fusion:fake:1>fake:mem";
+            await db0.SaveChangesAsync();
+        }
+        parentRun.Model = "fusion:fake:1>fake:mem";
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        var json = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:fusion.plan", null, default);
+        Assert.That(json, Is.Not.Null);
+        Assert.That(FusionChildPlanBuilder.TryDeserialize(json!, out var plan), Is.True);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(plan!.Candidates, Has.Count.EqualTo(2));
+            Assert.That(plan.Candidates[0].Model, Is.EqualTo("fake:1"));
+            Assert.That(plan.Candidates[0].Role, Is.EqualTo("leader"));
+            Assert.That(plan.Source, Is.EqualTo("inherited_fusion"));
+            Assert.That(plan.RouterMode, Is.EqualTo("balanced"));
+            Assert.That(plan.Candidates[1].Role, Is.EqualTo("sidekick"));
+        }
+    }
+
+    // Plano kv do pai é reemitido no filho com source=inherited
+    // (delegações aninhadas propagam a composição original).
+    [Test]
+    public async Task Delegate_PlanoDoPai_PropagaComoInherited()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        var parentPlan = FusionChildPlanBuilder.Build(
+            "fusion:fake:1>fake:mem", null, null, FusionRouterMode.Balanced)!;
+        await Config().SetAsync(
+            $"r:{parentRun.Id}:fusion.plan",
+            FusionChildPlanBuilder.Serialize(parentPlan), default);
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        var json = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:fusion.plan", null, default);
+        Assert.That(FusionChildPlanBuilder.TryDeserialize(json!, out var plan), Is.True);
+        Assert.That(plan!.Source, Is.EqualTo("inherited_fusion"));
+    }
+
+    // Run plain sem composição em nenhum caminho não carrega plano —
+    // compatibilidade com delegações fora do modo fusion.
+    [Test]
+    public async Task Delegate_RunPlain_NaoPersistePlano()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        var json = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:fusion.plan", null, default);
+        Assert.That(json, Is.Null);
     }
 
     [Test]
@@ -822,7 +910,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"revisor","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
@@ -850,7 +938,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"revisor","model":"fusion:m/a>m/b","prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Refused, Is.False, result.Text);
         await using var db = NewDb();
@@ -878,7 +966,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"escalador","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
@@ -910,7 +998,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"coringa","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
@@ -930,7 +1018,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"fantasma","prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -953,7 +1041,7 @@ public class AgentDefinitionsTests
         // Catálogo do provider precisa conter o id da cadeia — senão o
         // resolver cai no fallback (modelo do pai).
         await Config().SetAsync("connections",
-            new ConnectionsConfig(["http://stub.local"], [], []), default);
+            new ConnectionsConfig(["http://stub.local"], [], []), CancellationToken.None);
         var resolver = _provider.GetRequiredService<ModelRoleResolver>();
         await resolver.SetRolesAsync("u1",
             new Dictionary<string, List<string>> { ["advisor"] = ["fake:mem"] },
@@ -963,7 +1051,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"revisor","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()
@@ -976,12 +1064,12 @@ public class AgentDefinitionsTests
     {
         // A run atual tem allowlist [revisor] — delegar "fantasma-real" falha.
         var (parentRun, tool) = await SeedParentRunAsync();
-        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor", default);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor");
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
         var args = JsonDocument.Parse(
             """{"agent":"researcher","prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("revisor"));
         Assert.That(result.Text, Does.Contain("allowlist"));
@@ -991,12 +1079,12 @@ public class AgentDefinitionsTests
     public async Task Delegate_SpawnsAllowlist_BloqueiaAgenteExterno()
     {
         var (parentRun, tool) = await SeedParentRunAsync();
-        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor", default);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor");
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
         var args = JsonDocument.Parse(
             """{"agent":"ext:claude","prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -1020,7 +1108,7 @@ public class AgentDefinitionsTests
             """);
         AgentDefinitionService.Invalidate("u1");
         var (parentRun, tool) = await SeedParentRunAsync();
-        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor", default);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.spawns", "revisor");
         var targetId = $"alvo-{Guid.NewGuid():N}";
         await using (var seed = NewDb())
         {
@@ -1037,7 +1125,7 @@ public class AgentDefinitionsTests
             $$"""{"agent":"revisor","prompt":"continue","wait":false,"resume_chat_id":"{{targetId}}"}""")
             .RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -1058,7 +1146,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"prompt":"x","wait":false}""").RootElement;
 
-        var result = await tool.ExecuteAsync(args, ctx, default);
+        var result = await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         Assert.That(result.Text, Does.Contain("maxDepth"));
     }
@@ -1080,7 +1168,7 @@ public class AgentDefinitionsTests
         var args = JsonDocument.Parse(
             """{"agent":"orquestrador","prompt":"x","wait":false}""").RootElement;
 
-        await tool.ExecuteAsync(args, ctx, default);
+        await tool.ExecuteAsync(args, ctx, CancellationToken.None);
 
         await using var db = NewDb();
         var childRun = await db.ChatRuns.AsNoTracking()

@@ -645,6 +645,37 @@ public sealed class DelegateTaskBuiltinTool(
         await PersistChildConstraintsAsync(
             config, agent, childRun, plan, parentMaxTier, ct);
 
+        // SPEC-20261229-fusion-dynamic-routing RF-004 (fatia F1): plano
+        // estrutural fusion herdado — composição do pai (ou ref explícita
+        // do filho) persistida antes do enqueue; se a persistência falhar
+        // o dispatch falha junto (o roteador não pode operar sem plano).
+        var parentPlanJson = await config.GetAsync<string?>(
+            $"r:{parentRun.Id}:fusion.plan", null, ct);
+        var parentRouterMode = ResolveParentRouterMode(parentRun);
+        var childPlan = FusionChildPlanBuilder.Build(
+            directModel ?? (agent?.Model is { Length: > 0 } agentModelForPlan
+                    && FusionModelRef.IsFusion(agentModelForPlan)
+                ? agentModelForPlan
+                : null),
+            parentRun.Model, parentPlanJson, parentRouterMode);
+        if (childPlan is not null)
+        {
+            try
+            {
+                await config.SetAsync(
+                    $"r:{childRun.Id}:fusion.plan",
+                    FusionChildPlanBuilder.Serialize(childPlan), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                childRun.Status = ChatRunStatus.Failed;
+                childRun.Error = "fusion_plan_persist_failed: não foi possível "
+                    + "persistir o plano estrutural da delegação.";
+                await db.SaveChangesAsync(ct);
+                return (new BuiltinToolResult(childRun.Error), childChat.Id);
+            }
+        }
+
         // RF-003 (SPEC-20261103): run nascida de fork carrega a marca —
         // o delegate_task dela nega fork-in-fork ("forks cannot create
         // forks — execute directly").
@@ -1026,6 +1057,31 @@ public sealed class DelegateTaskBuiltinTool(
     /// Modelo do filho — <c>model:</c> explícito &gt; <c>role:</c> (resolvido
     /// dentro do teto de tier herdado) &gt; modelo do pai.
     /// </summary>
+    /// <summary>Modo efetivo do roteador no dispatch: params.fusionRouter
+    /// persistido no request da run pai vence; sem ele o default da SPEC —
+    /// balanced para refs explicitamente fusion:, off nas demais.</summary>
+    private static FusionRouterMode ResolveParentRouterMode(ChatRun parentRun)
+    {
+        string? explicitMode = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(parentRun.RequestJson);
+            if (doc.RootElement.TryGetProperty("params", out var prms)
+                && prms.ValueKind == JsonValueKind.Object
+                && prms.TryGetProperty("fusionRouter", out var fr)
+                && fr.ValueKind == JsonValueKind.String)
+            {
+                explicitMode = fr.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+            // RequestJson malformado — cai no default da ref.
+        }
+        return FusionRoutingDefaults.ResolveEffectiveMode(
+            explicitMode, parentRun.Model, configuration: null);
+    }
+
     private static async Task<(string? Model, BuiltinToolResult? Error)>
         ResolveChildModelAsync(
             IServiceScope scope, AgentDefinition? agent, ChatRun parentRun,
