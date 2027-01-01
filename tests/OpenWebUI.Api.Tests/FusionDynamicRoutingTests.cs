@@ -1,4 +1,3 @@
-using NUnit.Framework;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Infrastructure.Services;
 
@@ -615,5 +614,143 @@ public class FusionDynamicRoutingTests
         Assert.That(
             FusionPlan.Candidates.Select(c => c.ModelId),
             Does.Contain(decision!.NextCandidate));
+    }
+
+    /// <summary>
+    /// Pina o shape completo do contrato de decisão (RF-001): todos os
+    /// campos posicionais existem e são propagados — o contrato é consumido
+    /// pela telemetria/executor nas fatias F/G e esta prova impede drift.
+    /// </summary>
+    [Test]
+    public void Decision_FullWireShape_IsPropagated()
+    {
+        var decision = FusionRoutingController.Evaluate(
+            FusionPlan,
+            Signals(taskClass: FusionTaskClass.FeatureImplementation, risk: FusionRiskClass.Critical,
+                currentLeaf: "sidekick-model", currentLeafRole: "sidekick"),
+            FusionRouterMode.Quality,
+            FusionRoutingTriggers.RoundBoundary, FusionRoutingBoundaries.RoundBoundary);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision!.Trigger, Is.EqualTo(FusionRoutingTriggers.RoundBoundary));
+            Assert.That(decision.Boundary, Is.EqualTo(FusionRoutingBoundaries.RoundBoundary));
+            Assert.That(decision.Mode, Is.EqualTo(FusionRouterMode.Quality));
+            Assert.That(decision.Source, Is.EqualTo(FusionDecisionSource.Deterministic));
+            Assert.That(decision.Confidence, Is.EqualTo(FusionConfidence.High));
+            Assert.That(decision.CandidateRole, Is.EqualTo("sidekick"));
+            Assert.That(decision.NextCandidateRole, Is.EqualTo("leader"));
+            Assert.That(decision.DeclaredIndex, Is.EqualTo(2));
+            Assert.That(decision.NextDeclaredIndex, Is.EqualTo(0));
+            Assert.That(decision.SideEffectFree, Is.True);
+            Assert.That(decision.CooldownActive, Is.False);
+        }
+    }
+
+    /// <summary>Pina todos os triggers/boundaries canônicos da SPEC no
+    /// vocabulário — integrações das fatias F/G os emitem; a cobertura
+    /// completa é parte do contrato fechado.</summary>
+    [Test]
+    public void TriggersAndBoundaries_CanonicalVocabularyExists()
+    {
+        string[] triggers =
+        [
+            FusionRoutingTriggers.RunStart,
+            FusionRoutingTriggers.DelegateDispatch,
+            FusionRoutingTriggers.ChildResume,
+            FusionRoutingTriggers.RoundBoundary,
+            FusionRoutingTriggers.UserSteer,
+            FusionRoutingTriggers.CompactionApplied,
+            FusionRoutingTriggers.OverflowCompaction,
+            FusionRoutingTriggers.RepeatedToolFailure,
+            FusionRoutingTriggers.VerificationFailure,
+            FusionRoutingTriggers.DelegationReport,
+            FusionRoutingTriggers.TurnEnd,
+            FusionRoutingTriggers.BudgetPressure,
+            FusionRoutingTriggers.CapabilityGap,
+            FusionRoutingTriggers.ExplicitOverride,
+        ];
+        string[] boundaries =
+        [
+            FusionRoutingBoundaries.RunStart,
+            FusionRoutingBoundaries.Dispatch,
+            FusionRoutingBoundaries.RoundBoundary,
+            FusionRoutingBoundaries.Compaction,
+            FusionRoutingBoundaries.OverflowCompaction,
+            FusionRoutingBoundaries.TurnEnd,
+            FusionRoutingBoundaries.Recovery,
+        ];
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (var t in triggers)
+            {
+                Assert.That(t, Does.Match("^[a-z][a-z0-9_]*$"));
+            }
+            foreach (var b in boundaries)
+            {
+                Assert.That(b, Does.Match("^[a-z][a-z0-9_]*$"));
+            }
+            Assert.That(triggers, Has.Length.EqualTo(14));
+            Assert.That(boundaries, Has.Length.EqualTo(7));
+        }
+    }
+
+    /// <summary>LlmAssisted é fonte legítima do vocabulário (camada LLM
+    /// opt-in das fatias futuras) — pinado aqui para o enum não degradar.</summary>
+    [Test]
+    public void DecisionSource_LlmAssistedIsPartOfVocabulary()
+    {
+        Assert.That(FusionDecisionSource.LlmAssisted.ToString(), Is.EqualTo("LlmAssisted"));
+    }
+
+    /// <summary>Pina as constantes de política da SPEC (RF-002): cooldown
+    /// de 2 rounds para switch não crítico e histerese de 3 rounds para
+    /// downgrade após upgrade.</summary>
+    [Test]
+    public void PolicyConstants_MatchSpecThresholds()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FusionRoutingController.SwitchCooldownRounds, Is.EqualTo(2));
+            Assert.That(FusionRoutingController.DowngradeHysteresisAfterUpgradeRounds, Is.EqualTo(3));
+        }
+    }
+
+    /// <summary>Pina o shape completo dos sinais — o classificador E2 e o
+    /// executor propagam todos os campos sem conteúdo sensível.</summary>
+    [Test]
+    public void Signals_FullWireShape_RoundTrips()
+    {
+        var signals = new FusionRoutingSignals(
+            FusionTaskClass.Mechanical, FusionRiskClass.Low, FusionComplexity.Low,
+            FusionConfidence.High,
+            Struggle: false,
+            ContextPressure: true,
+            CacheOpportunity: true,
+            CacheAffinity: true,
+            DelegationActive: true,
+            ReportIncomplete: true,
+            MutatingWorkUnreviewed: true,
+            BudgetUsedPct: 0.5,
+            RequiredCapabilities: new HashSet<string> { "tools" },
+            CurrentLeaf: "leaf",
+            CurrentLeafRole: "leader",
+            ProviderRound: 3,
+            RoundsSinceLastSwitch: 4,
+            SideEffectFree: true,
+            BoundarySafe: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(signals.ContextPressure, Is.True);
+            Assert.That(signals.CacheOpportunity, Is.True);
+            Assert.That(signals.CacheAffinity, Is.True);
+            Assert.That(signals.DelegationActive, Is.True);
+            Assert.That(signals.ReportIncomplete, Is.True);
+            Assert.That(signals.BudgetUsedPct, Is.EqualTo(0.5));
+            Assert.That(signals.RequiredCapabilities, Does.Contain("tools"));
+            Assert.That(signals.CurrentLeafRole, Is.EqualTo("leader"));
+            Assert.That(signals.ProviderRound, Is.EqualTo(3));
+        }
     }
 }
