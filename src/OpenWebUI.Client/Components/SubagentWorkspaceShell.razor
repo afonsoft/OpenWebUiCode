@@ -101,7 +101,7 @@ else
             {
                 await Workspace.LoadAsync(chatId, token);
                 await Workspace.AttachAsync(chatId, token);
-            });
+            }, token);
         }
         return Task.CompletedTask;
     }

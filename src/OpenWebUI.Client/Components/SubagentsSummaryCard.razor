@@ -137,8 +137,12 @@
 
     private enum LifecycleAction { Pause, Resume, Stop, Retry }
 
-    private void ToggleItem(string runId)
+    private void ToggleItem(string? runId)
     {
+        if (runId is null)
+        {
+            return;
+        }
         if (!_openItems.Remove(runId)) _openItems.Add(runId);
     }
 

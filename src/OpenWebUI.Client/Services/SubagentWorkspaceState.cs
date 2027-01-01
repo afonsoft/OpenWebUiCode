@@ -223,7 +223,6 @@ public sealed class SubagentWorkspaceState : IAsyncDisposable
                 failures++;
             }
 
-            var view = ViewOf(chatId);
             Changed?.Invoke();
 
             // Polling fallback: após falhas consecutivas de SSE, repõe o

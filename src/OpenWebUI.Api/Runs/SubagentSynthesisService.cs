@@ -162,13 +162,13 @@ public sealed class SubagentSynthesisOrchestrator(
 {
     private readonly ConcurrentDictionary<string, byte> _inflight = new();
 
-    /// <summary>Dispara a geração em background; retorna false quando já
-    /// havia uma em voo (chamadas duplicadas são idempotentes — §5.6).</summary>
-    public bool Trigger(string chatId, bool force)
+    /// <summary>Dispara a geração em background; chamadas duplicadas enquanto
+    /// há uma em voo são idempotentes e ignoradas (§5.6).</summary>
+    public void Trigger(string chatId, bool force)
     {
         if (!_inflight.TryAdd(chatId, 0))
         {
-            return false;
+            return;
         }
         _ = Task.Run(async () =>
         {
@@ -185,7 +185,6 @@ public sealed class SubagentSynthesisOrchestrator(
                 _inflight.TryRemove(chatId, out _);
             }
         });
-        return true;
     }
 
     private async Task GenerateAsync(string chatId, bool force)
