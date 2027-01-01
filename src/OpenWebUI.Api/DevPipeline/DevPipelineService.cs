@@ -1321,11 +1321,7 @@ public sealed class DevPipelineService(
             // resume: completou — entra só p/ o merge (sem chat, drop).
             var completed = runId is not null
                 && await RunStatusAsync(runId, ct) is { Status: ChatRunStatus.Completed };
-            if (completed)
-            {
-                if (chatId is not null) workers.Add((key, chatId, runId!, prompt));
-                continue;
-            }
+            if (completed) { if (chatId is not null) workers.Add((key, chatId, runId!, prompt)); continue; }
             chatId ??= await CreateSiblingChatAsync(
                 state, item.Title ?? item.Id ?? "item", ct);
             if (chatId is null) { await MarkFailedAsync(state, $"fan-out: sem chat irmão p/ worker '{key}' (sem binding?)"); return null; }
@@ -1345,10 +1341,7 @@ public sealed class DevPipelineService(
     {
         // Dispatch: reutiliza chat/run existentes no resume; cria irmãos novos.
         var workers = await PrepareFanoutWorkersAsync(state, fanned, ct);
-        if (workers is null)
-        {
-            return false; // falha já marcada no helper
-        }
+        if (workers is null) return false; // falha já marcada no helper
         state.Phase = ImplementPhase;
         await SaveAsync(null, state, ct);
 
