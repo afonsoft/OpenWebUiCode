@@ -1,0 +1,261 @@
+@inject LocalizationService L
+@inject ApiService Api
+@inject ChatStreamService ChatStream
+@inject IJSRuntime Js
+@implements IDisposable
+
+@*
+    SPEC-20261228 RF-013/D4: painel de conversa interativo do sub-agente.
+    Componente especializado e leve — NÃO monta um ChatView completo
+    (hotspot da SPEC): transcript com streaming incremental, composer
+    próprio via steer, approvals/questions inline, auto-scroll pinado.
+    Erros ficam contidos no painel e nunca derrubam o shell.
+*@
+
+<div class="flex flex-col h-full min-h-0" data-testid="subagent-conversation-pane">
+    <div class="flex-1 overflow-y-auto px-2 py-1 space-y-2" @ref="_scroll">
+        @if (_loadError is not null)
+        {
+            <div class="rounded-lg border border-red-200 bg-red-50 px-2 py-1.5 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-300"
+                 role="alert" data-testid="subagent-pane-error">
+                @_loadError
+                <button type="button" class="ml-1 underline" @onclick="ReloadAsync">@L["subagents.reload"]</button>
+            </div>
+        }
+        @foreach (var msg in _messages)
+        {
+            if (msg.Role == "user")
+            {
+                <div class="flex justify-end">
+                    <div class="max-w-[90%] rounded-xl bg-gray-100 dark:bg-gray-800 px-2.5 py-1.5 text-xs text-gray-800 dark:text-gray-100 whitespace-pre-wrap break-words">
+                        @msg.Content
+                    </div>
+                </div>
+            }
+            else if (msg.Role == "assistant")
+            {
+                <div class="prose prose-sm dark:prose-invert max-w-none text-xs break-words">
+                    @((MarkupString)MarkdownService.ToHtml(msg.Content))
+                </div>
+            }
+        }
+        @if (_streaming.Length > 0)
+        {
+            <div class="prose prose-sm dark:prose-invert max-w-none text-xs break-words" data-testid="subagent-pane-streaming">
+                @((MarkupString)MarkdownService.ToHtml(_streaming.ToString()))
+            </div>
+        }
+        @foreach (var tool in _toolRows)
+        {
+            <div class="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3 h-3 flex-none" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" />
+                </svg>
+                <span class="truncate">@tool</span>
+            </div>
+        }
+        @if (_pendingApproval is not null)
+        {
+            <div class="rounded-lg border border-yellow-200 bg-yellow-50 px-2 py-1.5 dark:border-yellow-900/50 dark:bg-yellow-900/20"
+                 role="alert" data-testid="subagent-pane-approval">
+                <div class="text-xs font-medium text-yellow-800 dark:text-yellow-200">
+                    @L["subagents.approval_title"]: @_pendingApproval.ToolName
+                </div>
+                <div class="mt-1 flex gap-1.5">
+                    <button type="button"
+                            class="rounded-lg bg-yellow-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-yellow-700"
+                            data-testid="subagent-approve"
+                            @onclick="() => DecideAsync(true)">@L["subagents.approve"]</button>
+                    <button type="button"
+                            class="rounded-lg border border-gray-300 px-2 py-0.5 text-[11px] text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                            data-testid="subagent-deny"
+                            @onclick="() => DecideAsync(false)">@L["subagents.deny"]</button>
+                </div>
+            </div>
+        }
+    </div>
+    <div class="flex-none border-t border-gray-100 dark:border-gray-800 p-1.5">
+        <form @onsubmit="SendSteerAsync" @onsubmit:preventDefault>
+            <div class="flex items-end gap-1">
+                <textarea @bind="_composer" rows="1"
+                          placeholder="@L["subagents.steer_placeholder"]"
+                          aria-label="@L["subagents.steer_placeholder"]"
+                          class="flex-1 resize-none rounded-lg border border-gray-200 bg-transparent px-2 py-1 text-xs outline-none focus:border-gray-400 dark:border-gray-700 dark:text-gray-100"
+                          data-testid="subagent-steer-input"
+                          disabled="@(RunId is null)"></textarea>
+                <button type="submit"
+                        class="rounded-lg bg-gray-800 px-2 py-1 text-[11px] font-medium text-white disabled:opacity-40 dark:bg-gray-200 dark:text-gray-900"
+                        data-testid="subagent-steer-send"
+                        disabled="@(RunId is null || string.IsNullOrWhiteSpace(_composer))">
+                    @L["subagents.send"]
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@code {
+    /// <summary>Chat filho do sub-agente (dono da run).</summary>
+    [Parameter, EditorRequired] public string ChatId { get; set; } = string.Empty;
+
+    /// <summary>Run visível do painel; null quando ainda não há run projetada.</summary>
+    [Parameter] public string? RunId { get; set; }
+
+    private readonly List<ChatMessageModel> _messages = [];
+    private readonly List<string> _toolRows = [];
+    private readonly System.Text.StringBuilder _streaming = new();
+    private string? _loadError;
+    private string? _composer;
+    private RunApprovalAskedEvent? _pendingApproval;
+    private CancellationTokenSource? _cts;
+    private ElementReference _scroll;
+    private string? _streamedRunId;
+
+    protected override void OnParametersSet()
+    {
+        if (_cts is null)
+        {
+            _cts = new CancellationTokenSource();
+            _ = Task.Run(() => LoadAndStreamAsync(_cts.Token));
+        }
+        else if (RunId is not null && RunId != _streamedRunId)
+        {
+            // Run trocou (retry/reattach) — reanexa ao stream da nova run.
+            _streamedRunId = RunId;
+            _ = Task.Run(() => StreamLoopAsync(RunId, _cts.Token));
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loadError = null;
+        _messages.Clear();
+        await InvokeAsync(StateHasChanged);
+        await LoadAndStreamAsync(_cts?.Token ?? CancellationToken.None);
+    }
+
+    private async Task LoadAndStreamAsync(CancellationToken ct)
+    {
+        try
+        {
+            var chat = await Api.GetChatTailAsync(ChatId, 100);
+            if (chat?.Messages is not null)
+            {
+                _messages.AddRange(chat.Messages);
+                await InvokeAsync(StateHasChanged);
+                await ScrollEndAsync();
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            _loadError = L["subagents.load_error"];
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+        if (RunId is not null)
+        {
+            _streamedRunId = RunId;
+            await StreamLoopAsync(RunId, ct);
+        }
+    }
+
+    private async Task StreamLoopAsync(string runId, CancellationToken ct)
+    {
+        var lastSeq = 0;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await foreach (var evt in ChatStream.StreamRunEventsAsync(ChatId, runId, lastSeq, ct))
+                {
+                    lastSeq = Math.Max(lastSeq, evt.Seq);
+                    switch (evt)
+                    {
+                        case ChatStreamService.ChatStreamEvent.Delta delta:
+                            _streaming.Append(delta.Text);
+                            break;
+                        case ChatStreamService.ChatStreamEvent.ToolCall call:
+                            _toolRows.Add(call.Call.Name);
+                            break;
+                        case ChatStreamService.ChatStreamEvent.ApprovalAsked asked:
+                            _pendingApproval = asked.Asked;
+                            break;
+                        case ChatStreamService.ChatStreamEvent.ToolResult:
+                            _pendingApproval = null;
+                            break;
+                        case ChatStreamService.ChatStreamEvent.Error error:
+                            _loadError = error.Message;
+                            break;
+                    }
+                    await InvokeAsync(StateHasChanged);
+                    await ScrollEndAsync();
+                }
+                // Stream fechou — run terminou; recarrega as mensagens finais.
+                var chat = await Api.GetChatTailAsync(ChatId, 100);
+                if (chat?.Messages is not null)
+                {
+                    _messages.Clear();
+                    _messages.AddRange(chat.Messages);
+                    _streaming.Clear();
+                    await InvokeAsync(StateHasChanged);
+                }
+                break;
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+            {
+                // Backoff simples e reanexa com lastSeq — replay sem duplicar.
+                try { await Task.Delay(2000, ct); } catch (OperationCanceledException) { break; }
+            }
+        }
+    }
+
+    private async Task SendSteerAsync()
+    {
+        if (RunId is null || string.IsNullOrWhiteSpace(_composer)) return;
+        var text = _composer;
+        _composer = null;
+        try
+        {
+            await ChatStream.SteerRunAsync(ChatId, RunId, text);
+        }
+        catch (HttpRequestException)
+        {
+            _loadError = L["subagents.load_error"];
+        }
+    }
+
+    private async Task DecideAsync(bool approve)
+    {
+        if (RunId is null || _pendingApproval is null) return;
+        var callId = _pendingApproval.CallId;
+        _pendingApproval = null;
+        try
+        {
+            await ChatStream.DecideApprovalAsync(
+                ChatId, RunId, callId,
+                new RunApprovalDecisionRequest(approve ? "approve" : "deny"));
+        }
+        catch (HttpRequestException)
+        {
+            // O próximo evento do stream repõe a pendência se a decisão não pegou.
+        }
+    }
+
+    private async Task ScrollEndAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("openwebui.scrollToEnd", _scroll);
+        }
+        catch (InvalidOperationException) { }
+        catch (JSDisconnectedException) { }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}
