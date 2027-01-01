@@ -244,18 +244,32 @@ public static class FusionRoutingBoundaries
 /// (SPEC-20261229-fusion-dynamic-routing RF-004): composição fusion do
 /// pai persistida no kv <c>r:{run}:fusion.plan</c> antes do enqueue.</summary>
 /// <param name="Model">Id do modelo folha.</param>
-/// <param name="Role">leader ou sidekick.</param>
+/// <param name="Role">leader ou sidekick (roles fechados).</param>
 /// <param name="DeclaredIndex">Posição dentro do papel na ref declarada.</param>
-/// <param name="Source">explicit (ref do próprio filho), inherited
-/// (composição do pai) ou legacy (parse da ref do pai sem plano kv —
-/// chains antigas/manuais).</param>
 public sealed record FusionChildPlanCandidate(
-    string Model, string Role, int DeclaredIndex, string Source);
+    string Model, string Role, int DeclaredIndex);
 
-/// <summary>Documento persistido no kv <c>r:{run}:fusion.plan</c>.</summary>
+/// <summary>Documento persistido no kv <c>r:{run}:fusion.plan</c> —
+/// shape fechado da SPEC: <c>{source, routerMode, candidates}</c>.
+/// Ausência do plano em chains antigas/manuais significa comportamento
+/// estático legado (não há fallback de parse para elas).</summary>
+/// <param name="Version">Versão do documento.</param>
+/// <param name="Source"><c>inherited_fusion</c> (composição do pai,
+/// incluindo delegações aninhadas) ou <c>explicit_fusion</c> (ref
+/// fusion explícita do próprio filho) — vocabulário fechado.</param>
+/// <param name="RouterMode">Modo efetivo do roteador no dispatch
+/// (off|economy|balanced|quality, lowercase snake da SPEC).</param>
+/// <param name="Candidates">Candidatos ordenados leaders→sidekicks.</param>
 public sealed record FusionChildPlanDocument(
-    int Version, IReadOnlyList<FusionChildPlanCandidate> Candidates)
+    int Version, string Source, string RouterMode,
+    IReadOnlyList<FusionChildPlanCandidate> Candidates)
 {
     /// <summary>Versão corrente do documento.</summary>
     public const int CurrentVersion = 1;
+
+    /// <summary>Fonte: composição herdada da cadeia de delegação.</summary>
+    public const string SourceInheritedFusion = "inherited_fusion";
+
+    /// <summary>Fonte: ref fusion explícita do próprio filho.</summary>
+    public const string SourceExplicitFusion = "explicit_fusion";
 }

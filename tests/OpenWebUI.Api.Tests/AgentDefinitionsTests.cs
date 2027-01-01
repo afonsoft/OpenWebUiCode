@@ -838,7 +838,8 @@ public class AgentDefinitionsTests
             Assert.That(plan!.Candidates, Has.Count.EqualTo(2));
             Assert.That(plan.Candidates[0].Model, Is.EqualTo("fake:1"));
             Assert.That(plan.Candidates[0].Role, Is.EqualTo("leader"));
-            Assert.That(plan.Candidates[0].Source, Is.EqualTo("legacy"));
+            Assert.That(plan.Source, Is.EqualTo("inherited_fusion"));
+            Assert.That(plan.RouterMode, Is.EqualTo("balanced"));
             Assert.That(plan.Candidates[1].Role, Is.EqualTo("sidekick"));
         }
     }
@@ -850,7 +851,7 @@ public class AgentDefinitionsTests
     {
         var (parentRun, tool) = await SeedParentRunAsync();
         var parentPlan = FusionChildPlanBuilder.Build(
-            "fusion:fake:1>fake:mem", null, null)!;
+            "fusion:fake:1>fake:mem", null, null, FusionRouterMode.Balanced)!;
         await Config().SetAsync(
             $"r:{parentRun.Id}:fusion.plan",
             FusionChildPlanBuilder.Serialize(parentPlan), default);
@@ -867,7 +868,7 @@ public class AgentDefinitionsTests
         var json = await Config().GetAsync<string?>(
             $"r:{childRun.Id}:fusion.plan", null, default);
         Assert.That(FusionChildPlanBuilder.TryDeserialize(json!, out var plan), Is.True);
-        Assert.That(plan!.Candidates.All(c => c.Source == "inherited"), Is.True);
+        Assert.That(plan!.Source, Is.EqualTo("inherited_fusion"));
     }
 
     // Run plain sem composição em nenhum caminho não carrega plano —
