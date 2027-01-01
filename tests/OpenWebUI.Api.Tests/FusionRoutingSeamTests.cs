@@ -258,4 +258,64 @@ public class FusionRoutingSeamTests
             Assert.That(outcome, Is.Not.Null);
         }
     }
+
+    // RF-006: a troca de leaf injeta nota estrutural curta na conversa —
+    // o histórico não é reescrito e o modelo novo vê a transição como fato
+    // da run.
+    [Test]
+    public async Task Seam_Troca_InjetaNotaEstruturalDeLeaf()
+    {
+        var bodies = new List<string>();
+        var providers = await NewProvidersAsync(new QueueHandler(bodies,
+            Sse("resposta final")));
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnRoutingSeamAsync: (ctx, _) =>
+                Task.FromResult<ChatPipeline.RoutingSeamDecision?>(
+                    new ChatPipeline.RoutingSeamDecision("sidekick-x")));
+
+        await ChatPipeline.RunToolLoopAsync(Req(), [],
+            NewExecutor(), providers, default,
+            new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1",
+                Log: NullLogger.Instance));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bodies[0], Does.Contain("[fusion_router]"));
+            Assert.That(bodies[0], Does.Contain("sidekick-x"));
+            Assert.That(bodies[0], Does.Contain("leader-x"),
+                "a nota registra a transição a partir do leaf anterior");
+        }
+    }
+
+    // RF-006: o contexto da seam carrega a presença de journal de tools —
+    // insumo da validação de compatibilidade antes da troca.
+    [Test]
+    public async Task Seam_ComJournalDeTools_ContextoSinalizaJournal()
+    {
+        var bodies = new List<string>();
+        var flags = new List<bool>();
+        var providers = await NewProvidersAsync(new QueueHandler(bodies,
+            Sse("resposta final")));
+        var callbacks = new ChatPipeline.ToolLoopCallbacks(
+            OnRoutingSeamAsync: (ctx, _) =>
+            {
+                flags.Add(ctx.HasToolJournal);
+                return Task.FromResult<ChatPipeline.RoutingSeamDecision?>(null);
+            });
+
+        var requestComJournal = new OpenWebUI.Application.Contracts.ChatCompletionRequest(
+            "leader-x",
+            [new OpenWebUI.Application.Contracts.ChatCompletionMessage("assistant", "",
+                ToolCallsJson: "[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"t\",\"arguments\":\"{}\"}}]")],
+            Stream: true, Connection: "openai");
+
+        await ChatPipeline.RunToolLoopAsync(requestComJournal, [],
+            NewExecutor(), providers, default,
+            new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1",
+                Log: NullLogger.Instance));
+
+        Assert.That(flags, Is.Not.Empty);
+        Assert.That(flags[0], Is.True,
+            "journal pré-existente de tool calls é sinalizado na seam");
+    }
 }

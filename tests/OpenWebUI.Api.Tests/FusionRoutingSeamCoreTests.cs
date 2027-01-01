@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Api.Completions;
@@ -81,8 +82,9 @@ public class FusionRoutingSeamCoreTests
     }
 
     private static ChatPipeline.RoutingSeamContext Ctx(int round = 3,
-        string boundary = FusionRoutingBoundaries.RoundBoundary) =>
-        new(round, "auto/l1", boundary);
+        string boundary = FusionRoutingBoundaries.RoundBoundary,
+        bool hasToolJournal = false) =>
+        new(round, "auto/l1", boundary, hasToolJournal);
 
     // Chain usada nos cenários: um leader + um sidekick.
     private const string ChainRef = "fusion:auto/l1>auto/s1";
@@ -229,5 +231,101 @@ public class FusionRoutingSeamCoreTests
         var decision = await ChatRunExecutor.EvaluateFusionRoutingSeamCoreAsync(
             _config, _db, _events, run, Ctx(), CancellationToken.None);
         Assert.That(decision, Is.Null, "switch proibido durante aprovação pendente");
+    }
+
+    // RF-006: leaf com evidência positiva de ausência de suporte a tools
+    // não pode herdar um journal com tool calls — hold telemetrado com
+    // capability_gap, estado não troca, nunca descarte silencioso.
+    [Test]
+    public async Task JournalAtivo_LeafSemSuporteATools_HoldCapabilityGap()
+    {
+        var run = NewRun(ChainRef, "corrige a vulnerabilidade de autenticação");
+        await SeedRoutingStateAsync(run, "auto/s1", role: "sidekick", declaredIndex: 1);
+        await _config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+            new Dictionary<string, JsonElement>
+            {
+                ["auto/l1"] = JsonDocument.Parse(
+                    """{"supportsTools":false}""").RootElement.Clone(),
+            }, ct: CancellationToken.None);
+
+        var decision = await ChatRunExecutor.EvaluateFusionRoutingSeamCoreAsync(
+            _config, _db, _events, run, Ctx(hasToolJournal: true), CancellationToken.None);
+
+        Assert.That(decision, Is.Null,
+            "a troca é vetada — journal seria descartado pelo leaf novo");
+
+        var stateJson = await _config.GetAsync<string>(
+            $"r:{run.Id}:routing.active", null, CancellationToken.None);
+        Assert.That(stateJson, Is.Not.Null);
+        Assert.That(
+            FusionRoutingStateStore.TryDeserialize(stateJson!, out var updated), Is.True);
+        Assert.That(updated.ActiveLeaf, Is.EqualTo("auto/s1"),
+            "estado não troca para o leaf incompatível");
+
+        var events = await _db.ChatRunEvents.AsNoTracking()
+            .Where(e => e.RunId == run.Id && e.Type == RunEventWriter.Types.RoutingDecision)
+            .ToListAsync();
+        Assert.That(events, Has.Count.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(events[0].PayloadJson, Does.Contain("capability_gap"));
+            Assert.That(events[0].PayloadJson, Does.Contain("Hold"));
+        }
+    }
+
+    // RF-006: sem journal de tools na conversa, a restrição de
+    // compatibilidade não se aplica — a escalada acontece normalmente.
+    [Test]
+    public async Task SemJournal_LeafSemSuporteATools_TrocaNormalmente()
+    {
+        var run = NewRun(ChainRef, "corrige a vulnerabilidade de autenticação");
+        await SeedRoutingStateAsync(run, "auto/s1", role: "sidekick", declaredIndex: 1);
+        await _config.SetAsync(ModelExecutionProfileResolver.OverrideKey,
+            new Dictionary<string, JsonElement>
+            {
+                ["auto/l1"] = JsonDocument.Parse(
+                    """{"supportsTools":false}""").RootElement.Clone(),
+            }, ct: CancellationToken.None);
+
+        var decision = await ChatRunExecutor.EvaluateFusionRoutingSeamCoreAsync(
+            _config, _db, _events, run, Ctx(hasToolJournal: false), CancellationToken.None);
+
+        Assert.That(decision, Is.Not.Null);
+        Assert.That(decision!.NewModel, Is.EqualTo("auto/l1"));
+    }
+
+    // RF-006: leaf sem evidência curada (unknown) nunca é vetado — vetar o
+    // desconhecido paralisaria o roteador dinâmico.
+    [Test]
+    public async Task JournalAtivo_LeafDesconhecido_TrocaNormalmente()
+    {
+        var run = NewRun(ChainRef, "corrige a vulnerabilidade de autenticação");
+        await SeedRoutingStateAsync(run, "auto/s1", role: "sidekick", declaredIndex: 1);
+
+        var decision = await ChatRunExecutor.EvaluateFusionRoutingSeamCoreAsync(
+            _config, _db, _events, run, Ctx(hasToolJournal: true), CancellationToken.None);
+
+        Assert.That(decision, Is.Not.Null);
+        Assert.That(decision!.NewModel, Is.EqualTo("auto/l1"));
+    }
+
+    // RF-006: o prompt de orquestração é role-based e estável — não pode
+    // afirmar que o leaf inicial é permanentemente o Leader nem carregar
+    // identidade de modelo que fique falsa após switch.
+    [Test]
+    public void FusionPrompt_RoleBased_SemIdentidadeDeLeafQueFicaFalsa()
+    {
+        var prompt = ChatRunExecutor.FusionPrompt("auto/s1, auto/s2");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(prompt, Does.Contain("Leader role"));
+            Assert.That(prompt, Does.Contain("[fusion_router]"),
+                "o prompt anuncia a nota estrutural de troca de leaf");
+            Assert.That(prompt, Does.Not.Contain("You are the Leader"),
+                "identidade permanente de leaf ficaria falsa após switch");
+            Assert.That(prompt, Does.Not.Contain("auto/l1"),
+                "o prompt não carrega identidade do leaf inicial");
+        }
     }
 }

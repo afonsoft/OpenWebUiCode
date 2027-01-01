@@ -1009,7 +1009,7 @@ public static partial class ChatPipeline
     /// round corrente, leaf atual do request e a fronteira
     /// (<c>round_boundary</c> ou <c>compaction</c>).</summary>
     public sealed record RoutingSeamContext(
-        int Round, string CurrentModel, string Boundary);
+        int Round, string CurrentModel, string Boundary, bool HasToolJournal = false);
 
     /// <summary>Decisão devolvida pelo callback de routing: null ou
     /// <paramref name="NewModel"/> vazio/igual ao atual mantém o leaf;
@@ -1055,15 +1055,31 @@ public static partial class ChatPipeline
         {
             return;
         }
+        // RF-006: a presença de journal de tools é insumo da validação de
+        // compatibilidade — trocar para leaf sem suporte a tools com journal
+        // ativo descartaria semântica da conversa.
+        var hasToolJournal = state.Messages.Any(m =>
+            string.Equals(m.Role, "tool", StringComparison.Ordinal)
+            || m.ToolCallsJson is not null)
+            || state.ToolMessages.Count > 0;
         var decision = await seam(
-            new RoutingSeamContext(state.Round, state.Request.Model, boundary), ct);
+            new RoutingSeamContext(state.Round, state.Request.Model, boundary, hasToolJournal), ct);
         if (decision?.NewModel is not { Length: > 0 } newModel
             || string.Equals(newModel, state.Request.Model, StringComparison.Ordinal))
         {
             return;
         }
         ct.ThrowIfCancellationRequested();
+        var previousModel = state.Request.Model;
         state.Request = state.Request with { Model = newModel };
+        // RF-006: nota estrutural curta de mudança de leaf — o histórico
+        // não é reescrito; a nota registra a transição para o modelo e
+        // sobrevive ao replay/compaction como fato da run.
+        state.Messages.Add(new ChatCompletionMessage(
+            "system",
+            $"[fusion_router] active leaf switched from {previousModel} to "
+            + $"{newModel} — same run, same tool journal; continue the work "
+            + "with the capabilities of the new leaf."));
     }
 
     /// <summary>Fronteira de rodada: promove steers pendentes — o turno

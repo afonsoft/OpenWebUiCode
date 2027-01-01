@@ -430,6 +430,9 @@ public sealed partial class ChatRunExecutor(
                 ? $"r:{run.Id}:adaptive.active"
                 : $"r:{run.Id}:fusion.active",
             plan.ModelChain![nextPos], CancellationToken.None);
+        // RF-006: o fallback técnico também muda o leaf efetivo — callbacks
+        // de contexto/compaction passam a resolver o leaf novo.
+        state.ActiveLeaf = plan.ModelChain![nextPos];
         // Fatia G1: fallback técnico em cadeia fusion atualiza o estado
         // autoritativo — posição dinâmica avança e a falha é registrada
         // no leaf que caiu (contadores por leaf alimentam o recovery).
@@ -738,6 +741,11 @@ public sealed partial class ChatRunExecutor(
         public int CurrentStep;
         public int CurrentMaxSteps;
         public bool Answered;
+        /// <summary>Leaf ativo efetivo da execução (SPEC-20261229-fusion-
+        /// dynamic-routing RF-006): atualizado pelo fallback técnico e pela
+        /// seam de routing dinâmico — callbacks de contexto/compaction
+        /// resolvem o leaf no momento da chamada, nunca o request inicial.</summary>
+        public string? ActiveLeaf;
     }
 
     /// <summary>Resolve o prelúdio da run — request, usuário, gate de
@@ -1120,7 +1128,7 @@ public sealed partial class ChatRunExecutor(
         {
             Model = active,
             ToolIds = toolIds,
-            Messages = [new ChatCompletionMessage(RoleSystem, FusionPrompt(active,
+            Messages = [new ChatCompletionMessage(RoleSystem, FusionPrompt(
                 string.Join(", ", childChain))),
                 .. request.Messages],
         };
@@ -1297,12 +1305,15 @@ public sealed partial class ChatRunExecutor(
 
     /// <summary>Prompt de coordenação do modo fusion — o leader orquestra,
     /// os sub-agentes (sidekick) executam e conversam via team tools.</summary>
-    private static string FusionPrompt(string leader, string sidekick) => $$"""
+    internal static string FusionPrompt(string sidekick) => $$"""
         [fusion orchestration]
-        You are the Leader of a Fusion pair — the reasoning/orchestration
-        model ({{leader}}). Sub-agents you spawn run on the Sidekick model
-        ({{sidekick}}) by default — a cheaper executor; override per dispatch
-        only when a step truly needs a different model.
+        You hold the Leader role of a Fusion pair — planning, orchestration
+        and final review stay in this role regardless of which underlying
+        model executes a given round; the runtime may switch the active
+        leaf mid-session and announces it with a [fusion_router] note.
+        Sub-agents you spawn run on the Sidekick chain ({{sidekick}}) by
+        default — cheaper executors; override per dispatch only when a step
+        truly needs a different model.
 
         - Analyze the request, plan it, slice it and review — judgment stays
           with you. Delegate execution via builtin_delegate_task with
@@ -1886,8 +1897,11 @@ public sealed partial class ChatRunExecutor(
             // → compacta o histórico do loop com tail progressivo e
             // devolve a janela reduzida; null = sem como reduzir.
             OnOverflowCompactAsync: (history, tailScale, t) =>
-                CompactOverflowAttemptAsync(run, effective, history, tailScale,
-                    builtinContext.WorkspacePath, t),
+                CompactOverflowAttemptAsync(run,
+                    state.ActiveLeaf is null || state.ActiveLeaf == effective.Model
+                        ? effective
+                        : effective with { Model = state.ActiveLeaf },
+                    history, tailScale, builtinContext.WorkspacePath, t),
             OnCallAsync: async (call, t) =>
             {
                 await PublishToolCallAsync(run, call);
@@ -1986,8 +2000,11 @@ public sealed partial class ChatRunExecutor(
             // nota de orçamento efêmera, recomputada na janela real.
             OnContextUsageAsync: (msgs, t) =>
                 compaction.WithContextUsageAsync(
-                    run.ChatId, msgs, effective.Model, t,
-                    CurrentWindowMeasurement(effective)),
+                    run.ChatId, msgs, state.ActiveLeaf ?? effective.Model, t,
+                    CurrentWindowMeasurement(
+                        state.ActiveLeaf is null || state.ActiveLeaf == effective.Model
+                            ? effective
+                            : effective with { Model = state.ActiveLeaf })),
             // SPEC-20261103-agent-turn-guard RF-001: plano/promessa sem
             // tool-call → reminder; run filha viva → turn_end_wait.
             OnTurnEndGuardAsync: (text, t) =>
@@ -2021,7 +2038,15 @@ public sealed partial class ChatRunExecutor(
             // SPEC-20261229-fusion-dynamic-routing RF-005 (G2): seam tipada
             // de routing — o pipeline aplica a mutação; aqui avaliamos,
             // persistimos estado e telemetria.
-            OnRoutingSeamAsync: (ctx, t) => EvaluateFusionRoutingSeamAsync(run, ctx, t),
+            OnRoutingSeamAsync: async (ctx, t) =>
+            {
+                var decision = await EvaluateFusionRoutingSeamAsync(run, ctx, t);
+                if (decision?.NewModel is { Length: > 0 } switchedLeaf)
+                {
+                    state.ActiveLeaf = switchedLeaf;
+                }
+                return decision;
+            },
             // RF-001 agent-prompt-pack: lembrete fixo de paralelismo
             // anexado a cada tool result (vazio desliga).
             ToolResultFooter: cfg["AgentLoop:ToolResultFooter"] is { Length: > 0 } footer

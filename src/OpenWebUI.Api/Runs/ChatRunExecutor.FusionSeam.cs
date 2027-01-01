@@ -127,6 +127,26 @@ public sealed partial class ChatRunExecutor
             && decision.NextCandidate is { Length: > 0 } nextLeaf
             && !string.Equals(nextLeaf, routingState.ActiveLeaf, StringComparison.Ordinal))
         {
+            // RF-006: antes de trocar de leaf, valida que o journal de tool
+            // calls/results atual pode ser carregado pelo novo leaf sem
+            // perda semântica. Todos os providers deste backend serializam
+            // pelo mesmo pipeline OpenAI-shaped, então o vetor real de
+            // perda é capacidade: leaf com evidência positiva de ausência
+            // de suporte a tools não pode herdar um journal com chamadas
+            // ativas — hold telemetrado com capability_gap, nunca descarte
+            // silencioso. Evidência inferida/desconhecida não bloqueia:
+            // vetar o desconhecido paralisaria o roteador; o operador
+            // fecha casos concretos via override models:execution-profiles.
+            if (context.HasToolJournal
+                && await HasPositiveNoToolsEvidenceAsync(config, nextLeaf, ct))
+            {
+                await config.SetAsync($"r:{run.Id}:routing.active",
+                    FusionRoutingStateStore.Serialize(ticked), CancellationToken.None);
+                await AppendRoutingTelemetryAsync(runEvents, run, context, decision,
+                    FusionRoutingAction.Hold, routingState.ActiveLeaf, null,
+                    [FusionRoutingReasonCodes.CapabilityGap], mode, ct);
+                return null;
+            }
             var chain = FusionModelRef.EffectiveChain(leaders, sidekicks);
             var declaredIdx = -1;
             for (var i = 0; i < chain.Count; i++)
@@ -174,6 +194,37 @@ public sealed partial class ChatRunExecutor
                 decision.ReasonCodes, mode, ct);
         }
         return null;
+    }
+
+    /// <summary>Evidência positiva (catálogo/override/inferência com fatos,
+    /// nunca provenance unknown) de que o leaf não suporta tool calls.</summary>
+    private static async Task<bool> HasPositiveNoToolsEvidenceAsync(
+        ConfigService config, string leaf, CancellationToken ct)
+    {
+        // Capacidade é em geral intrínseca ao modelo — resolve pelas
+        // famílias conhecidas para aproveitar catálogo/overrides sem saber
+        // a conexão exata do leaf. Evidência positiva de ausência em
+        // qualquer família já veta; unknown nunca vira veto.
+        var resolver = new ModelExecutionProfileResolver(config);
+        foreach (var family in new[]
+        {
+            ProviderTypes.OpenAi, ProviderTypes.Ollama,
+            ProviderTypes.Anthropic, ProviderTypes.Google,
+        })
+        {
+            var profile = await resolver.ResolveAsync(family, leaf, reported: null, ct);
+            // Evidência positiva exige camada que avaliou capacidades de
+            // verdade: catálogo curado (lista exaustiva), override do
+            // operador ou report do provider. Inferência nunca carrega
+            // fato de tools — tratar como evidência vetaria todo modelo
+            // desconhecido e paralisaria o roteador.
+            if (!profile.SupportsTools
+                && profile.CapabilitySource is "catalog" or "override" or "reported")
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>Modo efetivo do roteador da run — params.fusionRouter do
