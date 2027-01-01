@@ -2,8 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Domain;
+using OpenWebUI.Infrastructure.Data;
 
 namespace OpenWebUI.Api.Tests;
 
@@ -269,5 +272,97 @@ public class SubagentWorkspaceStreamEndpointTests
                 && l.Contains("aggregateStatus"));
             Assert.That(data, Is.Not.Null, "snapshot data ausente");
         }
+    }
+
+    // Covers SPEC-20261228-subagent-parallel-workspace RF-003: mudança
+    // real no estado (filho novo aparece no banco) é observada pelo
+    // watcher e publicada no stream como subagent_created — exercita o
+    // loop poll+diff, o differ no caminho quente e o pump SSE.
+    [Test]
+    public async Task Stream_FilhoNovoEmExecucao_EmiteSubagentCreated()
+    {
+        var auth = await SignUpAsync("SseWatch", "ssewatch@wsse.local");
+        UseToken(auth.Token);
+        var criado = await _client.PostAsJsonAsync(
+            "/api/v1/chats/", new ChatUpsertRequest("pai-sse-watch", ["llama3"], []));
+        var pai = (await criado.Content.ReadFromJsonAsync<ChatResponse>())!;
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get, $"/api/v1/chats/{pai.Id}/subagents/events");
+        using var response = await _client.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var streamReader = new StreamReader(
+            await response.Content.ReadAsStreamAsync(cts.Token));
+
+        // Drena o snapshot inicial antes de semear o filho.
+        var snapshotSeen = false;
+        while (!cts.IsCancellationRequested)
+        {
+            var linha = await streamReader.ReadLineAsync(cts.Token);
+            if (linha is null)
+            {
+                break;
+            }
+            if (linha == "event: workspace_snapshot")
+            {
+                snapshotSeen = true;
+                await streamReader.ReadLineAsync(cts.Token);
+                break;
+            }
+        }
+        Assert.That(snapshotSeen, Is.True);
+
+        // Semeia filho com run em execução — o watcher (poll 1s) deve
+        // observar a mudança e difundir subagent_created.
+        var filhoId = Guid.NewGuid().ToString();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            db.Chats.Add(new Chat
+            {
+                Id = filhoId,
+                UserId = auth.User.Id,
+                Title = "filho-watch",
+                ParentChatId = pai.Id,
+                CreatedAt = now,
+            });
+            db.ChatRuns.Add(new ChatRun
+            {
+                Id = Guid.NewGuid().ToString(),
+                ChatId = filhoId,
+                UserId = auth.User.Id,
+                Model = "llama3",
+                RequestJson = "{}",
+                Status = "running",
+                CreatedAt = now,
+                StartedAt = now,
+            });
+            db.SaveChanges();
+        }
+
+        var eventos = new List<string>();
+        var criadoVisto = false;
+        while (!cts.IsCancellationRequested && !criadoVisto)
+        {
+            var linha = await streamReader.ReadLineAsync(cts.Token);
+            if (linha is null)
+            {
+                break;
+            }
+            if (linha.StartsWith("event:", StringComparison.Ordinal))
+            {
+                eventos.Add(linha);
+                if (linha == "event: subagent_created")
+                {
+                    criadoVisto = true;
+                }
+            }
+        }
+        Assert.That(criadoVisto, Is.True,
+            $"esperava subagent_created; eventos vistos: {string.Join(", ", eventos)}");
     }
 }
