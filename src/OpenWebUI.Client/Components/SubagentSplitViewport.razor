@@ -1,0 +1,146 @@
+@inject SubagentWorkspaceState Workspace
+@inject LocalizationService L
+@implements IDisposable
+
+@*
+    Viewport paralelo do workspace (SPEC-20261228 fase D2): no máximo 3
+    painéis montados, overflow em barra compacta, breakpoints da SPEC
+    (3 painéis >=1600, 2 em 1280-1599, 1 em 900-1279). O conteúdo
+    interativo do painel chega na fase D4 — aqui o frame com header de
+    status, foco/pin e ações de layout.
+*@
+
+@{
+    var view = Workspace.ViewOf(ChatId);
+    var overflow = view.Items.Values
+        .OrderBy(i => i.Order)
+        .Select(i => i.ChatId)
+        .Where(id => !view.VisibleSlots.Contains(id))
+        .ToList();
+}
+
+<div class="flex flex-col h-full min-h-0" data-testid="subagent-split-viewport">
+    @if (overflow.Count > 0)
+    {
+        <div class="flex items-center gap-1 px-2 py-1 overflow-x-auto border-b border-gray-100 dark:border-gray-850"
+             data-testid="subagent-overflow-bar">
+            @foreach (var id in overflow)
+            {
+                var item = view.Items[id];
+                <button type="button"
+                        class="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 whitespace-nowrap"
+                        title="@item.Title"
+                        @onclick="() => Focus(id)">
+                    <SubagentStatusBadge Status="@item.Status.ToString()" />
+                    <span class="max-w-24 truncate">@item.Title</span>
+                </button>
+            }
+        </div>
+    }
+    <div class="flex-1 grid min-h-0 @GridClass">
+        @foreach (var (slotId, index) in view.VisibleSlots.Select((id, i) => (id, i)))
+        {
+            if (!view.Items.TryGetValue(slotId, out var item))
+            {
+                continue;
+            }
+            var pinned = view.Pinned.Contains(slotId);
+            <section class="@PaneClass(index)"
+                     data-testid="subagent-pane"
+                     aria-label="@item.Title">
+                <header class="flex items-center gap-1.5 px-2 py-1.5 border-b border-gray-100 dark:border-gray-850">
+                    <SubagentStatusBadge Status="@item.Status.ToString()" />
+                    <span class="text-xs font-medium truncate mr-auto" title="@item.Title">
+                        @item.Title
+                    </span>
+                    @if (item.ActiveElapsedSeconds > 0 && item.Status is not (SubagentCanonicalStatus.Finished or SubagentCanonicalStatus.Error or SubagentCanonicalStatus.Cancelled or SubagentCanonicalStatus.Interrupted))
+                    {
+                        <span class="text-[10px] text-gray-400 tabular-nums" data-testid="subagent-timer">
+                            @TimeSpan.FromSeconds(item.ActiveElapsedSeconds).ToString(@"mm\:ss")
+                        </span>
+                    }
+                    <button type="button"
+                            class="p-0.5 rounded text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                            title="@L[pinned ? "subagents.unpin" : "subagents.pin"]"
+                            aria-label="@L[pinned ? "subagents.unpin" : "subagents.pin"]"
+                            aria-pressed="@pinned"
+                            @onclick="() => Workspace.TogglePin(ChatId, slotId)">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3 h-3" aria-hidden="true">
+                            <path d="M10 2a1 1 0 011 1v6.586l2.293-2.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 111.414-1.414L9 9.586V3a1 1 0 011-1z" />
+                        </svg>
+                    </button>
+                    <button type="button"
+                            class="p-0.5 rounded text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                            title="@L["subagents.focus"]"
+                            aria-label="@L["subagents.focus"]"
+                            @onclick="() => Focus(slotId)">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3 h-3" aria-hidden="true">
+                            <path d="M4 4h4v2H6v2H4V4zm8 0h4v4h-2V6h-2V4zM4 12h2v2h2v2H4v-4zm10 0h2v4h-4v-2h2v-2z" />
+                        </svg>
+                    </button>
+                </header>
+                <div class="flex-1 min-h-0 overflow-y-auto p-2 text-xs text-gray-500 dark:text-gray-400"
+                     data-testid="subagent-pane-body">
+                    @if (item.HasPendingApproval || item.HasPendingQuestion)
+                    {
+                        <div class="mb-2 px-2 py-1.5 rounded-lg bg-yellow-50 dark:bg-yellow-900/20 text-yellow-800 dark:text-yellow-200"
+                             role="status" aria-live="polite">
+                            @L[item.HasPendingApproval ? "subagents.waiting_approval" : "subagents.waiting_question"]
+                        </div>
+                    }
+                    @if (item.SummaryPreview is not null)
+                    {
+                        <p class="line-clamp-3">@item.SummaryPreview</p>
+                    }
+                    @if (item.CurrentStepLabel is not null)
+                    {
+                        <p class="mt-1 text-gray-400">
+                            @item.CurrentStepLabel
+                            @if (item.Step is not null && item.MaxSteps is not null)
+                            {
+                                <span class="tabular-nums">(@item.Step/@item.MaxSteps)</span>
+                            }
+                        </p>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Chat pai dono do workspace.</summary>
+    [Parameter, EditorRequired] public string ChatId { get; set; } = string.Empty;
+
+    // 3 painéis >=1600 (2xl), 2 em 1280-1599 (xl), 1 abaixo — os painéis
+    // excedentes ficam montados mas ocultos por breakpoint; o overflow
+    // continua acessível pela barra (RF-008 — nunca desmonta estado).
+    private string GridClass => "grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3";
+
+    private static string PaneClass(int index) =>
+        "flex flex-col min-h-0 min-w-0 border-r border-gray-100 dark:border-gray-850 last:border-r-0"
+        + (index == 1 ? " hidden xl:flex" : string.Empty)
+        + (index == 2 ? " hidden 2xl:flex" : string.Empty);
+
+    private void Focus(string slotId)
+    {
+        var view = Workspace.ViewOf(ChatId);
+        if (view.Layout == "1+1" && view.FocusedChatId == slotId)
+        {
+            Workspace.SetFocus(ChatId, null);
+        }
+        else
+        {
+            Workspace.SetFocus(ChatId, slotId);
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized() =>
+        Workspace.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    /// <summary>Desinscrição ao desmontar.</summary>
+    public void Dispose() => Workspace.Changed -= OnChanged;
+}
