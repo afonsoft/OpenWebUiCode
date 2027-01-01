@@ -871,6 +871,134 @@ public class AgentDefinitionsTests
         Assert.That(plan!.Source, Is.EqualTo("inherited_fusion"));
     }
 
+    // Covers SPEC-20261229-fusion-dynamic-routing RF-004 (fatia F2):
+    // subtarefa mecânica bem delimitada inicia no sidekick — a cadeia é
+    // reordenada com o escolhido primeiro e a decisão é telemetrada.
+    [Test]
+    public async Task Delegate_RoteadorAtivo_PromptMecanico_IniciaEmSidekick()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await using (var db0 = NewDb())
+        {
+            var tracked = await db0.ChatRuns.FindAsync(parentRun.Id);
+            tracked!.Model = "fusion:fake:1>fake:mem";
+            await db0.SaveChangesAsync();
+        }
+        parentRun.Model = "fusion:fake:1>fake:mem";
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"renomeie as variáveis para snake_case","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        var telemetry = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:routing.select_child", null, default);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(childRun.Model, Does.StartWith("chain:fake:mem"));
+            Assert.That(telemetry, Is.Not.Null);
+            Assert.That(telemetry, Does.Contain("select_child").Or.Contain("SelectChildCandidate"));
+            Assert.That(telemetry, Does.Contain("delegate_dispatch"));
+        }
+    }
+
+    // Subtarefa sensível a segurança: a cadeia contém somente leaders —
+    // sem downgrade automático para sidekick (RF-004).
+    [Test]
+    public async Task Delegate_RoteadorAtivo_PromptSeguranca_RestritoALeaders()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await using (var db0 = NewDb())
+        {
+            var tracked = await db0.ChatRuns.FindAsync(parentRun.Id);
+            tracked!.Model = "fusion:fake:1>fake:mem";
+            await db0.SaveChangesAsync();
+        }
+        parentRun.Model = "fusion:fake:1>fake:mem";
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"implemente o fluxo de login com password e token","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(childRun.Model, Is.EqualTo("fake:1"));
+            Assert.That(childRun.Model, Does.Not.Contain("fake:mem"));
+        }
+        var telemetry = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:routing.select_child", null, default);
+        Assert.That(telemetry, Does.Contain("fake:1"));
+    }
+
+    // Prompt ambíguo/sem evidência positiva: escolha conservadora é o
+    // leader — baixa confiança nunca inicia em sidekick (RF-004).
+    [Test]
+    public async Task Delegate_RoteadorAtivo_PromptAmbiguo_ConservadorLeader()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await using (var db0 = NewDb())
+        {
+            var tracked = await db0.ChatRuns.FindAsync(parentRun.Id);
+            tracked!.Model = "fusion:fake:1>fake:mem";
+            await db0.SaveChangesAsync();
+        }
+        parentRun.Model = "fusion:fake:1>fake:mem";
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"prompt":"cuide disso","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        Assert.That(childRun.Model, Does.StartWith("chain:fake:1").Or.EqualTo("fake:1"));
+    }
+
+    // Override explícito com roteador ativo: o modelo vence e o hold é
+    // telemetrado com trigger explicit_override (RF-004).
+    [Test]
+    public async Task Delegate_RoteadorAtivo_OverrideExplicito_HoldTelemetrado()
+    {
+        var (parentRun, tool) = await SeedParentRunAsync();
+        await using (var db0 = NewDb())
+        {
+            var tracked = await db0.ChatRuns.FindAsync(parentRun.Id);
+            tracked!.Model = "fusion:fake:1>fake:mem";
+            await db0.SaveChangesAsync();
+        }
+        parentRun.Model = "fusion:fake:1>fake:mem";
+        var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
+        var args = JsonDocument.Parse(
+            """{"model":"fake:agent","prompt":"x","wait":false}""").RootElement;
+
+        var result = await tool.ExecuteAsync(args, ctx, default);
+
+        Assert.That(result.Refused, Is.False, result.Text);
+        await using var db = NewDb();
+        var childRun = await db.ChatRuns.AsNoTracking()
+            .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
+        var telemetry = await Config().GetAsync<string?>(
+            $"r:{childRun.Id}:routing.select_child", null, default);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(childRun.Model, Is.EqualTo("fake:agent"));
+            Assert.That(telemetry, Is.Not.Null);
+            Assert.That(telemetry, Does.Contain("explicit_override"));
+            Assert.That(telemetry, Does.Contain("explicit_model_override"));
+        }
+    }
+
     // Run plain sem composição em nenhum caminho não carrega plano —
     // compatibilidade com delegações fora do modo fusion.
     [Test]

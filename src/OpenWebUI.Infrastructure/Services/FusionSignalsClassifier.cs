@@ -299,4 +299,105 @@ public static class FusionSignalsClassifier
         }
         return false;
     }
+
+    // ---------------------------------------------------------------
+    // RF-004 — classificação de subtarefa no dispatch (prompt-driven)
+    // ---------------------------------------------------------------
+
+    /// <summary>Verbos de implementação de feature no prompt.</summary>
+    private static readonly string[] FeatureVerbs =
+        ["implement", "implemente", "implementar", "add", "adiciona", "adicionar", "create", "cria", "criar", "build", "construa", "desenvolva"];
+
+    /// <summary>Verbos de verificação/teste no prompt.</summary>
+    private static readonly string[] VerifyVerbs =
+        ["test", "teste", "testar", "verify", "verifique", "verificar", "check", "valide", "validar", "lint"];
+
+    /// <summary>Verbos de trabalho mecânico no prompt.</summary>
+    private static readonly string[] MechanicalVerbs =
+        ["format", "formate", "rename", "renomeie", "renomear", "move", "mova", "typo", "fix typo", "comentário", "comment"];
+
+    /// <summary>Verbos de exploração/leitura no prompt.</summary>
+    private static readonly string[] ExploreVerbs =
+        ["read", "leia", "ler", "explain", "explique", "explicar", "understand", "entenda", "find", "encontre", "search", "busque", "list", "liste", "how does", "como funciona"];
+
+    /// <summary>Verbos de debugging/correção no prompt.</summary>
+    private static readonly string[] DebugVerbs =
+        ["fix", "corrija", "corrigir", "bug", "erro", "error", "failing", "falhando", "broken", "quebrado", "debug"];
+
+    /// <summary>Marcadores de sensibilidade de segurança no prompt.</summary>
+    private static readonly string[] SecurityMarkers =
+        ["auth", "login", "password", "senha", "token", "secret", "segredo", "crypto", "encrypt", "certificate", "certificado", "permission", "permissão", "injection", "xss", "csrf", "vulnerab"];
+
+    /// <summary>Marcadores de correção crítica/irreversibilidade.</summary>
+    private static readonly string[] CorrectnessMarkers =
+        ["payment", "pagamento", "billing", "migration", "migração", "data loss", "perda de dados", "irreversible", "irreversível", "drop table", "delete all", "financial", "financeiro", "ledger", "transaction integrity"];
+
+    /// <summary>
+    /// Classificação conservadora da subtarefa no dispatch (RF-004):
+    /// usa somente o prompt/objetivo estrutural — sem journal ainda. A
+    /// postura é fail-safe: ausência de evidência positiva bem delimitada
+    /// NUNCA vira low-risk; unknown/baixa confiança deixam a escolha
+    /// conservadora (leader) para o controlador.
+    /// </summary>
+    public static (FusionTaskClass TaskClass, FusionRiskClass Risk, FusionConfidence Confidence)
+        ClassifyDispatchPrompt(string? prompt)
+    {
+        if (string.IsNullOrWhiteSpace(prompt))
+        {
+            return (FusionTaskClass.Unknown, FusionRiskClass.Medium, FusionConfidence.Low);
+        }
+        var lower = prompt.ToLowerInvariant();
+
+        // Precedência máxima: irreversibilidade/correção crítica e
+        // segurança elevam risco antes de qualquer sinal de economia —
+        // mesma regra 2 do RF-002 aplicada ao prompt.
+        if (ContainsAny(lower, CorrectnessMarkers) || HasDestructiveMarker(lower))
+        {
+            return (FusionTaskClass.CorrectnessCritical, FusionRiskClass.Critical, FusionConfidence.High);
+        }
+        if (ContainsAny(lower, SecurityMarkers))
+        {
+            return (FusionTaskClass.SecuritySensitive, FusionRiskClass.High, FusionConfidence.High);
+        }
+
+        var feature = ContainsAny(lower, FeatureVerbs);
+        var verify = ContainsAny(lower, VerifyVerbs);
+        var mechanical = ContainsAny(lower, MechanicalVerbs);
+        var explore = ContainsAny(lower, ExploreVerbs);
+        var debug = ContainsAny(lower, DebugVerbs);
+        var hits = new[] { feature, verify, mechanical, explore, debug }.Count(x => x);
+
+        if (debug)
+        {
+            return (FusionTaskClass.Debugging, FusionRiskClass.Medium,
+                hits > 1 ? FusionConfidence.Medium : FusionConfidence.Low);
+        }
+        if (verify && !feature)
+        {
+            return (FusionTaskClass.Verification, FusionRiskClass.Low,
+                hits == 1 ? FusionConfidence.High : FusionConfidence.Medium);
+        }
+        if (mechanical && !feature)
+        {
+            return (FusionTaskClass.Mechanical, FusionRiskClass.Low,
+                hits == 1 ? FusionConfidence.High : FusionConfidence.Medium);
+        }
+        if (explore && !feature)
+        {
+            return (FusionTaskClass.Exploration, FusionRiskClass.Low,
+                hits == 1 ? FusionConfidence.Medium : FusionConfidence.Low);
+        }
+        if (feature)
+        {
+            // Feature implementation: risco mínimo medium pela natureza
+            // mutante — bem delimitação (done criteria) não se prova por
+            // keyword, então a confiança nunca passa de medium aqui.
+            return (FusionTaskClass.FeatureImplementation, FusionRiskClass.Medium,
+                FusionConfidence.Medium);
+        }
+        return (FusionTaskClass.Unknown, FusionRiskClass.Medium, FusionConfidence.Low);
+    }
+
+    private static bool ContainsAny(string haystack, IEnumerable<string> needles) =>
+        needles.Any(n => haystack.Contains(n, StringComparison.Ordinal));
 }

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Application.Interfaces;
@@ -571,9 +572,9 @@ public sealed class DelegateTaskBuiltinTool(
             $"r:{parentRun.Id}:agent.maxtier", null, ct);
         var directModel = ReadString(args, "model", MaxModelRefChars + 1)?.Trim();
         var requestedEffort = ReadString(args, "effort", int.MaxValue)?.Trim().ToLowerInvariant();
-        var (childModel, modelError) = await ResolveChildModelAsync(
+        var (childModel, modelError, routingDecision) = await ResolveChildModelAsync(
             scope, agent, parentRun, context, parentMaxTier,
-            directModel, requestedEffort, ct);
+            directModel, requestedEffort, fullPrompt, ct);
         if (modelError is not null)
         {
             return (modelError, null);
@@ -673,6 +674,54 @@ public sealed class DelegateTaskBuiltinTool(
                     + "persistir o plano estrutural da delegação.";
                 await db.SaveChangesAsync(ct);
                 return (new BuiltinToolResult(childRun.Error), childChat.Id);
+            }
+        }
+
+        // RF-004 telemetria: a decisão de seleção do candidato inicial
+        // (ou o hold de explicit override quando o roteador está ativo)
+        // fica auditável em kv — trigger/reasons/confidence/mode, nunca
+        // conteúdo do prompt.
+        if (routingDecision is not null)
+        {
+            await config.SetAsync(
+                $"r:{childRun.Id}:routing.select_child",
+                JsonSerializer.Serialize(new
+                {
+                    action = routingDecision.Action.ToString(),
+                    trigger = routingDecision.Trigger,
+                    boundary = routingDecision.Boundary,
+                    mode = routingDecision.Mode.ToString(),
+                    confidence = routingDecision.Confidence.ToString(),
+                    reasonCodes = routingDecision.ReasonCodes,
+                    candidate = routingDecision.NextCandidate,
+                    candidateRole = routingDecision.NextCandidateRole,
+                }, JsonOptions), ct);
+        }
+        else if (directModel is not null || agent?.Model is not null)
+        {
+            var parentMode = ResolveParentRouterMode(parentRun);
+            if (parentMode is not FusionRouterMode.Off
+                && FusionRoutingDefaults.IsEnabled(
+                    scope.ServiceProvider.GetService<IConfiguration>()))
+            {
+                var parentPlanCheck = await config.GetAsync<string?>(
+                    $"r:{parentRun.Id}:fusion.plan", null, ct);
+                if (parentPlanCheck is not null || FusionModelRef.IsFusion(parentRun.Model))
+                {
+                    await config.SetAsync(
+                        $"r:{childRun.Id}:routing.select_child",
+                        JsonSerializer.Serialize(new
+                        {
+                            action = nameof(FusionRoutingAction.Hold),
+                            trigger = FusionRoutingTriggers.ExplicitOverride,
+                            boundary = FusionRoutingBoundaries.Dispatch,
+                            mode = parentMode.ToString(),
+                            confidence = nameof(FusionConfidence.High),
+                            reasonCodes = new[] { FusionRoutingReasonCodes.ExplicitModelOverride },
+                            candidate = (string?)null,
+                            candidateRole = (string?)null,
+                        }, JsonOptions), ct);
+                }
             }
         }
 
@@ -1057,6 +1106,131 @@ public sealed class DelegateTaskBuiltinTool(
     /// Modelo do filho — <c>model:</c> explícito &gt; <c>role:</c> (resolvido
     /// dentro do teto de tier herdado) &gt; modelo do pai.
     /// </summary>
+    /// <summary>
+    /// RF-004 (fatia F2): seleção dinâmica do candidato inicial da run
+    /// filha — classifica a subtarefa pelo prompt estrutural, avalia com
+    /// o controlador determinístico e reordena a cadeia herdada dentro
+    /// dos limites do risco (high/critical/security/correctness-critical
+    /// restringe o fallback a leaders; sem leader elegível o dispatch
+    /// falha com erro estrutural em vez de degradar silenciosamente).
+    /// Sem composição fusion ou com roteador off/kill-switch → null e o
+    /// default estático vigente permanece.
+    /// </summary>
+    private static async Task<(string? Model, BuiltinToolResult? Error, FusionRoutingDecision? Decision)>
+        TryRouteChildCandidateAsync(
+            IServiceScope scope, ChatRun parentRun, string inherited,
+            string? dispatchPrompt, CancellationToken ct)
+    {
+        var configService = scope.ServiceProvider.GetRequiredService<ConfigService>();
+        var configuration = scope.ServiceProvider.GetService<IConfiguration>();
+        var mode = ResolveParentRouterMode(parentRun);
+        if (mode is FusionRouterMode.Off || !FusionRoutingDefaults.IsEnabled(configuration))
+        {
+            return (null, null, null);
+        }
+
+        var parentPlanJson = await configService.GetAsync<string?>(
+            $"r:{parentRun.Id}:fusion.plan", null, ct);
+        var composition = FusionChildPlanBuilder.Build(
+            null, parentRun.Model, parentPlanJson, mode);
+        if (composition is null)
+        {
+            return (null, null, null);
+        }
+
+        var (taskClass, risk, confidence) = FusionSignalsClassifier
+            .ClassifyDispatchPrompt(dispatchPrompt);
+        var candidates = composition.Candidates
+            .Select(c => new RoutingCandidate(c.Model, c.Role, c.DeclaredIndex))
+            .ToList();
+        var firstSidekick = candidates.FirstOrDefault(c => c.Role == "sidekick");
+        var firstLeader = candidates.FirstOrDefault(c => c.Role == "leader");
+        var currentDefault = firstSidekick.ModelId ?? firstLeader.ModelId;
+        var signals = new FusionRoutingSignals(
+            taskClass, risk, FusionComplexity.Unknown, confidence,
+            Struggle: false,
+            ContextPressure: false,
+            CacheOpportunity: false,
+            CacheAffinity: false,
+            DelegationActive: true,
+            ReportIncomplete: false,
+            MutatingWorkUnreviewed: false,
+            BudgetUsedPct: null,
+            RequiredCapabilities: new HashSet<string>(),
+            CurrentLeaf: currentDefault,
+            CurrentLeafRole: firstSidekick.ModelId is not null ? "sidekick" : "leader",
+            ProviderRound: 0,
+            RoundsSinceLastSwitch: int.MaxValue,
+            SideEffectFree: true,
+            BoundarySafe: true);
+
+        var plan = new ModelRoutingPlan(
+            ModelRoutingKind.Fusion, candidates,
+            RoutingChildInheritance.SidekicksThenLeadersChain,
+            HasStickyProbe: false,
+            AdaptiveStickyThreshold: null,
+            AdaptiveProbeIntervalSeconds: null,
+            CostPolicy: "budget_tier_gate",
+            QualityPolicy: "declared_order",
+            MaxAttemptsPerCandidate: 1,
+            MaxConsecutiveTimeoutsPerCandidate: 1,
+            RequestTimeoutSeconds: null,
+            StreamIdleTimeoutSeconds: null);
+        var decision = FusionRoutingController.Evaluate(
+            plan, signals, mode,
+            FusionRoutingTriggers.DelegateDispatch,
+            FusionRoutingBoundaries.Dispatch,
+            explicitOverride: false);
+        if (decision is null)
+        {
+            return (null, null, null);
+        }
+
+        // Cadeia reordenada: escolhido primeiro; high/critical restrito a
+        // leaders (sem downgrade automático para sidekick — a run falha
+        // em vez disso, RF-004); low/medium mantém sidekicks→leaders.
+        var chosen = decision.NextCandidate ?? currentDefault;
+        var chosenRole = decision.NextCandidateRole
+            ?? candidates.FirstOrDefault(c => c.ModelId == chosen).Role
+            ?? "sidekick";
+        var restrictToLeaders = risk is FusionRiskClass.High or FusionRiskClass.Critical
+            || taskClass is FusionTaskClass.SecuritySensitive or FusionTaskClass.CorrectnessCritical;
+        var ordered = new List<string> { chosen };
+        if (restrictToLeaders)
+        {
+            if (chosenRole != "leader")
+            {
+                // O controlador é conservador e não deveria escolher
+                // sidekick para risco alto — estado inválido: fail-closed.
+                return (null, new BuiltinToolResult(
+                    "invalid_routing_state: escolha inconsistente com o risco classificado."), null);
+            }
+            ordered.AddRange(candidates
+                .Where(c => c.Role == "leader" && c.ModelId != chosen)
+                .Select(c => c.ModelId));
+            if (ordered.Count == 0 || firstLeader.ModelId is null)
+            {
+                return (null, new BuiltinToolResult(
+                    "capability_gap: nenhum candidato leader disponível para o risco classificado."), null);
+            }
+        }
+        else
+        {
+            ordered.AddRange(candidates
+                .Where(c => c.Role == "sidekick" && c.ModelId != chosen)
+                .Select(c => c.ModelId));
+            ordered.AddRange(candidates
+                .Where(c => c.Role == "leader" && c.ModelId != chosen)
+                .Select(c => c.ModelId));
+        }
+        ordered = ordered.Distinct().ToList();
+
+        var reordered = ordered.Count == 1
+            ? ordered[0]
+            : ChainModelRef.Format(ordered);
+        return (reordered, null, decision);
+    }
+
     /// <summary>Modo efetivo do roteador no dispatch: params.fusionRouter
     /// persistido no request da run pai vence; sem ele o default da SPEC —
     /// balanced para refs explicitamente fusion:, off nas demais.</summary>
@@ -1082,16 +1256,18 @@ public sealed class DelegateTaskBuiltinTool(
             explicitMode, parentRun.Model, configuration: null);
     }
 
-    private static async Task<(string? Model, BuiltinToolResult? Error)>
+    private static async Task<(string? Model, BuiltinToolResult? Error, FusionRoutingDecision? Decision)>
         ResolveChildModelAsync(
             IServiceScope scope, AgentDefinition? agent, ChatRun parentRun,
             BuiltinToolContext context, int? parentMaxTier,
-            string? directModel, string? requestedEffort, CancellationToken ct)
+            string? directModel, string? requestedEffort, string? dispatchPrompt,
+            CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(directModel))
         {
-            return await ApplyEffortOverrideAsync(
+            var (m, e) = await ApplyEffortOverrideAsync(
                 scope, directModel, requestedEffort, context.UserId, ct);
+            return (m, e, null);
         }
         if (agent?.Model is not { Length: > 0 } agentModel)
         {
@@ -1105,34 +1281,50 @@ public sealed class DelegateTaskBuiltinTool(
             // reputação/sticky próprios no pool.
             if (AdaptiveModelRef.IsAdaptive(parentRun.Model))
             {
-                return await ApplyEffortOverrideAsync(
+                var (m, e) = await ApplyEffortOverrideAsync(
                     scope, parentRun.Model, requestedEffort, context.UserId, ct);
+                return (m, e, null);
             }
             var config = scope.ServiceProvider.GetRequiredService<ConfigService>();
             var sidekick = await config.GetAsync<string?>(
                 $"r:{parentRun.Id}:fusion.sidekick", null, ct);
-            return await ApplyEffortOverrideAsync(
-                scope,
-                sidekick ?? FusionModelRef.LeaderOrSelf(parentRun.Model),
-                requestedEffort, context.UserId, ct);
+            var inherited = sidekick ?? FusionModelRef.LeaderOrSelf(parentRun.Model);
+
+            // SPEC-20261229-fusion-dynamic-routing RF-004 (fatia F2): sem
+            // override explícito e com composição fusion no pai, o roteador
+            // classifica a subtarefa e escolhe o candidato inicial —
+            // reordenando a cadeia herdada dentro dos limites do risco.
+            var routed = await TryRouteChildCandidateAsync(
+                scope, parentRun, inherited, dispatchPrompt, ct);
+            if (routed.Error is not null)
+            {
+                return (null, routed.Error, null);
+            }
+            var (appliedModel, appliedError) = await ApplyEffortOverrideAsync(
+                scope, routed.Model ?? inherited, requestedEffort, context.UserId, ct);
+            return (appliedModel, appliedError, routed.Decision);
         }
         if (!agentModel.StartsWith(RolePrefix, StringComparison.OrdinalIgnoreCase))
         {
-            return await ApplyEffortOverrideAsync(
+            var (m, e) = await ApplyEffortOverrideAsync(
                 scope, agentModel, requestedEffort, context.UserId, ct);
+            return (m, e, null);
         }
         var resolved = await scope.ServiceProvider
             .GetRequiredService<ModelRoleResolver>()
             .ResolveForTierAsync(
                 agentModel[RolePrefix.Length..], context.UserId,
                 FusionModelRef.LeaderOrSelf(parentRun.Model), parentMaxTier, ct);
-        return resolved is null
-            ? (null, new BuiltinToolResult(
+        if (resolved is null)
+        {
+            return (null, new BuiltinToolResult(
                 $"no_model_in_tier: nenhum modelo do papel "
                 + $"'{agentModel[RolePrefix.Length..]}' cabe no tier "
-                + $"máximo {parentMaxTier} herdado da run pai."))
-            : await ApplyEffortOverrideAsync(
-                scope, resolved, requestedEffort, context.UserId, ct);
+                + $"máximo {parentMaxTier} herdado da run pai."), null);
+        }
+        var (rm, re) = await ApplyEffortOverrideAsync(
+            scope, resolved, requestedEffort, context.UserId, ct);
+        return (rm, re, null);
     }
 
     /// <summary>
