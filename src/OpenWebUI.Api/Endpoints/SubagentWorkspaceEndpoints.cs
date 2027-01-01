@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Infrastructure.Data;
@@ -20,6 +21,34 @@ public static class SubagentWorkspaceEndpoints
     {
         group.MapGet("/{id}/subagents/workspace", GetWorkspaceSnapshotAsync);
         group.MapGet("/{id}/subagents/events", StreamWorkspaceEventsAsync);
+        group.MapPost("/{id}/subagents/synthesis", RegenerateSynthesisAsync);
+    }
+
+    /// <summary>Regeneração manual da síntese final (§5.6): cria nova
+    /// versão do artifact; chamadas duplicadas enquanto pending são
+    /// idempotentes e retornam o estado atual. <c>force</c> vem de query
+    /// string. Resposta 202 —
+    /// <c>status</c> pending/ready/fallback conforme o estado vigente.</summary>
+    private static async Task<IResult> RegenerateSynthesisAsync(
+        string id, bool? force, HttpContext http, AppDbContext db,
+        SubagentSynthesisOrchestrator orchestrator, CancellationToken ct)
+    {
+        var user = await AuthEndpoints.FindUserAsync(http, db, ct);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+        var ownsChat = await db.Chats
+            .AnyAsync(c => c.Id == id && c.UserId == user.Id, ct);
+        if (!ownsChat)
+        {
+            return Results.NotFound();
+        }
+
+        // Idempotente (§5.6): quando já há geração em voo Trigger retorna
+        // false e o endpoint responde com o estado vigente, sem duplicar.
+        orchestrator.Trigger(id, force: force ?? false);
+        return Results.Accepted(value: new { status = "pending" });
     }
 
     /// <summary>Stream estrutural SSE do workspace (RF-011 §5.2): snapshot
