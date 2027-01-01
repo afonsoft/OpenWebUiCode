@@ -150,8 +150,8 @@ public static class FusionRoutingController
                 current: signals.CurrentLeaf);
         }
 
-        var leader = eligible.FirstOrDefault(c => IsLeader(c));
-        var sidekick = eligible.FirstOrDefault(c => IsSidekick(c));
+        var leader = eligible.FirstOrDefault(IsLeader);
+        var sidekick = eligible.FirstOrDefault(IsSidekick);
 
         // Precedência conservadora (RF-004): baixa confiança, unknown,
         // sinais contraditórios ou risco alto nunca iniciam em sidekick —
@@ -334,7 +334,7 @@ public static class FusionRoutingController
         }
         if (escalation.Count > 0 && !currentIsLeader)
         {
-            var target = eligible.FirstOrDefault(c => IsLeader(c));
+            var target = eligible.FirstOrDefault(IsLeader);
             if (target is not null && target.ModelId != current?.ModelId)
             {
                 var critical = escalation.Contains(FusionRoutingReasonCodes.SecuritySensitive)
@@ -370,7 +370,7 @@ public static class FusionRoutingController
                 return KeepOrHold(plan, signals, mode, trigger, boundary, current,
                     FusionRoutingReasonCodes.CacheAffinity);
             }
-            var target = eligible.FirstOrDefault(c => IsSidekick(c));
+            var target = eligible.FirstOrDefault(IsSidekick);
             if (target is not null)
             {
                 var critical = false;
@@ -534,7 +534,7 @@ public static class FusionRoutingController
         int? nextPos = null;
         if (current2 is not null && !IsLeader(current2))
         {
-            var leader = eligible.FirstOrDefault(c => IsLeader(c));
+            var leader = eligible.FirstOrDefault(IsLeader);
             if (leader is not null)
             {
                 next = leader.ModelId;
@@ -640,8 +640,7 @@ public static class FusionRoutingController
         {
             return plan.Candidates.Count > 0 ? plan.Candidates[0] : null;
         }
-        return plan.Candidates.FirstOrDefault(
-            c => string.Equals(c.ModelId, signals.CurrentLeaf, StringComparison.Ordinal));
+        return plan.Candidates.FirstOrDefault(c => string.Equals(c.ModelId, signals.CurrentLeaf, StringComparison.Ordinal));
     }
 
     private static int? PositionOf(ModelRoutingPlan plan, RoutingCandidate? candidate)
