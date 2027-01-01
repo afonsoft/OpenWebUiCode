@@ -196,11 +196,11 @@ public class SkillsAllowedToolsTests
     {
         var dir = Directory.CreateDirectory(
             Path.Join(_dir, ".agents", "skills")).FullName;
-        File.WriteAllText(
+        await File.WriteAllTextAsync(
             Path.Join(Directory.CreateDirectory(
                 Path.Join(dir, "ra")).FullName, "SKILL.md"),
             "---\nname: ra\nautoinvoke: true\nallowed-tools: file_read,file_write\n---\ncorpo");
-        File.WriteAllText(
+        await File.WriteAllTextAsync(
             Path.Join(Directory.CreateDirectory(
                 Path.Join(dir, "rb")).FullName, "SKILL.md"),
             "---\nname: rb\nautoinvoke: true\nallowed-tools: file_read,file_edit\n---\ncorpo");
