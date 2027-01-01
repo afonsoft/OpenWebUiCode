@@ -680,6 +680,68 @@ or typed directly:
   normalization and structured-output negotiation are resolved again for
   that model instead of reusing the failed candidate's profile.
 
+
+### 13.2 Fusion dynamic routing (`fusionRouter`)
+
+Fusion runs accept the restricted `params.fusionRouter` param at chat
+enqueue — canonical vocabulary `off | economy | balanced | quality`
+(any other value is rejected with generic 400 `fusion_router_invalid`).
+In the client, the mode selector appears in the `ModelSelector` panel
+only when the active ref is `fusion:`; the choice persists to
+`webui.fusion.routerMode` and applies **to new runs only** — it never
+rewrites the state of in-flight runs.
+
+- **`off`** (structural default): legacy static behavior — the Fusion
+  ref routes exactly as before, with no dynamic controller.
+- **`economy`**: prefers sidekicks for mechanical work, reserving the
+  leader for planning/review; slower escalation.
+- **`balanced`**: equilibrium point — leader starts, sidekicks take over
+  mechanical phases, escalation driven by risk/struggle/pending-review
+  signals.
+- **`quality`**: leader stays in charge by default; sidekicks only with
+  low-risk evidence and fast reversal.
+
+Router decisions are deterministic (no LLM calls in the routing path by
+default) and **telemetered** as durable `routing_decision` events —
+action, trigger, boundary, mode, confidence, reasonCodes,
+candidate/next and round — with no sensitive payload (never prompts,
+content or provider bodies). The client renders these decisions as
+chips in the conversation timeline.
+
+Structural rules of mid-session switching:
+
+- Leaf mutation happens at a single point (the typed tool-loop seam),
+  with cancellation re-read immediately before — user steer/abort
+  always wins over the switch.
+- A leaf with a pending approval is never switched (telemetered hold).
+- A tool journal incompatible with the candidate leaf blocks the
+  switch — context is never silently discarded.
+- The persistent sidekick resumes **its own** session (the leaf of its
+  own chat), never the parent's fusion ref.
+- Mutating work (from a delegated child or direct work in quality mode)
+  requires structural evidence of leader review — a later read, diff,
+  test or validation, never prose — before finalization; the gate emits
+  at most 1 nudge per child report and, with no compatible leader
+  available, the run fails structurally rather than finishing without
+  review.
+
+Usage metrics follow the per-provider billable contract (RF-008): cached
+tokens are not re-added where they are already a subset of the prompt
+(OpenAI/Gemini); under the current Anthropic contract billable input
+sums the three buckets (`input_tokens` + cache read + cache creation);
+auxiliary calls (compaction, structured-output correction, keepalive)
+appear in additive per-category metadata — unknown coverage degrades
+to `"unknown"`, never fabricated zero cost.
+
+**Eval harness (J3)**: `POST /api/v1/evals/runs` accepts
+`params: {"fusionRouter": "<mode>"}` — the only allowed key — and
+`GET /api/v1/evals/datasets/{id}/fusion-compare` aggregates per mode the
+structural metrics of the dataset's completed runs (billable cost, pass
+rate, mean score, delegations, switches, review nudges, cache tokens).
+The report includes explicit limitations — small sample, non-paired
+comparison and cache cost not necessarily priced — and defines no
+marketing target.
+
 ## 14. Agent personas
 
 `GET`/`POST`/`PUT`/`DELETE /api/v1/agent-personas[/{id}]` (+ `/{id}/message`,

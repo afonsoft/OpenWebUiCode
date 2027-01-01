@@ -694,6 +694,67 @@ ou digitadas diretamente:
   reasoning e negociação de structured output são resolvidos novamente
   para esse modelo em vez de reutilizar o perfil do candidato que falhou.
 
+
+### 13.2 Roteamento dinâmico Fusion (`fusionRouter`)
+
+Runs Fusion aceitam o param restrito `params.fusionRouter` no enqueue do
+chat — vocabulário canônico `off | economy | balanced | quality` (qualquer
+outro valor é rejeitado com 400 genérico `fusion_router_invalid`). No
+cliente, o seletor de modo aparece no painel do `ModelSelector` somente
+quando a ref ativa é `fusion:`; a escolha persiste em
+`webui.fusion.routerMode` e vale **apenas para runs novas** — nunca
+reescreve o estado de runs em andamento.
+
+- **`off`** (padrão estrutural): comportamento estático legado — a ref
+  Fusion roteia exatamente como antes, sem controlador dinâmico.
+- **`economy`**: prefere sidekicks para trabalho mecânico e deixa o
+  leader para planejamento/revisão; escalada mais lenta.
+- **`balanced`**: ponto de equilíbrio — leader inicia, sidekicks assumem
+  fases mecânicas, escalada por sinais de risco/luta/revisão pendente.
+- **`quality`**: leader permanece à frente por padrão; sidekicks só com
+  evidência de baixo risco e reversão rápida.
+
+Decisões do roteador são determinísticas (nenhuma chamada de LLM no
+caminho de roteamento por padrão) e **telemetradas** como eventos
+duráveis `routing_decision` — action, trigger, boundary, modo,
+confidence, reasonCodes, candidato/próximo e round — sem payload
+sensível (nunca prompts, conteúdo ou corpos de provider). O cliente
+renderiza essas decisões como chips na timeline da conversa.
+
+Regras estruturais do switching mid-session:
+
+- A mutação do leaf acontece num único ponto (seam tipada do tool loop),
+  com cancellation relida imediatamente antes — steer/abort do usuário
+  sempre vencem a troca.
+- Um leaf com aprovação pendente nunca é trocado (hold telemetrado).
+- Journal de tools incompatível com o leaf candidato bloqueia a troca —
+  o contexto nunca é descartado silenciosamente.
+- O persistent sidekick retoma a **própria** sessão (leaf do próprio
+  chat), nunca a ref fusion do pai.
+- Trabalho mutante (de filho delegado ou direto em modo quality) exige
+  evidência estrutural de revisão do leader — leitura, diff, teste ou
+  validação posterior, nunca prosa — antes da finalização; o gate emite
+  no máximo 1 nudge por relatório filho e, sem leader compatível
+  disponível, a run falha estruturalmente em vez de finalizar sem
+  revisão.
+
+Métricas de uso seguem o contrato billable por provider (RF-008): cached
+tokens não são re-somados onde já são subconjunto do prompt (OpenAI/
+Gemini); no contrato Anthropic o input billable soma as três buckets
+(`input_tokens` + cache read + cache creation); chamadas auxiliares
+(compaction, correção estruturada, keepalive) aparecem em metadata
+aditiva por categoria — cobertura desconhecida degrada para
+`"unknown"`, nunca custo zero fabricado.
+
+**Eval harness (J3)**: `POST /api/v1/evals/runs` aceita
+`params: {"fusionRouter": "<modo>"}` — única chave permitida — e
+`GET /api/v1/evals/datasets/{id}/fusion-compare` agrega por modo as
+métricas estruturais das runs concluídas do dataset (custo billable,
+pass rate, score médio, delegações, switches, review nudges, tokens de
+cache). O relatório inclui limitações explícitas — amostra pequena,
+comparação não-pareada e custo de cache não necessariamente precificado
+— e não define meta de marketing.
+
 ## 14. Personas de agente
 
 `GET`/`POST`/`PUT`/`DELETE /api/v1/agent-personas[/{id}]` (+ `/{id}/message`,

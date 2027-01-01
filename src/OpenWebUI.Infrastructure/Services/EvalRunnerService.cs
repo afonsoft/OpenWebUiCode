@@ -199,9 +199,30 @@ public class EvalRunnerService(IServiceScopeFactory scopeFactory,
         chat.LeafMessageId = message.Id;
 
         var toolset = ParseList(evalRun.ToolsetJson);
-        var requestParams = evalRun.AgentName is null
-            ? null
-            : new Dictionary<string, object> { ["agent"] = evalRun.AgentName };
+        Dictionary<string, object>? requestParams = null;
+        if (evalRun.AgentName is not null || evalRun.ParamsJson is not null)
+        {
+            requestParams = [];
+            if (evalRun.AgentName is not null)
+            {
+                requestParams["agent"] = evalRun.AgentName;
+            }
+            // Params restritos validados no endpoint (J3) — repasse verbatim
+            // às runs filhas; a validação canônica do backend continua sendo
+            // a autoridade em ChatRunEndpoints.
+            if (evalRun.ParamsJson is { } paramsJson)
+            {
+                var extra = JsonSerializer.Deserialize<Dictionary<string, string>>(
+                    paramsJson, JsonOptions);
+                if (extra is not null)
+                {
+                    foreach (var (key, value) in extra)
+                    {
+                        requestParams[key] = value;
+                    }
+                }
+            }
+        }
         var run = new ChatRun
         {
             ChatId = chat.Id,

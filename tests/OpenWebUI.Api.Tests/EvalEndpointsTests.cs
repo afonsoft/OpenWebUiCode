@@ -620,4 +620,139 @@ public class EvalEndpointsTests
         Assert.That(body, Does.Contain("\"imported\":1"));
         Assert.That(body, Does.Contain("json inv"));
     }
+
+    [Test]
+    public async Task CreateRun_FusionRouterValido_Aceito()
+    {
+        var dsId = await SeedDatasetAsync();
+        UseToken(_user.Token);
+        var res = await _client.PostAsJsonAsync("/api/v1/evals/runs",
+            new
+            {
+                datasetId = dsId,
+                modelId = "fake:model",
+                @params = new Dictionary<string, string> { ["fusionRouter"] = "balanced" },
+            });
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await res.Content.ReadAsStringAsync());
+
+        using var doc = System.Text.Json.JsonDocument
+            .Parse(await res.Content.ReadAsStringAsync());
+        var runId = doc.RootElement.GetProperty("id").GetString()!;
+        await using var db = CreateDb();
+        var run = await db.EvalRuns.FindAsync(runId);
+        Assert.That(run!.ParamsJson, Does.Contain("balanced"));
+    }
+
+    [Test]
+    public async Task CreateRun_FusionRouterInvalido_RejeitadoComErroGenerico()
+    {
+        var dsId = await SeedDatasetAsync();
+        UseToken(_user.Token);
+        var res = await _client.PostAsJsonAsync("/api/v1/evals/runs",
+            new
+            {
+                datasetId = dsId,
+                modelId = "fake:model",
+                @params = new Dictionary<string, string> { ["fusionRouter"] = "turbo" },
+            });
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var body = await res.Content.ReadAsStringAsync();
+            Assert.That(body, Does.Contain("eval_params_invalid"));
+            Assert.That(body, Does.Not.Contain("turbo"),
+                "o valor enviado nunca volta no erro");
+        }
+    }
+
+    [Test]
+    public async Task CreateRun_ChaveDesconhecida_Rejeitada()
+    {
+        var dsId = await SeedDatasetAsync();
+        UseToken(_user.Token);
+        var res = await _client.PostAsJsonAsync("/api/v1/evals/runs",
+            new
+            {
+                datasetId = dsId,
+                modelId = "fake:model",
+                @params = new Dictionary<string, string> { ["arbitrary"] = "x" },
+            });
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+            "params restritos: só fusionRouter é aceito (J3)");
+    }
+
+    [Test]
+    public async Task FusionCompare_DatasetDeOutroUsuario_404()
+    {
+        var dsId = await SeedDatasetAsync();
+        UseToken(_admin.Token);
+        var res = await _client.GetAsync(
+            $"/api/v1/evals/datasets/{dsId}/fusion-compare");
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.NotFound),
+            "dataset de outro usuário é indistinguível de inexistente");
+    }
+
+    [Test]
+    public async Task FusionCompare_AgrupaPorModoComLimitacoes()
+    {
+        var dsId = await SeedDatasetAsync();
+        // Semeia runs concluídas em dois modos com resultados e métricas.
+        await using (var db = CreateDb())
+        {
+            var caseId = (await db.EvalCases
+                .FirstAsync(c => c.DatasetId == dsId)).Id;
+            var chat = new Chat
+            {
+                UserId = _user.User.Id, Title = "eval-seed",
+                CreatedAt = 1, UpdatedAt = 1,
+            };
+            db.Chats.Add(chat);
+            foreach (var (mode, pass) in new[] { ("economy", true), ("quality", false) })
+            {
+                var evalRun = new EvalRun
+                {
+                    DatasetId = dsId, UserId = _user.User.Id,
+                    ModelId = "fusion:auto/l>auto/s", Status = "done",
+                    ParamsJson = $"{{\"fusionRouter\":\"{mode}\"}}",
+                    TotalJobs = 1, DoneJobs = 1,
+                };
+                db.EvalRuns.Add(evalRun);
+                var chatRun = new ChatRun
+                {
+                    Id = $"run-{mode}", ChatId = chat.Id, UserId = _user.User.Id,
+                    Model = "fusion:auto/l>auto/s", Status = ChatRunStatus.Completed,
+                    MetaJson = """{"billableInputTokens":100,"billableOutputTokens":50}""",
+                    CreatedAt = 1,
+                };
+                db.ChatRuns.Add(chatRun);
+                db.EvalResults.Add(new EvalResult
+                {
+                    EvalRunId = evalRun.Id, CaseId = caseId, Rep = 0,
+                    ChatRunId = chatRun.Id, Pass = pass, CreatedAt = 1,
+                });
+                db.ChatRunEvents.Add(new ChatRunEvent
+                {
+                    RunId = chatRun.Id, Seq = 1, Type = "routing_decision",
+                    PayloadJson = """{"action":"SwitchToLeader"}""",
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        UseToken(_user.Token);
+        var res = await _client.GetAsync(
+            $"/api/v1/evals/datasets/{dsId}/fusion-compare");
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await res.Content.ReadAsStringAsync());
+        var body = await res.Content.ReadAsStringAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(body, Does.Contain("economy"));
+            Assert.That(body, Does.Contain("quality"));
+            Assert.That(body, Does.Contain("limitations"));
+            Assert.That(body, Does.Contain("\"switches\":1"));
+        }
+    }
+
 }

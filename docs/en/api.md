@@ -12,6 +12,7 @@ Base: `/api/v1` — Minimal APIs in `src/OpenWebUI.Api/Endpoints/`. Auth: `Autho
 | `ChatEndpoints` | chat/message CRUD, completions (SSE), share, pin, folders, files |
 | `ChatRunEndpoints` | detached runs: steer/queue, stream replay (`lastSeq`), diff, pause/resume |
 | `ChatJobEndpoints` | background run jobs (`shell_exec` etc.) |
+| `SubagentWorkspaceEndpoints` | parallel subagent workspace: owner-scoped snapshot, structural stream (SSE with `lastSeq` replay), terminal run retry and final synthesis |
 | `CheckpointEndpoints` | workspace checkpoints/revert |
 | `WorkspaceEndpoints` | folders, prompts, memories, notes, custom models |
 | `WorkspaceFileEndpoints` | workspace files |
