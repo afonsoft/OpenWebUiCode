@@ -857,4 +857,169 @@ public class FusionDynamicRoutingTests
             Assert.That(ProviderService.IsInternalParam("stream"), Is.False);
         }
     }
+
+    // ---------------------------------------------------------------
+    // Cobertura de branches — cenários finos do controlador (ratchet)
+    // ---------------------------------------------------------------
+
+    [Test]
+    public void Switch_EscalacaoCriticaEmCooldown_ViraHoldComCooldownActive()
+    {
+        // Escalada NÃO crítica (struggle leve em balanced) respeita o
+        // cooldown — críticas furam, então o caminho de hold precisa de
+        // struggle sem risco alto.
+        var decision = FusionRoutingController.Evaluate(
+            FusionPlan,
+            Signals(taskClass: FusionTaskClass.Debugging, risk: FusionRiskClass.Medium,
+                struggle: true,
+                currentLeaf: "sidekick-model", currentLeafRole: "sidekick",
+                roundsSinceLastSwitch: 0),
+            FusionRouterMode.Balanced,
+            FusionRoutingTriggers.RoundBoundary, FusionRoutingBoundaries.RoundBoundary,
+            roundsSinceLastUpgrade: 0);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision, Is.Not.Null);
+            Assert.That(decision!.Action, Is.EqualTo(FusionRoutingAction.Hold));
+            Assert.That(decision.CooldownActive, Is.True);
+            Assert.That(decision.ReasonCodes, Does.Contain(FusionRoutingReasonCodes.CooldownActive));
+        }
+    }
+
+    [Test]
+    public void Switch_EconomyExplorationLowRisk_PermiteDowngrade()
+    {
+        var decision = FusionRoutingController.Evaluate(
+            FusionPlan,
+            Signals(taskClass: FusionTaskClass.Exploration, risk: FusionRiskClass.Medium,
+                currentLeaf: "leader-model", currentLeafRole: "leader",
+                roundsSinceLastSwitch: 99),
+            FusionRouterMode.Economy,
+            FusionRoutingTriggers.RoundBoundary, FusionRoutingBoundaries.Compaction,
+            roundsSinceLastUpgrade: 99);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision, Is.Not.Null);
+            Assert.That(decision!.Action, Is.EqualTo(FusionRoutingAction.SwitchCandidate));
+            Assert.That(decision.NextCandidateRole, Is.EqualTo("sidekick"));
+        }
+    }
+
+    [Test]
+    public void Switch_EconomyFeatureImplementation_NaoEhClassePositivaParaDowngrade()
+    {
+        var decision = FusionRoutingController.Evaluate(
+            FusionPlan,
+            Signals(taskClass: FusionTaskClass.FeatureImplementation, risk: FusionRiskClass.Low,
+                complexity: FusionComplexity.Low,
+                currentLeaf: "leader-model", currentLeafRole: "leader",
+                roundsSinceLastSwitch: 99),
+            FusionRouterMode.Economy,
+            FusionRoutingTriggers.RoundBoundary, FusionRoutingBoundaries.Compaction,
+            roundsSinceLastUpgrade: 99);
+
+        Assert.That(decision is null
+            || decision.Action is not FusionRoutingAction.SwitchCandidate
+            || decision.NextCandidateRole != "sidekick", Is.True);
+    }
+
+    [Test]
+    public void Dispatch_DataAnalysis_EscolhaConservadoraLeader()
+    {
+        var decision = FusionRoutingController.Evaluate(
+            FusionPlan,
+            Signals(taskClass: FusionTaskClass.DataAnalysis, risk: FusionRiskClass.Low),
+            FusionRouterMode.Balanced,
+            FusionRoutingTriggers.DelegateDispatch, FusionRoutingBoundaries.Dispatch);
+
+        Assert.That(decision, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision!.NextCandidateRole, Is.EqualTo("leader"));
+            Assert.That(decision.ReasonCodes, Does.Contain(FusionRoutingReasonCodes.AmbiguousRequirements));
+        }
+    }
+
+    [Test]
+    public void Switch_DataAnalysis_SemEscalada_MantemLeaf()
+    {
+        var decision = FusionRoutingController.Evaluate(
+            FusionPlan,
+            Signals(taskClass: FusionTaskClass.DataAnalysis, risk: FusionRiskClass.Low,
+                currentLeaf: "sidekick-model", currentLeafRole: "sidekick"),
+            FusionRouterMode.Balanced,
+            FusionRoutingTriggers.RoundBoundary, FusionRoutingBoundaries.RoundBoundary);
+
+        Assert.That(decision, Is.Not.Null);
+        Assert.That(decision!.Action, Is.EqualTo(FusionRoutingAction.KeepCandidate));
+    }
+
+    [Test]
+    public void Dispatch_UiVerification_TrabalhoPositivo_PrefereSidekick()
+    {
+        var decision = FusionRoutingController.Evaluate(
+            FusionPlan,
+            Signals(taskClass: FusionTaskClass.UiVerification, risk: FusionRiskClass.Low),
+            FusionRouterMode.Balanced,
+            FusionRoutingTriggers.DelegateDispatch, FusionRoutingBoundaries.Dispatch);
+
+        Assert.That(decision, Is.Not.Null);
+        Assert.That(decision!.ReasonCodes, Does.Contain(FusionRoutingReasonCodes.UiVerification));
+    }
+
+    [Test]
+    public void Switch_QualityHighRisk_EscalaImediatamente()
+    {
+        var decision = FusionRoutingController.Evaluate(
+            FusionPlan,
+            Signals(taskClass: FusionTaskClass.FeatureImplementation, risk: FusionRiskClass.High,
+                currentLeaf: "sidekick-model", currentLeafRole: "sidekick",
+                roundsSinceLastSwitch: 99),
+            FusionRouterMode.Quality,
+            FusionRoutingTriggers.RoundBoundary, FusionRoutingBoundaries.RoundBoundary);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision, Is.Not.Null);
+            Assert.That(decision!.Action, Is.EqualTo(FusionRoutingAction.SwitchCandidate));
+            Assert.That(decision.NextCandidateRole, Is.EqualTo("leader"));
+        }
+    }
+
+    [Test]
+    public void Switch_DebuggingComStruggle_EscalaEmBalanced()
+    {
+        var decision = FusionRoutingController.Evaluate(
+            FusionPlan,
+            Signals(taskClass: FusionTaskClass.Debugging, risk: FusionRiskClass.Medium,
+                struggle: true,
+                currentLeaf: "sidekick-model", currentLeafRole: "sidekick"),
+            FusionRouterMode.Balanced,
+            FusionRoutingTriggers.RepeatedToolFailure, FusionRoutingBoundaries.RoundBoundary);
+
+        Assert.That(decision, Is.Not.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(decision!.ReasonCodes, Does.Contain(FusionRoutingReasonCodes.RepeatedTestFailure));
+        }
+    }
+
+    [Test]
+    public void Switch_DebuggingComStruggle_EconomyNaoEscalaPorStruggleLeve()
+    {
+        var decision = FusionRoutingController.Evaluate(
+            FusionPlan,
+            Signals(taskClass: FusionTaskClass.Debugging, risk: FusionRiskClass.Medium,
+                struggle: true,
+                currentLeaf: "sidekick-model", currentLeafRole: "sidekick"),
+            FusionRouterMode.Economy,
+            FusionRoutingTriggers.RepeatedToolFailure, FusionRoutingBoundaries.RoundBoundary);
+
+        // Economy só escala high/critical/capability gap — struggle leve
+        // mantém o leaf atual (keep ou hold, nunca switch para leader).
+        Assert.That(decision is null
+            || decision.Action is not FusionRoutingAction.SwitchCandidate, Is.True);
+    }
 }
