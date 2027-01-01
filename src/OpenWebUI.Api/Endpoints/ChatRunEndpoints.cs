@@ -34,6 +34,7 @@ public static class ChatRunEndpoints
         group.MapGet("/{id}/runs/{runId}/stream", StreamRunAsync);
         group.MapGet("/{id}/runs/{runId}/events", GetRunEventsAsync);
         group.MapPost("/{id}/runs/{runId}/stop", StopRunAsync);
+        group.MapPost("/{id}/runs/{runId}/retry", RetryRunAsync);
         group.MapPost("/{id}/runs/{runId}/pause", PauseRunAsync);
         group.MapPost("/{id}/runs/{runId}/resume", ResumeRunAsync);
         group.MapPost("/{id}/runs/{runId}/approvals/{callId}", DecideApprovalAsync);
@@ -1629,6 +1630,170 @@ public static class ChatRunEndpoints
 
     /// <summary>Bundle DI do enqueue de run — compartilhado com o JSON-RPC
     /// <c>runs.start</c> (S107).</summary>
+    /// <summary>
+    /// Retry de run terminal (SPEC-20261228-subagent-parallel-workspace
+    /// §5.5): permitido apenas em failed/stopped/interrupted — cria nova
+    /// run na mesma chat com o mesmo ParentRunId da original, preservando
+    /// model/tools/schema/params do request original e reconstruindo as
+    /// mensagens do histórico atual da child chat (caminho leaf→raiz
+    /// filtrado por boundaries). <c>retryOfRunId</c> fica derivável na
+    /// metadata estrutural da nova run.
+    /// </summary>
+    private static async Task<IResult> RetryRunAsync(
+        string id, string runId, HttpContext http,
+        [AsParameters] EnqueueRunDeps deps, CancellationToken ct)
+    {
+        var user = await AuthEndpoints.FindUserAsync(http, deps.Db, ct);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var chat = await deps.Db.Chats.Include(c => c.Messages)
+            .FirstOrDefaultAsync(c => c.Id == id && c.UserId == user.Id, ct);
+        if (chat is null)
+        {
+            return Results.NotFound(new { detail = ChatNotFoundMessage });
+        }
+
+        var original = await deps.Db.ChatRuns
+            .FirstOrDefaultAsync(r => r.Id == runId && r.ChatId == id, ct);
+        if (original is null)
+        {
+            return Results.NotFound(new { detail = "Run não encontrada." });
+        }
+        if (original.Status is not (ChatRunStatus.Failed
+            or ChatRunStatus.Stopped or ChatRunStatus.Interrupted))
+        {
+            // Run não terminal: retry de run viva duplicaria trabalho —
+            // 409 com o estado atual para o cliente decidir (§5.5).
+            return Results.Conflict(new
+            {
+                detail = "Retry só é permitido em run terminal (failed/stopped/interrupted).",
+                error_code = "run_not_terminal",
+                status = original.Status,
+            });
+        }
+
+        // Retry concorrente inválido: já existe run ativa nesta chat —
+        // duas execuções paralelas na mesma child corromperiam o histórico.
+        var hasActive = await deps.Db.ChatRuns.AnyAsync(
+            r => r.ChatId == id && r.Id != original.Id
+                && (r.Status == ChatRunStatus.Queued
+                    || r.Status == ChatRunStatus.Running
+                    || r.Status == ChatRunStatus.Paused), ct);
+        if (hasActive)
+        {
+            return Results.Conflict(new
+            {
+                detail = "Já existe uma run ativa nesta chat.",
+                error_code = "run_active_conflict",
+            });
+        }
+
+        // Gate de budget — mesma defesa do enqueue normal (RF-002/004).
+        var gate = await deps.Budgets.CheckStartAsync(user.Id, original.Model, ct);
+        if (!gate.Allowed)
+        {
+            return Results.Json(
+                new { detail = gate.Detail, error_code = gate.Code },
+                statusCode: 429);
+        }
+
+        // Mensagens reconstruídas do histórico ATUAL da child (§5.5) —
+        // params/tools/schema vêm do request original, que é a fonte dos
+        // constraints por-run (sem ampliar permissões).
+        var completionRequest = await RebuildRetryCompletionRequestAsync(deps, chat, original, ct);
+
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var run = new ChatRun
+        {
+            ChatId = chat.Id,
+            UserId = user.Id,
+            Model = original.Model,
+            RequestJson = completionRequest,
+            ParentRunId = original.ParentRunId,
+            CreatedAt = now,
+        };
+        // Metadata estrutural: copia o contrato de output (schema) e as
+        // constraints de isolamento da original — nunca usage obsoleto —
+        // e registra a linhagem retryOfRunId.
+        run.MetaJson = BuildRetryMetaJson(original);
+        deps.Db.ChatRuns.Add(run);
+        await deps.Db.SaveChangesAsync(ct);
+
+        if (!deps.Dispatcher.Enqueue(run.Id))
+        {
+            return Results.Json(
+                new { detail = "Fila de runs cheia — tente novamente em instantes." },
+                statusCode: 429);
+        }
+        return Results.Accepted(value: ToResponse(run));
+    }
+
+    /// <summary>Reconstrói o completion request do retry: mensagens do
+    /// histórico atual (leaf→raiz filtrado por boundaries), demais campos
+    /// preservados do RequestJson original — tolerante a payload
+    /// corrompido (cai no mínimo model+histórico).</summary>
+    private static async Task<string> RebuildRetryCompletionRequestAsync(
+        EnqueueRunDeps deps, Chat chat, ChatRun original, CancellationToken ct)
+    {
+        var path = BranchService.WalkPath(chat);
+        var visible = await deps.Boundaries.FilterAsync(chat.Id, path, ct);
+        var history = visible
+            .Select(m => new ChatCompletionMessage(
+                m.Role, m.Content, m.ToolCallId, m.ToolCallsJson,
+                FileIds: ParseFileIds(m.FilesJson)))
+            .ToList();
+
+        ChatCompletionRequest? previous = null;
+        try
+        {
+            previous = JsonSerializer.Deserialize<ChatCompletionRequest>(
+                original.RequestJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            // RequestJson corrompido — cai no mínimo abaixo.
+        }
+        var rebuilt = previous is null
+            ? new ChatCompletionRequest(original.Model, history, Stream: true)
+            : previous with { Messages = history };
+        return JsonSerializer.Serialize(rebuilt, JsonOptions);
+    }
+
+    /// <summary>Metadata estrutural da run de retry: contrato de output e
+    /// isolamento copiados da original (sem usage), mais retryOfRunId.</summary>
+    private static string BuildRetryMetaJson(ChatRun original)
+    {
+        var meta = new Dictionary<string, object?>
+        {
+            ["retryOfRunId"] = original.Id,
+        };
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(original.MetaJson))
+            {
+                using var doc = JsonDocument.Parse(original.MetaJson);
+                // Chaves reais do MetaJson: contrato de output
+                // (StructuredOutput) + matriz de isolamento do subagente.
+                foreach (var key in new[] { "structuredOutputContract", "subagentIsolation" })
+                {
+                    if (doc.RootElement.TryGetProperty(key, out var value))
+                    {
+                        meta[key] = JsonSerializer.Deserialize<object>(
+                            value.GetRawText(), JsonOptions);
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // MetaJson corrompido não bloqueia o retry — a linhagem basta.
+        }
+        return JsonSerializer.Serialize(meta, JsonOptions);
+    }
+
     internal sealed record EnqueueRunDeps(
         AppDbContext Db, ChatRunDispatcher Dispatcher,
         ContextBoundaryService Boundaries, BranchService Branches,
