@@ -238,7 +238,7 @@ public class FusionReviewGateCoreTests
         var decision = await ChatRunExecutor.EvaluateFusionRoutingSeamCoreAsync(
             _config, _db, _events, run,
             new Completions.ChatPipeline.RoutingSeamContext(
-                3, "auto/s1", "round", false),
+                3, "auto/s1", "round"),
             CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
@@ -260,7 +260,7 @@ public class FusionReviewGateCoreTests
         var decision = await ChatRunExecutor.EvaluateFusionRoutingSeamCoreAsync(
             _config, _db, _events, run,
             new Completions.ChatPipeline.RoutingSeamContext(
-                3, "auto/s1", "round", false),
+                3, "auto/s1", "round"),
             CancellationToken.None);
 
         Assert.That(decision, Is.Null,
@@ -305,5 +305,102 @@ public class FusionReviewGateCoreTests
         var streak = await ChatRunExecutor.ComputeDirectMechanicalStreakAsync(
             _db, run, CancellationToken.None);
         Assert.That(streak, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Nudge_RelatorioPendente_EntregueUmaVezPorFilho()
+    {
+        var run = NewRun(ChainRef);
+        await SeedRoutingStateAsync(run, "auto/l1", "leader");
+        await SeedEventAsync(run, 1, "fusion_child_work",
+            """{"childRunId":"child-1","mutating":true}""");
+
+        var nudge = await ChatRunExecutor.FusionReviewGuardNudgeCoreAsync(
+            _config, _db, _events, run, "/tmp", CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(nudge, Is.Not.Null);
+            Assert.That(nudge, Does.Contain("child-1"));
+            Assert.That(nudge, Does.Contain("[fusion_router]"));
+        }
+
+        // flags estruturais persistidos
+        Assert.That(await _config.GetAsync<bool>(
+            $"r:{run.Id}:fusion.reviewpending", false, CancellationToken.None), Is.True);
+        var nudged = await _config.GetAsync<string[]?>(
+            $"r:{run.Id}:fusion.reviewnudges", null, CancellationToken.None);
+        Assert.That(nudged, Does.Contain("child-1"));
+
+        // evento durável appendado
+        var evt = await _db.ChatRunEvents
+            .Where(e => e.RunId == run.Id && e.Type == "fusion_review_gate")
+            .ToListAsync();
+        Assert.That(evt, Has.Count.EqualTo(1));
+
+        // segunda vez para o MESMO filho: cap — sem nudge
+        var second = await ChatRunExecutor.FusionReviewGuardNudgeCoreAsync(
+            _config, _db, _events, run, "/tmp", CancellationToken.None);
+        Assert.That(second, Is.Null);
+    }
+
+    [Test]
+    public async Task Nudge_SemPendencia_Null()
+    {
+        var run = NewRun(ChainRef);
+        await SeedRoutingStateAsync(run, "auto/l1", "leader");
+        var nudge = await ChatRunExecutor.FusionReviewGuardNudgeCoreAsync(
+            _config, _db, _events, run, "/tmp", CancellationToken.None);
+        Assert.That(nudge, Is.Null);
+    }
+
+    [Test]
+    public async Task Nudge_RunNaoFusion_Null()
+    {
+        var run = NewRun("plain-model");
+        var nudge = await ChatRunExecutor.FusionReviewGuardNudgeCoreAsync(
+            _config, _db, _events, run, "/tmp", CancellationToken.None);
+        Assert.That(nudge, Is.Null);
+    }
+
+    [Test]
+    public async Task Nudge_MutacaoDiretaEmQuality_ComLeafLeader_AcionaTokenDirect()
+    {
+        var run = NewRun(ChainRef, fusionRouter: "quality");
+        await SeedRoutingStateAsync(run, "auto/l1", "leader");
+        await SeedEventAsync(run, 1, "tool_call",
+            """{"name":"file_write","args":"{\"path\":\"a.cs\"}"}""");
+
+        var nudge = await ChatRunExecutor.FusionReviewGuardNudgeCoreAsync(
+            _config, _db, _events, run, "/tmp", CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(nudge, Is.Not.Null);
+            Assert.That(nudge, Does.Contain("direct mutating work"));
+        }
+        var nudged = await _config.GetAsync<string[]?>(
+            $"r:{run.Id}:fusion.reviewnudges", null, CancellationToken.None);
+        Assert.That(nudged, Does.Contain("direct"));
+    }
+
+    [Test]
+    public async Task Nudge_DoisFilhos_MensagemListaAmbos()
+    {
+        var run = NewRun(ChainRef);
+        await SeedRoutingStateAsync(run, "auto/l1", "leader");
+        await SeedEventAsync(run, 1, "fusion_child_work",
+            """{"childRunId":"child-a","mutating":true}""");
+        await SeedEventAsync(run, 2, "fusion_child_work",
+            """{"childRunId":"child-b","mutating":true}""");
+
+        var nudge = await ChatRunExecutor.FusionReviewGuardNudgeCoreAsync(
+            _config, _db, _events, run, "/tmp", CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(nudge, Does.Contain("child-a"));
+            Assert.That(nudge, Does.Contain("child-b"));
+        }
     }
 }

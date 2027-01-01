@@ -12,7 +12,7 @@ namespace OpenWebUI.Infrastructure.Services;
 /// </summary>
 public sealed class AuxiliaryUsageCollector
 {
-    private readonly ConcurrentQueue<AuxiliaryUsageEntry> entries = new();
+    private readonly ConcurrentQueue<AuxiliaryUsageEntry> _entries = new();
 
     /// <summary>Uma chamada auxiliar medida (ou explicitamente não medida).</summary>
     public sealed record AuxiliaryUsageEntry(
@@ -21,8 +21,8 @@ public sealed class AuxiliaryUsageCollector
     /// <summary>Registra uma chamada auxiliar — <paramref name="usage"/>
     /// null significa provider sem reporte (cobertura desconhecida).</summary>
     public void Record(string category, string? modelId, ProviderUsage? usage) =>
-        entries.Enqueue(new AuxiliaryUsageEntry(category, modelId, usage));
+        _entries.Enqueue(new AuxiliaryUsageEntry(category, modelId, usage));
 
     /// <summary>Snapshot das entradas coletadas até agora.</summary>
-    public IReadOnlyList<AuxiliaryUsageEntry> Snapshot() => [.. entries];
+    public IReadOnlyList<AuxiliaryUsageEntry> Snapshot() => [.. _entries];
 }

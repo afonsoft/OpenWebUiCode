@@ -11,7 +11,7 @@ namespace OpenWebUI.Infrastructure.Services;
 public static class FusionReviewGate
 {
     /// <summary>Relatório filho mutante ainda sem evidência de revisão.</summary>
-    public sealed record PendingReview(string ChildRunId, long WorkSeq);
+    public sealed record PendingReview(string ChildRunId);
 
     /// <summary>
     /// Computa os relatórios mutantes pendentes de revisão. Evidência de
@@ -39,7 +39,7 @@ public static class FusionReviewGate
             }
             if (!calls.Any(c => c > seq))
             {
-                pending.Add(new PendingReview(childRunId, seq));
+                pending.Add(new PendingReview(childRunId));
             }
         }
         return pending;

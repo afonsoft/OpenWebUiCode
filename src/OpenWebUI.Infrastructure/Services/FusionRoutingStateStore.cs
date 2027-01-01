@@ -64,7 +64,7 @@ public static class FusionRoutingStateStore
 
     /// <summary>Parse tolerante — versão desconhecida/malformado falha
     /// sem throw.</summary>
-    public static bool TryDeserialize(string json, out FusionRoutingState? state)
+    public static bool TryDeserialize(string json, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out FusionRoutingState? state)
     {
         state = null;
         try

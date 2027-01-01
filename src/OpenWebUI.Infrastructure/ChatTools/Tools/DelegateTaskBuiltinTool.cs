@@ -2046,7 +2046,7 @@ public sealed class DelegateTaskBuiltinTool(
                 result["child_work_tool_calls"] = work.ToolCalls;
                 if (w.Events is not null)
                 {
-                    await w.Events.AppendAsync(context.RunId, "fusion_child_work",
+                    await w.Events.AppendAsync(context.RunId!, "fusion_child_work",
                         new
                         {
                             childRunId = initialRun.Id,
@@ -2067,7 +2067,7 @@ public sealed class DelegateTaskBuiltinTool(
                         + $" — seções ausentes: {string.Join(", ", missing)}";
                     if (w.Events is not null)
                     {
-                        await w.Events.AppendAsync(context.RunId, "note",
+                        await w.Events.AppendAsync(context.RunId!, "note",
                             new
                             {
                                 note = "report_contract_status=incomplete",

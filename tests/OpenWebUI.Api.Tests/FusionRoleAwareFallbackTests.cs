@@ -1,4 +1,4 @@
-using NUnit.Framework;
+using System.Collections.Immutable;
 using OpenWebUI.Api.Runs;
 
 namespace OpenWebUI.Api.Tests;
@@ -14,7 +14,6 @@ public class FusionRoleAwareFallbackTests
 {
     private static readonly string[] Leaders = ["l1", "l2"];
     private static readonly string[] Sidekicks = ["s1", "s2"];
-    private static readonly Dictionary<string, int> SemFalhas = new();
 
     // Chain efetiva: l1(0), l2(1), s1(2), s2(3).
 
@@ -24,8 +23,8 @@ public class FusionRoleAwareFallbackTests
         // l1 falha: próximo é l2 (mesmo role, ordem declarada) — igual à
         // ordem linear da ref leaders→sidekicks.
         var seq = ChatRunExecutor.ComputeRoleAwareFallbackSequence(
-            Leaders, Sidekicks, "l1", SemFalhas, leadersOnly: false);
-        Assert.That(seq, Is.EqualTo(new[] { 1, 2, 3 }));
+            Leaders, Sidekicks, "l1", ImmutableDictionary<string, int>.Empty, leadersOnly: false);
+        Assert.That(seq, Is.EqualTo((int[])[1, 2, 3]));
     }
 
     [Test]
@@ -35,7 +34,7 @@ public class FusionRoleAwareFallbackTests
         var seq = ChatRunExecutor.ComputeRoleAwareFallbackSequence(
             Leaders, Sidekicks, "l2", falhas, leadersOnly: false);
         // l1 esgotado fica de fora; restam os sidekicks na ordem declarada.
-        Assert.That(seq, Is.EqualTo(new[] { 2, 3 }));
+        Assert.That(seq, Is.EqualTo((int[])[2, 3]));
     }
 
     // Exemplo obrigatório da SPEC: run low/medium rebaixada para s1 — se s1
@@ -45,8 +44,8 @@ public class FusionRoleAwareFallbackTests
     public void RebaixadoParaSidekick_FalhaDoSidekick_S2AntesDeLeaders()
     {
         var seq = ChatRunExecutor.ComputeRoleAwareFallbackSequence(
-            Leaders, Sidekicks, "s1", SemFalhas, leadersOnly: false);
-        Assert.That(seq, Is.EqualTo(new[] { 3, 0, 1 }),
+            Leaders, Sidekicks, "s1", ImmutableDictionary<string, int>.Empty, leadersOnly: false);
+        Assert.That(seq, Is.EqualTo((int[])[3, 0, 1]),
             "mesmo role primeiro (s2), depois leaders não esgotados");
     }
 
@@ -56,7 +55,7 @@ public class FusionRoleAwareFallbackTests
         var falhas = new Dictionary<string, int> { ["s2"] = 2, ["l1"] = 1 };
         var seq = ChatRunExecutor.ComputeRoleAwareFallbackSequence(
             Leaders, Sidekicks, "s1", falhas, leadersOnly: false);
-        Assert.That(seq, Is.EqualTo(new[] { 1 }),
+        Assert.That(seq, Is.EqualTo((int[])[1]),
             "s2 e l1 esgotados — só l2 resta");
     }
 
@@ -64,8 +63,8 @@ public class FusionRoleAwareFallbackTests
     public void TrabalhoCritico_NuncaCaiParaSidekick()
     {
         var seq = ChatRunExecutor.ComputeRoleAwareFallbackSequence(
-            Leaders, Sidekicks, "l1", SemFalhas, leadersOnly: true);
-        Assert.That(seq, Is.EqualTo(new[] { 1 }),
+            Leaders, Sidekicks, "l1", ImmutableDictionary<string, int>.Empty, leadersOnly: true);
+        Assert.That(seq, Is.EqualTo((int[])[1]),
             "sequência high/critical só inclui leaders");
     }
 
@@ -85,7 +84,7 @@ public class FusionRoleAwareFallbackTests
         // O leaf corrente acabou de falhar — mesmo antes do registro ele
         // não pode ser o próximo candidato.
         var seq = ChatRunExecutor.ComputeRoleAwareFallbackSequence(
-            Leaders, Sidekicks, "l2", SemFalhas, leadersOnly: false);
+            Leaders, Sidekicks, "l2", ImmutableDictionary<string, int>.Empty, leadersOnly: false);
         Assert.That(seq, Does.Not.Contain(1));
     }
 }

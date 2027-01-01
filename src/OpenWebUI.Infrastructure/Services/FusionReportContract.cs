@@ -11,7 +11,7 @@ namespace OpenWebUI.Infrastructure.Services;
 public static class FusionReportContract
 {
     /// <summary>Seções exigidas do relatório estruturado.</summary>
-    public static readonly string[] RequiredSections =
+    private static readonly string[] RequiredSections =
         ["## Done", "## Evidence", "## Deviations", "## Pending"];
 
     /// <summary>Avalia o conteúdo e devolve as seções ausentes — lista
@@ -24,12 +24,9 @@ public static class FusionReportContract
             return RequiredSections;
         }
         var missing = new List<string>();
-        foreach (var section in RequiredSections)
+        foreach (var section in RequiredSections.Where(s => !ContainsSection(content, s)))
         {
-            if (!ContainsSection(content, section))
-            {
-                missing.Add(section);
-            }
+            missing.Add(section);
         }
         return missing;
     }

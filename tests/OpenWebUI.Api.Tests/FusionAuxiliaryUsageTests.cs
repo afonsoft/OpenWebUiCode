@@ -147,16 +147,41 @@ public sealed class FusionAuxiliaryUsageTests
 
     private sealed class StaticHandler(string body) : HttpMessageHandler
     {
+        private readonly List<HttpResponseMessage> _created = [];
+
         protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(body),
-            });
+            };
+            lock (_created)
+            {
+                _created.Add(response);
+            }
+            return Task.FromResult(response);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                lock (_created)
+                {
+                    foreach (var response in _created)
+                    {
+                        response.Dispose();
+                    }
+                    _created.Clear();
+                }
+            }
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class StaticFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
-        public HttpClient CreateClient(string name) => new(handler, false);
+        public HttpClient CreateClient(string name) => new(handler, true);
     }
 }

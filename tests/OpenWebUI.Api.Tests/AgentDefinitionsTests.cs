@@ -937,7 +937,7 @@ public class AgentDefinitionsTests
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ChatId == filhoId).OrderByDescending(r => r.CreatedAt).FirstAsync();
         var telemetry = await Config().GetAsync<string?>(
-            $"r:{childRun.Id}:routing.select_child", null, default);
+            $"r:{childRun.Id}:routing.select_child", null);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(childRun.Model, Does.StartWith("chain:fake:mem"));
@@ -977,7 +977,7 @@ public class AgentDefinitionsTests
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ChatId == filhoId).OrderByDescending(r => r.CreatedAt).FirstAsync();
         var telemetry = await Config().GetAsync<string?>(
-            $"r:{childRun.Id}:routing.select_child", null, default);
+            $"r:{childRun.Id}:routing.select_child", null);
         Assert.That(telemetry, Is.Not.Null);
         Assert.That(telemetry, Does.Not.Contain("cache_affinity"));
     }
@@ -1007,7 +1007,7 @@ public class AgentDefinitionsTests
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
         var telemetry = await Config().GetAsync<string?>(
-            $"r:{childRun.Id}:routing.select_child", null, default);
+            $"r:{childRun.Id}:routing.select_child", null);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(childRun.Model, Does.StartWith("chain:fake:mem"));
@@ -1046,7 +1046,7 @@ public class AgentDefinitionsTests
             Assert.That(childRun.Model, Does.Not.Contain("fake:mem"));
         }
         var telemetry = await Config().GetAsync<string?>(
-            $"r:{childRun.Id}:routing.select_child", null, default);
+            $"r:{childRun.Id}:routing.select_child", null);
         Assert.That(telemetry, Does.Contain("fake:1"));
     }
 
@@ -1100,7 +1100,7 @@ public class AgentDefinitionsTests
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
         var telemetry = await Config().GetAsync<string?>(
-            $"r:{childRun.Id}:routing.select_child", null, default);
+            $"r:{childRun.Id}:routing.select_child", null);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(childRun.Model, Is.EqualTo("fake:agent"));

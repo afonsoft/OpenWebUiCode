@@ -35,9 +35,9 @@ public sealed record ContextSummary(
     /// citação verbatim de onde o trabalho parou (RF-004: sem
     /// <c>quote</c> a seção é descartada no render).</summary>
     ContextNextStep? NextStep = null,
-    /// <summary>RF-008 (I3): uso reportado pelo provider na chamada de
-    /// sumarização — null quando o provider não reporta (cobertura
-    /// desconhecida, nunca custo zero fabricado).</summary>
+    // RF-008 (I3): uso reportado pelo provider na chamada de
+    // sumarização — null quando o provider não reporta (cobertura
+    // desconhecida, nunca custo zero fabricado).
     ProviderUsage? Usage = null);
 
 /// <summary>Próximo passo do resumo-v3: <paramref name="Text"/> descreve
@@ -616,6 +616,7 @@ public sealed partial class ContextCompactionService(
     /// progressivos 70%→50%→35% do tail normal (RF-004).</param>
     /// <param name="windowMeasurement">Medições numéricas seguras da janela;
     /// null usa as reservas de compatibilidade do coordenador.</param>
+    /// <param name="usageCollector">Coletor aditivo de uso de chamadas auxiliares (RF-008) — quando presente, a usage de compactação é registrada na categoria compaction.</param>
     public async Task<bool> MaybeCompactAsync(
         string chatId, IReadOnlyList<ChatCompletionMessage> history,
         string model, CancellationToken ct, string? userId = null,

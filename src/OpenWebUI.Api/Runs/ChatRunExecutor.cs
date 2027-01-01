@@ -196,7 +196,7 @@ public sealed partial class ChatRunExecutor(
     /// confirmação de compactação forçada por <c>new_context</c>).
     /// </summary>
     private readonly Queue<ChatCompletionMessage> _contextNotes = new();
-    private readonly AuxiliaryUsageCollector auxUsage = new();
+    private readonly AuxiliaryUsageCollector _auxUsage = new();
 
     /// <summary>"nome → preview" das últimas tool calls (contexto do advisor).</summary>
     private readonly Queue<string> _recentTools = new();
@@ -476,10 +476,10 @@ public sealed partial class ChatRunExecutor(
                 var leaders = refLeaders;
                 var role = leaders.Contains(nextLeaf, StringComparer.Ordinal)
                     ? "leader" : "sidekick";
-                var declaredIdx = ((System.Collections.Generic.List<string>) [.. leaders]).IndexOf(nextLeaf);
+                var declaredIdx = leaders.ToList().IndexOf(nextLeaf);
                 if (declaredIdx < 0)
                 {
-                    declaredIdx = ((System.Collections.Generic.List<string>) [.. refSidekicks]).IndexOf(nextLeaf);
+                    declaredIdx = refSidekicks.ToList().IndexOf(nextLeaf);
                 }
                 var updated = FusionRoutingStateStore.Switch(
                     FusionRoutingStateStore.RegisterFailure(routingState, failedLeaf),
@@ -1511,7 +1511,7 @@ public sealed partial class ChatRunExecutor(
                 run.ChatId, request.Messages, request.Model, ct, run.UserId,
                 workdir: hooksWorkdir,
                 windowMeasurement: initialWindowMeasurement,
-                usageCollector: auxUsage);
+                usageCollector: _auxUsage);
         }
         var compacted = await compaction.ApplyAsync(
             run.ChatId, request.Messages, ct, user.Id, hooksWorkdir);
@@ -2166,7 +2166,7 @@ public sealed partial class ChatRunExecutor(
         // SPEC-20261229 RF-007: revisão estrutural de trabalho mutante
         // (filho ou direto nas condições do modo) precede os padrões
         // genéricos — o reminder de revisão é o mais específico.
-        if (await FusionReviewGuardNudgeAsync(run, workspacePath, t) is { } fusionReminder)
+        if (await FusionReviewGuardNudgeCoreAsync(config, db, runEvents, run, workspacePath, t) is { } fusionReminder)
         {
             return fusionReminder;
         }
@@ -2246,7 +2246,7 @@ public sealed partial class ChatRunExecutor(
         var didCompact = await compaction.MaybeCompactAsync(
             run.ChatId, history, effective.Model, t, run.UserId,
             force: true, tailScale: tailScale, workdir: workdir,
-            windowMeasurement: windowMeasurement, usageCollector: auxUsage);
+            windowMeasurement: windowMeasurement, usageCollector: _auxUsage);
         if (!didCompact)
         {
             // Observabilidade (RF-004): falha de compactação no overflow
@@ -2493,7 +2493,7 @@ public sealed partial class ChatRunExecutor(
                 };
                 var (correctionText, correctionUsage) = await providers
                     .CompleteWithUsageAsync(correctionRequest, run.UserId, ct);
-                auxUsage.Record("structured_output_correction",
+                _auxUsage.Record("structured_output_correction",
                     correctionRequest.Model, correctionUsage);
                 var correction = ReasoningMarkupFilter.Strip(correctionText);
                 var retryValidation = StructuredOutput.Validate(
@@ -3058,7 +3058,7 @@ public sealed partial class ChatRunExecutor(
                         force: true,
                         workdir: await repos.ResolveWorkdirAsync(
                             run.UserId, run.ChatId, ct),
-                        usageCollector: auxUsage))
+                        usageCollector: _auxUsage))
                 {
                     lock (_contextNotes)
                     {
@@ -4495,7 +4495,7 @@ public sealed partial class ChatRunExecutor(
                 var ping = BuildKeepaliveRequest(model);
                 var (_, pingUsage) = await providers.CompleteWithUsageAsync(
                     ping, w.UserId, CancellationToken.None);
-                auxUsage.Record("cache_keepalive", model, pingUsage);
+                _auxUsage.Record("cache_keepalive", model, pingUsage);
             }
             catch (Exception)
             {
@@ -5572,7 +5572,7 @@ public sealed partial class ChatRunExecutor(
         // correção estruturada, keepalive) — metadata aditiva por categoria,
         // nunca fingidas como steps do tool loop. Usage null do provider
         // aparece como cobertura "unknown", não custo zero.
-        var auxEntries = auxUsage.Snapshot();
+        var auxEntries = _auxUsage.Snapshot();
         if (auxEntries.Count > 0)
         {
             meta["auxiliary"] = auxEntries.Select(e =>

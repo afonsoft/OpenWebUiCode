@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenWebUI.Api.Completions;
 using OpenWebUI.Application.Contracts;
+using OpenWebUI.Infrastructure.ChatTools;
 using OpenWebUI.Infrastructure.Data;
 using OpenWebUI.Infrastructure.Services;
 
@@ -83,7 +84,7 @@ public class FusionRoutingSeamTests
         new(_db, new QueueFactory(new QueueHandler([])),
             new PythonToolExecutor(new ConfigurationBuilder().Build()),
             new McpClientService(_db, TestCache.Create()),
-            new OpenWebUI.Infrastructure.ChatTools.BuiltinToolRegistry(
+            new BuiltinToolRegistry(
                 [], new ConfigurationBuilder().Build()),
             _config);
 
@@ -112,7 +113,7 @@ public class FusionRoutingSeamTests
         var providers = await NewProvidersAsync(new QueueHandler(bodies,
             Sse("resposta final")));
         var callbacks = new ChatPipeline.ToolLoopCallbacks(
-            OnRoutingSeamAsync: (ctx, _) =>
+            OnRoutingSeamAsync: (_, _) =>
             {
                 order.Add("seam");
                 return Task.FromResult<ChatPipeline.RoutingSeamDecision?>(
@@ -135,7 +136,7 @@ public class FusionRoutingSeamTests
             });
 
         await ChatPipeline.RunToolLoopAsync(Req(), [],
-            NewExecutor(), providers, default,
+            NewExecutor(), providers, CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1",
                 Log: NullLogger.Instance));
 
@@ -158,11 +159,11 @@ public class FusionRoutingSeamTests
         var providers = await NewProvidersAsync(new QueueHandler(bodies,
             Sse("ok")));
         var callbacks = new ChatPipeline.ToolLoopCallbacks(
-            OnRoutingSeamAsync: (ctx, _) =>
+            OnRoutingSeamAsync: (_, _) =>
                 Task.FromResult<ChatPipeline.RoutingSeamDecision?>(null));
 
         await ChatPipeline.RunToolLoopAsync(Req(), [],
-            NewExecutor(), providers, default,
+            NewExecutor(), providers, CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1"));
 
         Assert.That(ModelOf(bodies[0]), Is.EqualTo("leader-x"));
@@ -176,12 +177,12 @@ public class FusionRoutingSeamTests
         var providers = await NewProvidersAsync(new QueueHandler(bodies,
             Sse("ok")));
         var callbacks = new ChatPipeline.ToolLoopCallbacks(
-            OnRoutingSeamAsync: (ctx, _) =>
+            OnRoutingSeamAsync: (_, _) =>
                 Task.FromResult<ChatPipeline.RoutingSeamDecision?>(
                     new ChatPipeline.RoutingSeamDecision("leader-x")));
 
         await ChatPipeline.RunToolLoopAsync(Req(), [],
-            NewExecutor(), providers, default,
+            NewExecutor(), providers, CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1"));
 
         Assert.That(ModelOf(bodies[0]), Is.EqualTo("leader-x"));
@@ -203,7 +204,7 @@ public class FusionRoutingSeamTests
             });
 
         await ChatPipeline.RunToolLoopAsync(Req(), [],
-            NewExecutor(), providers, default,
+            NewExecutor(), providers, CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1"));
 
         using (Assert.EnterMultipleScope())
@@ -220,7 +221,7 @@ public class FusionRoutingSeamTests
     public async Task Seam_CancelamentoAntesDaMutacao_NaoAplica()
     {
         var bodies = new List<string>();
-        using var cts = new CancellationTokenSource();
+        var cts = new CancellationTokenSource();
         var providers = await NewProvidersAsync(new QueueHandler(bodies,
             Sse("ok")));
         var callbacks = new ChatPipeline.ToolLoopCallbacks(
@@ -248,7 +249,7 @@ public class FusionRoutingSeamTests
             Sse("ok")));
 
         var outcome = await ChatPipeline.RunToolLoopAsync(Req(), [],
-            NewExecutor(), providers, default,
+            NewExecutor(), providers, CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(
                 new ChatPipeline.ToolLoopCallbacks(), UserId: "u1"));
 
@@ -269,12 +270,12 @@ public class FusionRoutingSeamTests
         var providers = await NewProvidersAsync(new QueueHandler(bodies,
             Sse("resposta final")));
         var callbacks = new ChatPipeline.ToolLoopCallbacks(
-            OnRoutingSeamAsync: (ctx, _) =>
+            OnRoutingSeamAsync: (_, _) =>
                 Task.FromResult<ChatPipeline.RoutingSeamDecision?>(
                     new ChatPipeline.RoutingSeamDecision("sidekick-x")));
 
         await ChatPipeline.RunToolLoopAsync(Req(), [],
-            NewExecutor(), providers, default,
+            NewExecutor(), providers, CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1",
                 Log: NullLogger.Instance));
 
@@ -303,14 +304,14 @@ public class FusionRoutingSeamTests
                 return Task.FromResult<ChatPipeline.RoutingSeamDecision?>(null);
             });
 
-        var requestComJournal = new OpenWebUI.Application.Contracts.ChatCompletionRequest(
+        var requestComJournal = new ChatCompletionRequest(
             "leader-x",
-            [new OpenWebUI.Application.Contracts.ChatCompletionMessage("assistant", "",
+            [new ChatCompletionMessage("assistant", "",
                 ToolCallsJson: "[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"t\",\"arguments\":\"{}\"}}]")],
             Stream: true, Connection: "openai");
 
         await ChatPipeline.RunToolLoopAsync(requestComJournal, [],
-            NewExecutor(), providers, default,
+            NewExecutor(), providers, CancellationToken.None,
             new ChatPipeline.ToolLoopOptions(callbacks, UserId: "u1",
                 Log: NullLogger.Instance));
 

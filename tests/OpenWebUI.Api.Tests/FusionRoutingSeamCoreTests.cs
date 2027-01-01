@@ -19,6 +19,13 @@ namespace OpenWebUI.Api.Tests;
 [TestFixture]
 public class FusionRoutingSeamCoreTests
 {
+    private static FusionRoutingState DeserializeState(string? json)
+    {
+        Assert.That(json, Is.Not.Null);
+        var parsed = DeserializeState(json);
+        return parsed!;
+    }
+
     private string _dbPath = null!;
     private AppDbContext _db = null!;
     private ConfigService _config = null!;
@@ -125,11 +132,10 @@ public class FusionRoutingSeamCoreTests
             Assert.That(decision!.NewModel, Is.EqualTo("auto/l1"));
         }
 
-        var stateJson = await _config.GetAsync<string>(
+        var stateJson = await _config.GetAsync<string?>(
             $"r:{run.Id}:routing.active", null, CancellationToken.None);
         Assert.That(stateJson, Is.Not.Null);
-        Assert.That(
-            FusionRoutingStateStore.TryDeserialize(stateJson!, out var updated), Is.True);
+        var updated = DeserializeState(stateJson);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(updated.ActiveLeaf, Is.EqualTo("auto/l1"));
@@ -137,7 +143,7 @@ public class FusionRoutingSeamCoreTests
                 "troca zera a histerese");
         }
 
-        var mirror = await _config.GetAsync<string>(
+        var mirror = await _config.GetAsync<string?>(
             $"r:{run.Id}:fusion.active", null, CancellationToken.None);
         Assert.That(mirror, Is.EqualTo("auto/l1"), "espelho de compatibilidade segue o leaf");
 
@@ -188,17 +194,17 @@ public class FusionRoutingSeamCoreTests
         var run = NewRun(ChainRef, "implementa a feature de relatórios");
         await SeedRoutingStateAsync(run, "auto/l1", roundsSinceSwitch: 5);
 
-        var before = await _config.GetAsync<string>(
+        var before = await _config.GetAsync<string?>(
             $"r:{run.Id}:routing.active", null, CancellationToken.None);
-        FusionRoutingStateStore.TryDeserialize(before!, out var prior);
+        var prior = DeserializeState(before);
 
         var decision = await ChatRunExecutor.EvaluateFusionRoutingSeamCoreAsync(
             _config, _db, _events, run, Ctx(), CancellationToken.None);
 
         Assert.That(decision, Is.Null);
-        var after = await _config.GetAsync<string>(
+        var after = await _config.GetAsync<string?>(
             $"r:{run.Id}:routing.active", null, CancellationToken.None);
-        FusionRoutingStateStore.TryDeserialize(after!, out var ticked);
+        var ticked = DeserializeState(after);
         Assert.That(ticked.RoundsSinceLastSwitch,
             Is.EqualTo(prior.RoundsSinceLastSwitch + 1),
             "rounds desde a última troca envelhecem a cada rodada avaliada");
@@ -254,11 +260,10 @@ public class FusionRoutingSeamCoreTests
         Assert.That(decision, Is.Null,
             "a troca é vetada — journal seria descartado pelo leaf novo");
 
-        var stateJson = await _config.GetAsync<string>(
+        var stateJson = await _config.GetAsync<string?>(
             $"r:{run.Id}:routing.active", null, CancellationToken.None);
         Assert.That(stateJson, Is.Not.Null);
-        Assert.That(
-            FusionRoutingStateStore.TryDeserialize(stateJson!, out var updated), Is.True);
+        var updated = DeserializeState(stateJson);
         Assert.That(updated.ActiveLeaf, Is.EqualTo("auto/s1"),
             "estado não troca para o leaf incompatível");
 

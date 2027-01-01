@@ -1,4 +1,3 @@
-using NUnit.Framework;
 using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;

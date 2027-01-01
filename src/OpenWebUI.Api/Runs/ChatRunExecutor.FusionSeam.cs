@@ -50,7 +50,7 @@ public sealed partial class ChatRunExecutor
         {
             return;
         }
-        var stateJson = await config.GetAsync<string>(
+        var stateJson = await config.GetAsync<string?>(
             $"r:{run.Id}:routing.active", null, ct);
         if (stateJson is not null
             && FusionRoutingStateStore.TryDeserialize(stateJson, out var st)
@@ -58,7 +58,7 @@ public sealed partial class ChatRunExecutor
         {
             return;
         }
-        var lastRound = await config.GetAsync<int>(
+        var lastRound = await config.GetAsync(
             $"r:{run.Id}:fusion.advice.lastround", -4, ct);
         if (context.Round - lastRound < 4)
         {
@@ -138,7 +138,7 @@ public sealed partial class ChatRunExecutor
             return null;
         }
 
-        var stateJson = await config.GetAsync<string>(
+        var stateJson = await config.GetAsync<string?>(
             $"r:{run.Id}:routing.active", null, ct);
         if (stateJson is null
             || !FusionRoutingStateStore.TryDeserialize(stateJson, out var routingState))
@@ -147,7 +147,7 @@ public sealed partial class ChatRunExecutor
             // do plano significa comportamento estático legado — não roteia.
             return null;
         }
-        var mirror = await config.GetAsync<string>(
+        var mirror = await config.GetAsync<string?>(
             $"r:{run.Id}:fusion.active", null, ct);
         if (!FusionRoutingStateStore.IsConsistent(routingState, mirror,
                 FusionModelRef.EffectiveChain(leaders, sidekicks)))
@@ -175,7 +175,7 @@ public sealed partial class ChatRunExecutor
         // incompleto alimentam a escalada de revisão (trigger turn_end).
         var (mutatingUnreviewed, reportIncomplete) =
             await ComputeReviewSignalsAsync(db, run, ct);
-        var reviewEscalation = await config.GetAsync<bool>(
+        var reviewEscalation = await config.GetAsync(
             $"r:{run.Id}:fusion.reviewpending", false, ct);
         var signals = new FusionRoutingSignals(
             taskClass, risk, FusionComplexity.Unknown, confidence,
@@ -322,8 +322,8 @@ public sealed partial class ChatRunExecutor
             // operador ou report do provider. Inferência nunca carrega
             // fato de tools — tratar como evidência vetaria todo modelo
             // desconhecido e paralisaria o roteador.
-            if (!profile.SupportsTools
-                && profile.CapabilitySource is "catalog" or "override" or "reported")
+            if (profile is { SupportsTools: false,
+                    CapabilitySource: "catalog" or "override" or "reported" })
             {
                 return true;
             }

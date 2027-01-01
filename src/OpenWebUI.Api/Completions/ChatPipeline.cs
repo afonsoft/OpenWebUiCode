@@ -683,16 +683,15 @@ public static partial class ChatPipeline
         Func<string, CancellationToken, Task<string?>>? OnTurnEndGuardAsync = null,
         Func<ProviderToolCall, string, CancellationToken, Task<string>>? TransformToolResultAsync = null,
         Func<OutputTruncationNotice, CancellationToken, Task>? OnOutputTruncationAsync = null,
-        /// <summary>
-        /// Seam tipada de routing dinâmico (SPEC-20261229-fusion-dynamic-
-        /// routing RF-005): executada depois de steer/context notes/user
-        /// edits e antes de snapshot/budget/announce/provider call. É o
-        /// ÚNICO ponto onde <c>ToolLoopMutable.Request</c> pode ser mutado
-        /// para um novo leaf — o pipeline aplica a mutação centralmente e
-        /// relê cancellation imediatamente antes. Em overflow compaction é
-        /// invocada com boundary <c>compaction</c> antes da retry que
-        /// consumirá a janela compactada.
-        /// </summary>
+        // Seam tipada de routing dinâmico (SPEC-20261229-fusion-dynamic-
+        // routing RF-005): executada depois de steer/context notes/user
+        // edits e antes de snapshot/budget/announce/provider call. É o
+        // ÚNICO ponto onde <c>ToolLoopMutable.Request</c> pode ser mutado
+        // para um novo leaf — o pipeline aplica a mutação centralmente e
+        // relê cancellation imediatamente antes. Em overflow compaction é
+        // invocada com boundary <c>compaction</c> antes da retry que
+        // consumirá a janela compactada.
+        // </summary>
         Func<RoutingSeamContext, CancellationToken, Task<RoutingSeamDecision?>>? OnRoutingSeamAsync = null);
 
     /// <summary>

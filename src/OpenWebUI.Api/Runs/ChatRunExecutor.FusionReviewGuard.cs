@@ -103,7 +103,7 @@ public sealed partial class ChatRunExecutor
         var directUnverified = FusionReviewGate.HasUnverifiedDirectMutation(callsDetailed);
 
         var leafIsLeader = true;
-        var stateJson = await config.GetAsync<string>(
+        var stateJson = await config.GetAsync<string?>(
             $"r:{run.Id}:routing.active", null, ct);
         if (stateJson is not null
             && FusionRoutingStateStore.TryDeserialize(stateJson, out var routingState))
@@ -174,7 +174,8 @@ public sealed partial class ChatRunExecutor
     /// relatório ainda não nudgado está pendente (cap 1 por relatório;
     /// trabalho direto mutante compartilha um único token "direct"). Marca
     /// o flag de escalada consumido pela seam de routing.</summary>
-    private async Task<string?> FusionReviewGuardNudgeAsync(
+    internal static async Task<string?> FusionReviewGuardNudgeCoreAsync(
+        ConfigService config, AppDbContext db, RunEventWriter runEvents,
         ChatRun run, string workspacePath, CancellationToken t)
     {
         var snap = await EvaluateFusionReviewCoreAsync(config, db, run, workspacePath, t);
@@ -231,7 +232,7 @@ public sealed partial class ChatRunExecutor
         ConfigService config, AppDbContext db, ChatRun run,
         string workspacePath, CancellationToken ct)
     {
-        if (!await config.GetAsync<bool>(
+        if (!await config.GetAsync(
                 $"r:{run.Id}:fusion.reviewpending", false, ct))
         {
             return null;

@@ -15,11 +15,23 @@ namespace OpenWebUI.Client.Tests;
 [TestFixture]
 public sealed class FusionRoutingStripTests
 {
+    private static readonly System.Collections.Concurrent.ConcurrentBag<HttpClient> Clients = new();
+
+    [TearDown]
+    public void TearDown()
+    {
+        while (Clients.TryTake(out var client))
+        {
+            client.Dispose();
+        }
+    }
+
     private static BunitContext Setup()
     {
         var ownedCtx = new BunitContext();
         ownedCtx.JSInterop.Mode = JSRuntimeMode.Loose;
         var http = new HttpClient { BaseAddress = new Uri("http://localhost/") };
+        Clients.Add(http);
         ownedCtx.Services.AddSingleton(http);
         ownedCtx.Services.AddSingleton(
             new LocalizationService(http, ownedCtx.JSInterop.JSRuntime));
