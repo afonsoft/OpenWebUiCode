@@ -557,6 +557,51 @@ public class FusionDynamicRoutingTests
         Assert.That(FusionRoutingReasonCodes.All, Has.Count.EqualTo(27));
     }
 
+    /// <summary>
+    /// Pina cada constante do vocabulário fechado da SPEC no conjunto
+    /// <see cref="FusionRoutingReasonCodes.All"/> — a cobertura integral é
+    /// parte do contrato (novos códigos exigem atualização da SPEC).
+    /// </summary>
+    [Test]
+    public void ReasonCodes_EverySpecConstantIsInAll()
+    {
+        string[] specConstants =
+        [
+            FusionRoutingReasonCodes.MechanicalTask,
+            FusionRoutingReasonCodes.VerificationTask,
+            FusionRoutingReasonCodes.ExplorationTask,
+            FusionRoutingReasonCodes.FeatureImplementation,
+            FusionRoutingReasonCodes.UiVerification,
+            FusionRoutingReasonCodes.DataAnalysis,
+            FusionRoutingReasonCodes.SecuritySensitive,
+            FusionRoutingReasonCodes.CorrectnessCritical,
+            FusionRoutingReasonCodes.AmbiguousRequirements,
+            FusionRoutingReasonCodes.HighComplexity,
+            FusionRoutingReasonCodes.LowComplexity,
+            FusionRoutingReasonCodes.RepeatedToolFailure,
+            FusionRoutingReasonCodes.RepeatedTestFailure,
+            FusionRoutingReasonCodes.NoProgressLoop,
+            FusionRoutingReasonCodes.CapabilityGap,
+            FusionRoutingReasonCodes.ContextPressure,
+            FusionRoutingReasonCodes.CacheOpportunity,
+            FusionRoutingReasonCodes.CacheAffinity,
+            FusionRoutingReasonCodes.BudgetPressure,
+            FusionRoutingReasonCodes.ReportIncomplete,
+            FusionRoutingReasonCodes.UnreviewedMutatingWork,
+            FusionRoutingReasonCodes.LeaderMicromanagement,
+            FusionRoutingReasonCodes.ExplicitModelOverride,
+            FusionRoutingReasonCodes.CooldownActive,
+            FusionRoutingReasonCodes.LowConfidence,
+            FusionRoutingReasonCodes.BudgetTierVeto,
+            FusionRoutingReasonCodes.PermissionVeto,
+        ];
+        foreach (var constant in specConstants)
+        {
+            Assert.That(FusionRoutingReasonCodes.All, Does.Contain(constant),
+                $"constante {constant} da SPEC fora do conjunto fechado");
+        }
+    }
+
     [Test]
     public void Decision_NeverPicksOutsidePlan()
     {
