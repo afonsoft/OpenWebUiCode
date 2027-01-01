@@ -138,7 +138,7 @@ public static class SubagentWorkspaceEndpoints
                 // Drena o MoveNext em voo antes do dispose do enumerador.
                 if (!moveNext.IsCompleted)
                 {
-                    _ = await Task.WhenAny(moveNext, Task.Delay(100));
+                    _ = await Task.WhenAny(moveNext, Task.Delay(100, CancellationToken.None));
                 }
             }
             catch (OperationCanceledException)

@@ -71,7 +71,7 @@ public sealed class SubagentWorkspaceStreamService
             if (!stream.WatcherRunning)
             {
                 stream.WatcherRunning = true;
-                _ = Task.Run(() => WatchLoopAsync(chatId, stream));
+                _ = Task.Run(() => WatchLoopAsync(chatId, stream), CancellationToken.None);
             }
         }
 

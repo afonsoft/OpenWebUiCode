@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using OpenWebUI.Api.Endpoints;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Domain;
 using OpenWebUI.Infrastructure.Data;
@@ -314,7 +313,7 @@ public class SubagentWorkspaceEndpointsTests
             // Preview truncado — nunca transcript/prompt (RF-011).
             Assert.That(item.SummaryPreview, Has.Length.EqualTo(200));
             // Todos terminais com erro → completed_with_errors (INV-002).
-            Assert.That(snapshot!.AggregateStatus,
+            Assert.That(snapshot.AggregateStatus,
                 Is.EqualTo(SubagentAggregateStatus.CompletedWithErrors));
             // Terminal: cronômetro congelado em CompletedAt - StartedAt.
             Assert.That(item.ActiveElapsedSeconds, Is.EqualTo(15 - 12));
@@ -365,7 +364,7 @@ public class SubagentWorkspaceEndpointsTests
             Assert.That(item.Artifacts.Select(a => a.Title),
                 Is.EqualTo(new[] { "artifact-6", "artifact-5", "artifact-4", "artifact-3", "artifact-2" }));
             // Todos finalizados sem erro → completed (INV-002).
-            Assert.That(snapshot!.AggregateStatus, Is.EqualTo(SubagentAggregateStatus.Completed));
+            Assert.That(snapshot.AggregateStatus, Is.EqualTo(SubagentAggregateStatus.Completed));
         }
     }
 }

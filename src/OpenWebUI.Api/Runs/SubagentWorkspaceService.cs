@@ -259,7 +259,7 @@ public static class SubagentWorkspaceService
         return events.GroupBy(e => e.RunId)
             .ToDictionary(
                 g => g.Key,
-                g => (IReadOnlyList<ApprovalGateOpen>)ApprovalGateRecovery.PendingGates(g));
+                g => ApprovalGateRecovery.PendingGates(g));
     }
 
     private static async Task<Dictionary<string, IReadOnlyList<RunArtifactListItem>>> RecentArtifactsByRunAsync(
