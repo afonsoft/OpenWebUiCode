@@ -3,7 +3,6 @@ using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using System.Text;
 using System.Text.Json;
-using Microsoft.JSInterop;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Client.Components;
 using OpenWebUI.Client.Services;
@@ -21,23 +20,6 @@ public sealed class SubagentWorkspaceComponentsTests
 {
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
-
-    private static readonly Dictionary<string, string> Dict = new()
-    {
-        ["subagents.status_running"] = "Executando",
-        ["subagents.status_finished"] = "Concluído",
-        ["subagents.status_error"] = "Erro",
-        ["subagents.status_awaitinginput"] = "Aguardando input",
-        ["subagents.status_cancelled"] = "Cancelado",
-        ["subagents.status_deciding"] = "Decidindo",
-        ["subagents.pin"] = "Fixar",
-        ["subagents.unpin"] = "Desafixar",
-        ["subagents.focus"] = "Focar",
-        ["subagents.pause"] = "Pausar",
-        ["subagents.resume"] = "Retomar",
-        ["subagents.stop"] = "Parar",
-        ["subagents.retry"] = "Retentar",
-    };
 
     private static SubagentWorkspaceItem Item(
         string chatId, SubagentCanonicalStatus status, int order,
@@ -92,7 +74,6 @@ public sealed class SubagentWorkspaceComponentsTests
             return Json(Array.Empty<object>());
         }
         if (path.EndsWith("/api/models")) return Json(new { data = Array.Empty<object>() });
-        if (path.EndsWith("/runs/active")) return Json(new { });
         return Json(new { });
     }
 
@@ -104,8 +85,6 @@ public sealed class SubagentWorkspaceComponentsTests
             HttpRequestMessage request, CancellationToken cancellationToken) =>
             handler(request, cancellationToken);
 
-        public static FakeHandler Of(Func<HttpRequestMessage, HttpResponseMessage> sync) =>
-            new((req, _) => Task.FromResult(sync(req)));
     }
 
     private static async Task<(BunitContext Ctx, HttpClient Http, SubagentWorkspaceState Ws)>
@@ -126,15 +105,15 @@ public sealed class SubagentWorkspaceComponentsTests
             }
         });
         var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        var l10n = new LocalizationService(http, ctx.JSInterop.JSRuntime);
-        await l10n.InitializeAsync();
+        var localization = new LocalizationService(http, ctx.JSInterop.JSRuntime);
+        await localization.InitializeAsync();
         var auth = new AuthService(http,
-            new BrowserStorage(ctx.JSInterop.JSRuntime), l10n);
+            new BrowserStorage(ctx.JSInterop.JSRuntime), localization);
         var api = new ApiService(http, auth);
         var chatStream = new ChatStreamService(http, auth);
         var ws = new SubagentWorkspaceState(http, auth);
         ctx.Services.AddSingleton(api);
-        ctx.Services.AddSingleton(l10n);
+        ctx.Services.AddSingleton(localization);
         ctx.Services.AddSingleton(auth);
         ctx.Services.AddSingleton(new BrowserStorage(ctx.JSInterop.JSRuntime));
         ctx.Services.AddSingleton(chatStream);
@@ -165,8 +144,8 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task Badge_TodosOsEstados_RenderizaComDataStatus(string status)
     {
         var (ctx, http, _) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
 
         using var cut = ctx.Render<SubagentStatusBadge>(p => p.Add(x => x.Status, status));
 
@@ -180,9 +159,9 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task Estado_SetFocusAlternaLayout11EvoltaAoParalelo()
     {
         var (ctx, http, ws) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
         var view = ws.ViewOf("p");
         view.Items["c1"] = Item("c1", SubagentCanonicalStatus.Running, 0);
         view.Items["c2"] = Item("c2", SubagentCanonicalStatus.Running, 1);
@@ -193,7 +172,8 @@ public sealed class SubagentWorkspaceComponentsTests
         {
             Assert.That(view.Layout, Is.EqualTo("1+1"));
             Assert.That(view.FocusedChatId, Is.EqualTo("c1"));
-            Assert.That(view.VisibleSlots, Is.EqualTo(new[] { "c1" }).AsCollection);
+            Assert.That(view.VisibleSlots, Has.Count.EqualTo(1));
+            Assert.That(view.VisibleSlots[0], Is.EqualTo("c1"));
         }
 
         ws.SetFocus("p", null);
@@ -208,9 +188,9 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task Estado_TogglePinAlternaESlotPinadoVemPrimeiro()
     {
         var (ctx, http, ws) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
         var view = ws.ViewOf("p");
         view.Items["c1"] = Item("c1", SubagentCanonicalStatus.Running, 0);
         view.Items["c2"] = Item("c2", SubagentCanonicalStatus.Running, 1);
@@ -230,9 +210,9 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task Estado_SetLayoutMainLimpaFocoEChangedDispara()
     {
         var (ctx, http, ws) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
         var view = ws.ViewOf("p");
         view.Items["c1"] = Item("c1", SubagentCanonicalStatus.Running, 0);
         ws.SetFocus("p", "c1");
@@ -252,9 +232,9 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task Estado_SlotsRespeitamMaximoVisivelEOverflow()
     {
         var (ctx, http, ws) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
         var view = ws.ViewOf("p");
         for (var i = 0; i < 5; i++)
         {
@@ -296,9 +276,9 @@ public sealed class SubagentWorkspaceComponentsTests
                     Content = new StringContent(snapshotJson, Encoding.UTF8, "application/json"),
                 }
                 : Json(new { }));
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
 
         var ok = await ws.LoadAsync("p");
 
@@ -316,9 +296,9 @@ public sealed class SubagentWorkspaceComponentsTests
     {
         var (ctx, http, ws) = await SetupAsync(_ =>
             new HttpResponseMessage(HttpStatusCode.NotFound));
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
 
         Assert.That(await ws.LoadAsync("p"), Is.False);
     }
@@ -351,9 +331,9 @@ public sealed class SubagentWorkspaceComponentsTests
             }
             return Json(new { items = Array.Empty<object>(), aggregateStatus = "none", lastSeq = 0 });
         });
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var attach = ws.AttachAsync("p", cts.Token);
@@ -376,9 +356,9 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task SummaryCard_ComItens_RenderizaSegmentosEAcoes()
     {
         var (ctx, http, ws) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
         var view = ws.ViewOf("p");
         view.Items["c1"] = Item("c1", SubagentCanonicalStatus.Running, 0, elapsed: 65);
         view.Items["c2"] = Item("c2", SubagentCanonicalStatus.Finished, 1);
@@ -387,7 +367,7 @@ public sealed class SubagentWorkspaceComponentsTests
 
         using var cut = ctx.Render<SubagentsSummaryCard>(p => p.Add(x => x.ChatId, "p"));
 
-        cut.Find("[data-testid='subagents-summary-toggle']").Click();
+        await cut.Find("[data-testid='subagents-summary-toggle']").ClickAsync();
         Assert.That(cut.Markup, Does.Contain("t-c1"));
     }
 
@@ -395,8 +375,8 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task SummaryCard_SemChatId_NaoRenderiza()
     {
         var (ctx, http, _) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
 
         using var cut = ctx.Render<SubagentsSummaryCard>();
 
@@ -409,9 +389,9 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task Viewport_ComSlots_RenderizaPainesEOverflowBar()
     {
         var (ctx, http, ws) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
         var view = ws.ViewOf("p");
         for (var i = 0; i < 4; i++)
         {
@@ -434,9 +414,9 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task Viewport_FocoEmPainel_EscondeOverflow()
     {
         var (ctx, http, ws) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
         var view = ws.ViewOf("p");
         for (var i = 0; i < 4; i++)
         {
@@ -454,8 +434,8 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task ConversationPane_SemMensagens_RenderizaComposer()
     {
         var (ctx, http, _) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
 
         using var cut = ctx.Render<SubagentConversationPane>(p => p
             .Add(x => x.ChatId, "c1")
@@ -470,9 +450,9 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task Shell_ComChatId_RenderizaLayoutEAtalhos()
     {
         var (ctx, http, ws) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
         var view = ws.ViewOf("p");
         view.Items["c1"] = Item("c1", SubagentCanonicalStatus.Running, 0);
         SubagentWorkspaceState.RecomputeSlots(view);
@@ -486,9 +466,9 @@ public sealed class SubagentWorkspaceComponentsTests
     public async Task Shell_HotkeyDigitoZero_VoltaParaMain()
     {
         var (ctx, http, ws) = await SetupAsync();
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
         var view = ws.ViewOf("p");
         view.Items["c1"] = Item("c1", SubagentCanonicalStatus.Running, 0);
         SubagentWorkspaceState.RecomputeSlots(view);

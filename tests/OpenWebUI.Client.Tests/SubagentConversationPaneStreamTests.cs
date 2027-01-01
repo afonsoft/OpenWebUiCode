@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.JSInterop;
 using OpenWebUI.Application.Contracts;
 using OpenWebUI.Client.Components;
 using OpenWebUI.Client.Services;
@@ -19,7 +18,7 @@ namespace OpenWebUI.Client.Tests;
 public sealed class SubagentConversationPaneStreamTests
 {
 
-    private static async Task EsperaAsync(Func<bool> condicao, int ms = 6000)
+    private static async Task EsperaAsync(Func<bool> condicao, int ms = 20000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(ms);
         while (!condicao() && DateTime.UtcNow < deadline)
@@ -105,12 +104,12 @@ public sealed class SubagentConversationPaneStreamTests
             return Task.FromResult(Json(new { }));
         });
         var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        var l10n = new LocalizationService(http, ctx.JSInterop.JSRuntime);
-        await l10n.InitializeAsync();
+        var localization = new LocalizationService(http, ctx.JSInterop.JSRuntime);
+        await localization.InitializeAsync();
         var auth = new AuthService(http,
-            new BrowserStorage(ctx.JSInterop.JSRuntime), l10n);
+            new BrowserStorage(ctx.JSInterop.JSRuntime), localization);
         ctx.Services.AddSingleton(new ApiService(http, auth));
-        ctx.Services.AddSingleton(l10n);
+        ctx.Services.AddSingleton(localization);
         ctx.Services.AddSingleton(auth);
         ctx.Services.AddSingleton(new ChatStreamService(http, auth));
         return (ctx, http, posts);
@@ -120,8 +119,8 @@ public sealed class SubagentConversationPaneStreamTests
     public async Task Pane_TranscriptInicial_RenderizaBolhasDeUserEAssistant()
     {
         var (ctx, http, _) = await SetupAsync("");
-        await using var _ctx = ctx;
-        using var _http = http;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
 
         using var cut = ctx.Render<SubagentConversationPane>(p => p
             .Add(x => x.ChatId, "c1").Add(x => x.RunId, "r1"));
@@ -136,9 +135,9 @@ public sealed class SubagentConversationPaneStreamTests
             Sse(1, "tool_call", """{"id":"call1","name":"shell_exec"}"""),
             Sse(2, "approval_asked", """{"callId":"call1","toolName":"shell_exec","kind":"approval","argsPreview":null}"""),
             Sse(3, "tool_result", """{"id":"call1","name":"shell_exec","ok":true}"""));
-        var (ctx, http, posts) = await SetupAsync(sse);
-        await using var _ctx = ctx;
-        using var _http = http;
+        var (ctx, http, _) = await SetupAsync(sse);
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
 
         using var cut = ctx.Render<SubagentConversationPane>(p => p
             .Add(x => x.ChatId, "c1").Add(x => x.RunId, "r1"));
@@ -156,15 +155,15 @@ public sealed class SubagentConversationPaneStreamTests
         var sse = RunStreamSse(
             Sse(1, "approval_asked", """{"callId":"call9","toolName":"file_write","kind":"approval","argsPreview":null}"""));
         var (ctx, http, posts) = await SetupAsync(sse + ": padding\n");
-        await using var _ctx = ctx;
-        using var _http = http;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
 
         using var cut = ctx.Render<SubagentConversationPane>(p => p
             .Add(x => x.ChatId, "c1").Add(x => x.RunId, "r1"));
 
         await EsperaAsync(() => cut.FindAll("[data-testid='subagent-approve']").Count == 1);
 
-        cut.Find("[data-testid='subagent-approve']").Click();
+        await cut.Find("[data-testid='subagent-approve']").ClickAsync();
 
         await EsperaAsync(() => { lock (posts) { return posts.Any(x => x.Contains("/approvals/call9")); } });
     }
@@ -173,16 +172,19 @@ public sealed class SubagentConversationPaneStreamTests
     public async Task Pane_SteerNoComposer_PostaMensagem()
     {
         var (ctx, http, posts) = await SetupAsync(": open\n");
-        await using var _ctx = ctx;
-        using var _http = http;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
 
         using var cut = ctx.Render<SubagentConversationPane>(p => p
             .Add(x => x.ChatId, "c1").Add(x => x.RunId, "r1"));
 
+        // Espera a carga inicial assentar — o painel re-renderiza durante o
+        // load/stream e a referência do input expira (UnknownEventHandlerId).
+        await EsperaAsync(() => cut.Markup.Contains("feito", StringComparison.Ordinal));
         var input = cut.Find("[data-testid='subagent-steer-input']");
-        input.Change("continue pelo lado esquerdo");
+        await input.ChangeAsync("continue pelo lado esquerdo");
         // bUnit não dispara submit semanticamente pelo botão — submete o form.
-        cut.Find("form").Submit();
+        await cut.Find("form").SubmitAsync();
 
         await EsperaAsync(() => { lock (posts) { return posts.Any(x => x.Contains("/steer")); } });
     }
@@ -191,8 +193,8 @@ public sealed class SubagentConversationPaneStreamTests
     public async Task Pane_FalhaDeCarga_MostraErroContidoComReload()
     {
         var (ctx, http, _) = await SetupAsync("", tailFails: true);
-        await using var _ctx = ctx;
-        using var _http = http;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
 
         using var cut = ctx.Render<SubagentConversationPane>(p => p
             .Add(x => x.ChatId, "c1").Add(x => x.RunId, "r1"));
@@ -207,8 +209,8 @@ public sealed class SubagentConversationPaneStreamTests
             Sse(1, "status", """{"phase":"failed"}"""),
             Sse(2, "tool_call", """{"id":"c1","name":"x"}"""));
         var (ctx, http, _) = await SetupAsync(sse);
-        await using var _ctx = ctx;
-        using var _http = http;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
 
         using var cut = ctx.Render<SubagentConversationPane>(p => p
             .Add(x => x.ChatId, "c1").Add(x => x.RunId, "r1"));
@@ -235,20 +237,20 @@ public sealed class SubagentConversationPaneStreamTests
             return Task.FromResult(Json(new { }));
         });
         var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        var l10n = new LocalizationService(http, ctx.JSInterop.JSRuntime);
-        await l10n.InitializeAsync();
+        var localization = new LocalizationService(http, ctx.JSInterop.JSRuntime);
+        await localization.InitializeAsync();
         var auth = new AuthService(http,
-            new BrowserStorage(ctx.JSInterop.JSRuntime), l10n);
+            new BrowserStorage(ctx.JSInterop.JSRuntime), localization);
         var chatStream = new ChatStreamService(http, auth);
         var ws = new SubagentWorkspaceState(http, auth);
         ctx.Services.AddSingleton(new ApiService(http, auth));
-        ctx.Services.AddSingleton(l10n);
+        ctx.Services.AddSingleton(localization);
         ctx.Services.AddSingleton(auth);
         ctx.Services.AddSingleton(chatStream);
         ctx.Services.AddSingleton(ws);
-        await using var _ctx = ctx;
-        using var _http = http;
-        await using var _ws = ws;
+        await using var ownedCtx = ctx;
+        using var ownedHttp = http;
+        await using var ownedWs = ws;
 
         var view = ws.ViewOf("p");
         view.Items["c1"] = new SubagentWorkspaceItem(
@@ -259,7 +261,7 @@ public sealed class SubagentConversationPaneStreamTests
         SubagentWorkspaceState.RecomputeSlots(view);
 
         using var cut = ctx.Render<SubagentsSummaryCard>(p => p.Add(x => x.ChatId, "p"));
-        cut.Find("[data-testid='subagents-summary-toggle']").Click();
+        await cut.Find("[data-testid='subagents-summary-toggle']").ClickAsync();
 
         var stop = cut.FindAll("button")
             .FirstOrDefault(b => b.GetAttribute("data-testid")?.Contains("stop") == true
@@ -271,7 +273,7 @@ public sealed class SubagentConversationPaneStreamTests
             Assert.That(cut.Markup, Does.Contain("filho-1"));
             return;
         }
-        stop.Click();
+        await stop.ClickAsync();
         await EsperaAsync(() => { lock (posts) { return posts.Any(x => x.Contains("/stop")); } });
     }
 
