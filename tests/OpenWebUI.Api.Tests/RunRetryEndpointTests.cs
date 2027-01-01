@@ -222,11 +222,18 @@ public class RunRetryEndpointTests
             $"/api/v1/chats/{chat.Id}/runs/{stopped.Id}/retry", null);
         Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
 
-        // A nova run criada fica ativa — retry de outra terminal agora
-        // encontra o conflito de run ativa (prova o guarda de concorrência
-        // no caminho real).
+        // Run ativa semeada diretamente — depender da run retomada ainda
+        // estar ativa é corrida de timing: o dispatcher pode concluí-la
+        // antes da segunda chamada em CI rápido (flake observado).
+        var ativa = RunTerminal(chat.Id, auth.User.Id, ChatRunStatus.Failed);
+        ativa.Status = ChatRunStatus.Running;
+        ativa.CompletedAt = null;
         var interrupted = RunTerminal(chat.Id, auth.User.Id, ChatRunStatus.Interrupted);
-        Seed(db => db.ChatRuns.Add(interrupted));
+        Seed(db =>
+        {
+            db.ChatRuns.Add(ativa);
+            db.ChatRuns.Add(interrupted);
+        });
         var second = await _client.PostAsync(
             $"/api/v1/chats/{chat.Id}/runs/{interrupted.Id}/retry", null);
         Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
