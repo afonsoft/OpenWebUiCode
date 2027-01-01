@@ -1144,7 +1144,7 @@ public class AgentDefinitionsTests
             """);
         var (parentRun, tool) = await SeedParentRunAsync(
             toolIds: ["builtin:file_read", "builtin:delegate_task"]);
-        await Config().SetAsync($"r:{parentRun.Id}:agent.stricttools", true, default);
+        await Config().SetAsync($"r:{parentRun.Id}:agent.stricttools", true);
         var ctx = new BuiltinToolContext("u1", parentRun.ChatId, parentRun.Id, _root, _root);
         var args = JsonDocument.Parse(
             """{"agent":"revisor","prompt":"x","wait":false}""").RootElement;
@@ -1155,7 +1155,7 @@ public class AgentDefinitionsTests
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
         Assert.That(await Config().GetAsync<bool?>(
-            $"r:{childRun.Id}:agent.stricttools", null, default), Is.True);
+            $"r:{childRun.Id}:agent.stricttools", null), Is.True);
     }
 
     [Test]
@@ -1184,7 +1184,7 @@ public class AgentDefinitionsTests
         var childRun = await db.ChatRuns.AsNoTracking()
             .Where(r => r.ParentRunId == parentRun.Id).SingleAsync();
         Assert.That(await Config().GetAsync<bool?>(
-            $"r:{childRun.Id}:agent.stricttools", null, default), Is.True);
+            $"r:{childRun.Id}:agent.stricttools", null), Is.True);
     }
 
     [Test]
