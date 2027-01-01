@@ -22,11 +22,8 @@ public class FusionRoutingSeamCoreTests
     private static FusionRoutingState DeserializeState(string? json)
     {
         Assert.That(json, Is.Not.Null);
-        if (!FusionRoutingStateStore.TryDeserialize(json!, out var parsed))
-        {
-            Assert.Fail("routing state json inválido no seed do teste");
-        }
-        return parsed;
+        Assert.That(FusionRoutingStateStore.TryDeserialize(json!, out var parsed), Is.True);
+        return parsed!;
     }
 
     private string _dbPath = null!;
