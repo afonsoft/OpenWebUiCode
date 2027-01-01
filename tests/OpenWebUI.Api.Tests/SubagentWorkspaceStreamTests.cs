@@ -2,12 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.DependencyInjection;
 using OpenWebUI.Api.Runs;
 using OpenWebUI.Application.Contracts;
-using OpenWebUI.Domain;
-using OpenWebUI.Infrastructure.Data;
-using OpenWebUI.Infrastructure.Services;
 
 namespace OpenWebUI.Api.Tests;
 
