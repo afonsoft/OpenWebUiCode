@@ -284,6 +284,20 @@ public class ChatStreamService(HttpClient http, AuthService auth)
     }
 
     /// <summary>
+    /// Envia instrução mid-run (steer) para uma run ativa — promovida na
+    /// próxima fronteira de rodada do tool loop (mode=steer default).
+    /// </summary>
+    public async Task<bool> SteerRunAsync(
+        string chatId, string runId, string message, CancellationToken ct = default)
+    {
+        using var httpRequest = auth.CreateRequest(
+            HttpMethod.Post, $"/api/v1/chats/{chatId}/runs/{runId}/steer");
+        httpRequest.Content = JsonContent.Create(new SteerRunRequest(message));
+        using var response = await http.SendAsync(httpRequest, ct);
+        return response.IsSuccessStatusCode;
+    }
+
+    /// <summary>
     /// Polling-fallback do attach SSE (SPEC-20261110-run-stream-polling-
     /// fallback): devolve o backlog numerado da run em JSON curto — para
     /// redes/proxies que matam o stream antes do primeiro evento.

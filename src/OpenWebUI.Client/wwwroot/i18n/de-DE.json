@@ -1623,5 +1623,12 @@
   "subagents.action_pause": "Pausieren",
   "subagents.action_resume": "Fortsetzen",
   "subagents.action_stop": "Stoppen",
-  "subagents.action_retry": "Wiederholen"
+  "subagents.action_retry": "Wiederholen",
+  "subagents.reload": "Neu laden",
+  "subagents.approval_title": "Genehmigung angefordert",
+  "subagents.approve": "Genehmigen",
+  "subagents.deny": "Ablehnen",
+  "subagents.steer_placeholder": "Anweisung senden…",
+  "subagents.send": "Senden",
+  "subagents.load_error": "Konversation konnte nicht geladen werden."
 }

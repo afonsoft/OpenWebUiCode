@@ -79,29 +79,8 @@
                         </svg>
                     </button>
                 </header>
-                <div class="flex-1 min-h-0 overflow-y-auto p-2 text-xs text-gray-500 dark:text-gray-400"
-                     data-testid="subagent-pane-body">
-                    @if (item.HasPendingApproval || item.HasPendingQuestion)
-                    {
-                        <div class="mb-2 px-2 py-1.5 rounded-lg bg-yellow-50 dark:bg-yellow-900/20 text-yellow-800 dark:text-yellow-200"
-                             role="status" aria-live="polite">
-                            @L[item.HasPendingApproval ? "subagents.waiting_approval" : "subagents.waiting_question"]
-                        </div>
-                    }
-                    @if (item.SummaryPreview is not null)
-                    {
-                        <p class="line-clamp-3">@item.SummaryPreview</p>
-                    }
-                    @if (item.CurrentStepLabel is not null)
-                    {
-                        <p class="mt-1 text-gray-400">
-                            @item.CurrentStepLabel
-                            @if (item.Step is not null && item.MaxSteps is not null)
-                            {
-                                <span class="tabular-nums">(@item.Step/@item.MaxSteps)</span>
-                            }
-                        </p>
-                    }
+                <div class="flex-1 min-h-0" data-testid="subagent-pane-body">
+                    <SubagentConversationPane ChatId="@slotId" RunId="@item.RunId" />
                 </div>
             </section>
         }

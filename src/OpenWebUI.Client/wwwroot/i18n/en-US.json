@@ -1623,5 +1623,12 @@
   "subagents.action_pause": "Pause",
   "subagents.action_resume": "Resume",
   "subagents.action_stop": "Stop",
-  "subagents.action_retry": "Retry"
+  "subagents.action_retry": "Retry",
+  "subagents.reload": "Reload",
+  "subagents.approval_title": "Approval requested",
+  "subagents.approve": "Approve",
+  "subagents.deny": "Deny",
+  "subagents.steer_placeholder": "Send an instruction…",
+  "subagents.send": "Send",
+  "subagents.load_error": "Could not load the conversation."
 }

@@ -1623,5 +1623,12 @@
   "subagents.action_pause": "一時停止",
   "subagents.action_resume": "再開",
   "subagents.action_stop": "停止",
-  "subagents.action_retry": "再試行"
+  "subagents.action_retry": "再試行",
+  "subagents.reload": "再読み込み",
+  "subagents.approval_title": "承認が必要です",
+  "subagents.approve": "承認",
+  "subagents.deny": "拒否",
+  "subagents.steer_placeholder": "指示を送信…",
+  "subagents.send": "送信",
+  "subagents.load_error": "会話を読み込めませんでした。"
 }

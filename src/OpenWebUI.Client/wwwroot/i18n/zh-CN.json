@@ -1623,5 +1623,12 @@
   "subagents.action_pause": "暂停",
   "subagents.action_resume": "继续",
   "subagents.action_stop": "停止",
-  "subagents.action_retry": "重试"
+  "subagents.action_retry": "重试",
+  "subagents.reload": "重新加载",
+  "subagents.approval_title": "请求批准",
+  "subagents.approve": "批准",
+  "subagents.deny": "拒绝",
+  "subagents.steer_placeholder": "发送指令…",
+  "subagents.send": "发送",
+  "subagents.load_error": "无法加载对话。"
 }

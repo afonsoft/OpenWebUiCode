@@ -1623,5 +1623,12 @@
   "subagents.action_pause": "Pausa",
   "subagents.action_resume": "Riprendi",
   "subagents.action_stop": "Interrompi",
-  "subagents.action_retry": "Riprova"
+  "subagents.action_retry": "Riprova",
+  "subagents.reload": "Ricarica",
+  "subagents.approval_title": "Approvazione richiesta",
+  "subagents.approve": "Approva",
+  "subagents.deny": "Nega",
+  "subagents.steer_placeholder": "Invia un'istruzione…",
+  "subagents.send": "Invia",
+  "subagents.load_error": "Impossibile caricare la conversazione."
 }
