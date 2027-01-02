@@ -573,7 +573,7 @@ public class AutomationHookExternalProviderTests
         string url, string body,
         IEnumerable<(string Name, string Value)> headers)
     {
-        var req = new HttpRequestMessage(HttpMethod.Post, url)
+        using var req = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };

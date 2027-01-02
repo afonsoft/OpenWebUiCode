@@ -165,12 +165,9 @@ public static partial class ChatPipeline
         var pctx = BuildPromptContext(request, user, messages, deps, agentMode, chatId, ct);
         var (staticParts, dynamicParts, budgetResult, budgetInput) =
             await CollectSystemPartsAsync(pctx, deps, log);
-        if (pctx.PromptProfileId is not null)
+        if (pctx.PromptProfileId is not null && log is not null)
         {
-            if (log is not null)
-            {
-                LogPromptProfile(log, pctx.PromptProfileId, pctx.Model);
-            }
+            LogPromptProfile(log, pctx.PromptProfileId, pctx.Model);
         }
 
         var model = pctx.Model;
