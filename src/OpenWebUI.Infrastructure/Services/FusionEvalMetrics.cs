@@ -174,6 +174,7 @@ public static class FusionEvalMetrics
         }
         catch (JsonException)
         {
+            return null;
         }
         return null;
     }

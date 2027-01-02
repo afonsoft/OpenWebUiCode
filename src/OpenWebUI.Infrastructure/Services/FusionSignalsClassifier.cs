@@ -227,13 +227,11 @@ public static class FusionSignalsClassifier
             if (!entry.Success)
             {
                 failureRounds++;
-                if (IsVerificationCommand(entry.Command))
+                if (IsVerificationCommand(entry.Command)
+                    && (entry.Command == lastVerificationCommand || lastVerificationCommand is null))
                 {
-                    if (entry.Command == lastVerificationCommand || lastVerificationCommand is null)
-                    {
-                        consecutiveVerificationFailures++;
-                        lastVerificationCommand = entry.Command;
-                    }
+                    consecutiveVerificationFailures++;
+                    lastVerificationCommand = entry.Command;
                 }
                 continue;
             }

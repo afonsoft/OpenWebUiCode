@@ -556,10 +556,10 @@ public static class EvalEndpoints
                     var metrics = FusionEvalMetrics.Extract(metaJson,
                         events.Select(e => (e.Type, e.PayloadJson)));
                     runsWithMetrics++;
-                    if (metrics.BillableInputTokens is not null)
+                    if (metrics.BillableInputTokens is { } billableInput)
                     {
                         billableKnown++;
-                        billableIn += metrics.BillableInputTokens ?? 0;
+                        billableIn += billableInput;
                         billableOut += metrics.BillableOutputTokens ?? 0;
                     }
                     if (metrics.CostUsd is { } cost)

@@ -221,12 +221,14 @@ public class FusionRoutingSeamTests
     public async Task Seam_CancelamentoAntesDaMutacao_NaoAplica()
     {
         var bodies = new List<string>();
-        var cts = new CancellationTokenSource();
+        using var cts = new CancellationTokenSource();
         var providers = await NewProvidersAsync(new QueueHandler(bodies,
             Sse("ok")));
         var callbacks = new ChatPipeline.ToolLoopCallbacks(
             OnRoutingSeamAsync: (_, _) =>
             {
+                // ReSharper disable once AccessToDisposedClosure — o callback só executa
+                // dentro do await do pipeline, sempre antes do dispose ao fim do teste.
                 cts.Cancel();
                 return Task.FromResult<ChatPipeline.RoutingSeamDecision?>(
                     new ChatPipeline.RoutingSeamDecision("sidekick-x"));
