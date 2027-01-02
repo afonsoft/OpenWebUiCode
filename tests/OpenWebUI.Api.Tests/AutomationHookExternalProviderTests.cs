@@ -573,10 +573,8 @@ public class AutomationHookExternalProviderTests
         string url, string body,
         IEnumerable<(string Name, string Value)> headers)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = new StringContent(body, Encoding.UTF8, "application/json"),
-        };
+        using var req = new HttpRequestMessage(HttpMethod.Post, url);
+        req.Content = new StringContent(body, Encoding.UTF8, "application/json");
         foreach (var (name, value) in headers)
         {
             req.Headers.TryAddWithoutValidation(name, value);
