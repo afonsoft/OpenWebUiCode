@@ -227,6 +227,8 @@ public class FusionRoutingSeamTests
         var callbacks = new ChatPipeline.ToolLoopCallbacks(
             OnRoutingSeamAsync: (_, _) =>
             {
+                // ReSharper disable once AccessToDisposedClosure — o callback só executa
+                // dentro do await do pipeline, sempre antes do dispose ao fim do teste.
                 cts.Cancel();
                 return Task.FromResult<ChatPipeline.RoutingSeamDecision?>(
                     new ChatPipeline.RoutingSeamDecision("sidekick-x"));
