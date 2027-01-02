@@ -30,7 +30,13 @@ jobs:
       matrix:
         include:
           - language: csharp
-            build-mode: autobuild
+            # build-mode: none — em linguagens compiladas o paths-ignore do
+            # codeql-config.yml só é honrado SEM build traced (o extrator
+            # buildless não gera obj/, então os .g.cs de source generators
+            # nunca entram na análise). Confirmado em github/codeql-action#1857:
+            # com autobuild o filtro é ignorado e os alertas de código gerado
+            # eram ruído puro (~40 dismissados manualmente).
+            build-mode: none
           - language: javascript
             build-mode: none
 
@@ -51,10 +57,6 @@ jobs:
           languages: ${{ matrix.language }}
           queries: security-extended,security-and-quality
           build-mode: ${{ matrix.build-mode }}
-
-      - name: 🔍 Autobuild
-        if: matrix.language == 'csharp'
-        uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c   # v4.39.7
 
       - name: 🔍 Perform Analysis
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c   # v4.39.7
